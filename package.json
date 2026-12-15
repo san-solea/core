@@ -18,6 +18,17 @@
   ],
   "type": "module",
   "exports": {
+    ".": {
+      "types": "./dist/astro/index.d.ts",
+      "default": "./dist/astro/index.js"
+    },
+    "./astro": {
+      "types": "./dist/astro/index.d.ts",
+      "default": "./dist/astro/index.js"
+    },
+    "./astro/client": {
+      "types": "./dist/astro/client.d.ts"
+    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "default": "./dist/server/index.js"
@@ -34,7 +45,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && cp src/astro/client.d.ts dist/astro/client.d.ts",
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },
