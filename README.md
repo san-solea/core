@@ -1,4 +1,4 @@
-# @sansolea/solea
+# sansolea
 
 Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA.
 
