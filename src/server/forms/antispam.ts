@@ -6,13 +6,13 @@ export const SPAM_PHRASES = Object.freeze([
 ])
 const BLOCKED_EMAIL_DOMAINS = Object.freeze(['sigismail.com'])
 
-function matchesPhrase (text, phrase) {
+function matchesPhrase (text: string, phrase: string): boolean {
   const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, 'i').test(text)
 }
 
 // Same acceptance as GAS /^[^\s@]+@[^\s@]+\.[^\s@]+$/ without backtracking.
-export function looksLikeEmail (value) {
+export function looksLikeEmail (value: unknown): value is string {
   if (typeof value !== 'string' || !value || value.length > 254 || /\s/.test(value)) return false
   const at = value.indexOf('@')
   if (at < 1 || at !== value.lastIndexOf('@')) return false
@@ -21,8 +21,8 @@ export function looksLikeEmail (value) {
   return dot > 0 && dot < domain.length - 1
 }
 
-export function spamReasons ({ honeypot, values, email, validEmail = looksLikeEmail }) {
-  const reasons = []
+export function spamReasons ({ honeypot, values, email, validEmail = looksLikeEmail }: { honeypot?: string, values: string[], email?: string, validEmail?: (value: string) => boolean }): string[] {
+  const reasons: string[] = []
   if (honeypot) reasons.push('honeypot')
   const text = values.join(' ')
   if (text.trim()) {
@@ -34,7 +34,7 @@ export function spamReasons ({ honeypot, values, email, validEmail = looksLikeEm
   }
   if (email) {
     if (!validEmail(email)) reasons.push('invalid_email')
-    else if (BLOCKED_EMAIL_DOMAINS.includes(email.split('@')[1].toLowerCase())) reasons.push('blocked_email_domain')
+    else if (BLOCKED_EMAIL_DOMAINS.includes((email.split('@')[1] ?? '').toLowerCase())) reasons.push('blocked_email_domain')
   }
   return reasons
 }

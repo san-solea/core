@@ -1,19 +1,22 @@
 // The manifest is generated from the rendered Hugo forms (scripts/build-manifest.js)
 // and bundled with the project Worker. It is the only source of delivery policy:
 // visitor input selects a form, never its recipients, texts or account.
+import type { FieldType, FormSpec, Manifest } from '../types.ts'
+
 export const MANIFEST_VERSION = 1
-export const FIELD_TYPES = Object.freeze(['text', 'email', 'tel', 'number', 'date', 'time', 'range', 'area', 'select', 'radio', 'checkbox', 'file', 'geo', 'hidden'])
+export const FIELD_TYPES: readonly FieldType[] = Object.freeze(['text', 'email', 'tel', 'number', 'date', 'time', 'range', 'area', 'select', 'radio', 'checkbox', 'file', 'geo', 'hidden'])
 const EMAIL = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,63}$/
 
-export function formKey (page, id) {
+export function formKey (page: string, id: string): string {
   return `${page}#${id}`
 }
 
-function validSpec (spec) {
+// Checks untrusted JSON: every property is read as `any` on purpose.
+function validSpec (spec: any): spec is FormSpec {
   if (!spec || typeof spec !== 'object') return false
   if (typeof spec.id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(spec.id)) return false
   if (typeof spec.lang !== 'string' || typeof spec.subject !== 'string' || /[\r\n]/.test(spec.subject)) return false
-  if (!Array.isArray(spec.to) || !spec.to.length || !spec.to.every(address => EMAIL.test(address))) return false
+  if (!Array.isArray(spec.to) || !spec.to.length || !spec.to.every((address: unknown) => typeof address === 'string' && EMAIL.test(address))) return false
   if (typeof spec.account !== 'string') return false
   if (spec.title !== undefined && (typeof spec.title !== 'string' || /[\r\n]/.test(spec.title))) return false
   if (spec.confirm !== null && (typeof spec.confirm !== 'object' || typeof spec.confirm.subject !== 'string' || /[\r\n]/.test(spec.confirm.subject))) return false
@@ -21,11 +24,11 @@ function validSpec (spec) {
   // Optional server-side enrichment (createFormsWorker `enrichers`): the hidden
   // field it reads must be one of the form's own fields.
   if (spec.enrich !== undefined && (typeof spec.enrich !== 'object' || spec.enrich === null || typeof spec.enrich.type !== 'string' ||
-    !/^[a-z_]{1,40}$/.test(spec.enrich.type) || !spec.fields.some(field => field?.name === spec.enrich.cart && field.type === 'hidden'))) return false
-  return spec.fields.every(field => field && typeof field.name === 'string' && field.name && FIELD_TYPES.includes(field.type))
+    !/^[a-z_]{1,40}$/.test(spec.enrich.type) || !spec.fields.some((field: any) => field?.name === spec.enrich.cart && field.type === 'hidden'))) return false
+  return spec.fields.every((field: any) => field && typeof field.name === 'string' && field.name && FIELD_TYPES.includes(field.type))
 }
 
-export function validateManifest (manifest) {
+export function validateManifest (manifest: any): Manifest {
   if (!manifest || manifest.version !== MANIFEST_VERSION || typeof manifest.forms !== 'object' || typeof manifest.specs !== 'object') {
     throw new Error('forms_manifest_invalid')
   }
@@ -38,16 +41,16 @@ export function validateManifest (manifest) {
     throw new Error('forms_manifest_invalid_repo')
   }
   // Public site origins (baseURL) accepted besides the Worker's own origin.
-  if (manifest.origins !== undefined && (!Array.isArray(manifest.origins) || !manifest.origins.every(origin => typeof origin === 'string' && /^https?:\/\/[^/\s]+$/.test(origin)))) {
+  if (manifest.origins !== undefined && (!Array.isArray(manifest.origins) || !manifest.origins.every((origin: unknown) => typeof origin === 'string' && /^https?:\/\/[^/\s]+$/.test(origin)))) {
     throw new Error('forms_manifest_invalid_origins')
   }
-  for (const [key, ref] of Object.entries(manifest.forms)) {
+  for (const [key, ref] of Object.entries<string>(manifest.forms)) {
     if (!validSpec(manifest.specs[ref])) throw new Error(`forms_manifest_invalid_spec:${key}`)
   }
   return manifest
 }
 
-export function findSpec (manifest, page, id) {
+export function findSpec (manifest: Manifest, page: unknown, id: unknown): FormSpec | null {
   if (typeof page !== 'string' || typeof id !== 'string') return null
   const ref = Object.hasOwn(manifest.forms, formKey(page, id)) ? manifest.forms[formKey(page, id)] : null
   return ref && Object.hasOwn(manifest.specs, ref) ? manifest.specs[ref] : null

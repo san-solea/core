@@ -5,18 +5,25 @@ export const DEFAULT_ROUTE = 'default'
 // Explicit Gmail account for form files and invoice copies.
 export const DRIVE_KIND = 'drive'
 
-const kinds = new Map()
+export interface MailKind {
+  id: string
+  label: { es: string, en: string }
+  group: string
+  gmailOnly: boolean
+}
 
-export function registerMailKind ({ id, es, en, group = 'other', gmailOnly = false }) {
+const kinds = new Map<string, Readonly<MailKind>>()
+
+export function registerMailKind ({ id, es, en, group = 'other', gmailOnly = false }: { id: string, es: string, en: string, group?: string, gmailOnly?: boolean }): void {
   if (!/^[a-z][a-z0-9_.-]{1,40}$/.test(id) || id === DEFAULT_ROUTE) throw new Error(`mail_kind_invalid:${id}`)
   kinds.set(id, Object.freeze({ id, label: { es, en }, group, gmailOnly }))
 }
 
-export function mailKinds () {
+export function mailKinds (): Readonly<MailKind>[] {
   return [...kinds.values()]
 }
 
-export function isMailKind (id) {
+export function isMailKind (id: string): boolean {
   return kinds.has(id)
 }
 

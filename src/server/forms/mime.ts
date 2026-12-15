@@ -1,27 +1,35 @@
 // Minimal RFC 5322/2045/2047 writer: UTF-8 encoded words, CRLF, folded base64
 // bodies and attachments. Header values are validated, never escaped into shape.
+import type { Attachment } from '../types.ts'
+
 const encoder = new TextEncoder()
 
-export function base64 (bytes) {
+export function base64 (bytes: Uint8Array): string {
   let binary = ''
   for (let index = 0; index < bytes.length; index += 0x8000) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000))
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
   }
   return btoa(binary)
+}
+
+// Native Uint8Array#toBase64 where the runtime has it (workerd, Node 25+).
+export function toBase64 (bytes: Uint8Array): string {
+  const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64
+  return typeof native === 'function' ? native.call(bytes) : base64(bytes)
 }
 
 // Base64 bodies folded at 76 characters. Measured in local workerd, folding
 // costs ~2-7 ms CPU per MB whatever the method; native toBase64 plus sliced
 // lines is the cheapest, so inline attachments stay small (see intake LIMITS).
-export function base64Lines (bytes) {
-  const encoded = typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes)
+export function base64Lines (bytes: Uint8Array): Uint8Array {
+  const encoded = toBase64(bytes)
   const lines = []
   for (let index = 0; index < encoded.length; index += 76) lines.push(encoded.slice(index, index + 76))
   lines.push('')
   return encoder.encode(lines.join('\r\n'))
 }
 
-export function encodeWord (text) {
+export function encodeWord (text: string): string {
   if (/[\r\n\0]/.test(text)) throw new Error('mime_header_invalid')
   if (/^[\x20-\x7e]*$/.test(text) && !/=\?/.test(text)) return text
   const words = []
@@ -37,22 +45,36 @@ export function encodeWord (text) {
   return words.join('\r\n ')
 }
 
-export function validAddress (address) {
+export function validAddress (address: unknown): address is string {
   return typeof address === 'string' && address.length <= 254 &&
     /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(address)
 }
 
-function addressHeader (name, addresses) {
+function addressHeader (name: string, addresses: string[]): string {
   if (!addresses.length || !addresses.every(validAddress)) throw new Error('mime_address_invalid')
   return `${name}: ${addresses.join(',\r\n ')}`
 }
 
-function fileName (name) {
+function fileName (name: string): string {
   return encodeWord(name.replace(/["\\]/g, '_'))
 }
 
 // `bccHeader: false` leaves Bcc out of the message (SMTP: the envelope carries it).
-export function buildMime ({ from, fromName, to = [], bcc = [], replyTo, subject, text, html, attachments = [], messageId, bccHeader = true }) {
+export interface MimeMessage {
+  from: string
+  fromName: string
+  to?: string[]
+  bcc?: string[]
+  replyTo?: string
+  subject: string
+  text: string
+  html: string
+  attachments?: Attachment[]
+  messageId: string
+  bccHeader?: boolean
+}
+
+export function buildMime ({ from, fromName, to = [], bcc = [], replyTo, subject, text, html, attachments = [], messageId, bccHeader = true }: MimeMessage): Uint8Array<ArrayBuffer> {
   const boundary = `sf-${messageId.replace(/[^A-Za-z0-9]/g, '').slice(0, 40)}`
   const headers = [
     `From: ${encodeWord(fromName)} <${from}>`,
@@ -66,7 +88,7 @@ export function buildMime ({ from, fromName, to = [], bcc = [], replyTo, subject
     `Content-Type: multipart/mixed; boundary="${boundary}-m"`
   ].filter(Boolean)
   if (!validAddress(from) || (!to.length && !bcc.length) || !bcc.every(validAddress)) throw new Error('mime_address_invalid')
-  const chunks = [
+  const chunks: (string | Uint8Array)[] = [
     `${headers.join('\r\n')}\r\n\r\n--${boundary}-m\r\nContent-Type: multipart/alternative; boundary="${boundary}-a"\r\n\r\n` +
     `--${boundary}-a\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n`,
     base64Lines(encoder.encode(text)),
