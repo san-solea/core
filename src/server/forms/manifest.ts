@@ -7,6 +7,10 @@ export const MANIFEST_VERSION = 1
 export const FIELD_TYPES: readonly FieldType[] = Object.freeze(['text', 'email', 'tel', 'number', 'date', 'time', 'range', 'area', 'select', 'radio', 'checkbox', 'file', 'geo', 'hidden'])
 const EMAIL = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,63}$/
 
+// `*` as the page: the form id alone selects the spec, wherever it is rendered
+// (Astro projects: ids are unique across the site; the page is still stored).
+export const ANY_PAGE = '*'
+
 export function formKey (page: string, id: string): string {
   return `${page}#${id}`
 }
@@ -52,6 +56,7 @@ export function validateManifest (manifest: any): Manifest {
 
 export function findSpec (manifest: Manifest, page: unknown, id: unknown): FormSpec | null {
   if (typeof page !== 'string' || typeof id !== 'string') return null
-  const ref = Object.hasOwn(manifest.forms, formKey(page, id)) ? manifest.forms[formKey(page, id)] : null
+  const key = [formKey(page, id), formKey(ANY_PAGE, id)].find(candidate => Object.hasOwn(manifest.forms, candidate))
+  const ref = key ? manifest.forms[key] : null
   return ref && Object.hasOwn(manifest.specs, ref) ? manifest.specs[ref] : null
 }

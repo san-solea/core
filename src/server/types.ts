@@ -76,7 +76,7 @@ export interface Manifest {
   project?: string
   repo?: string
   origins?: string[]
-  // `<page>#<form id>` → spec reference.
+  // `<page>#<form id>` (or `*#<form id>` for any page) → spec reference.
   forms: Record<string, string>
   specs: Record<string, FormSpec>
 }

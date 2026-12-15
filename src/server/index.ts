@@ -1,5 +1,5 @@
 export { createFormsWorker } from './forms/worker.ts'
-export { FIELD_TYPES, MANIFEST_VERSION, formKey, validateManifest } from './forms/manifest.ts'
+export { ANY_PAGE, FIELD_TYPES, MANIFEST_VERSION, formKey, validateManifest } from './forms/manifest.ts'
 export { DRIVE_KIND, DeliveryError, createMailer, mailKinds, registerMailKind } from './mail/index.ts'
 export { GITHUB_TOKEN, hasPushAccess } from './edge/github-access.ts'
 export { clientIp, verifiedProxy } from './edge/proxy.ts'
