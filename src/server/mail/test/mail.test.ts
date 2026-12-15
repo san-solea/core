@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, test } from 'node:test'
+import { afterAll as after, beforeAll as before, beforeEach, describe, test } from 'vitest'
 import { createFormsWorker } from '../../forms/worker.ts'
 import { relayCallback, startConnect } from '../../forms/grants.ts'
 import { createMailer } from '../index.ts'

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { composeCredentials } from '../scripts/gmail-credentials.ts'
 
 const grant = (scopes: string[]) => JSON.stringify({ account: 'sender@example.test', client_id: 'cid', client_secret: 'cs', refresh_token: 'rt', token: 'short-lived', scopes })

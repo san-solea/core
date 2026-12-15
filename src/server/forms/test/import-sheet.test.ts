@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
+import { afterAll as after, beforeAll as before, test } from 'vitest'
 import zlib from 'node:zlib'
-import { unstable_splitSqlQuery as splitSql } from 'wrangler'
 import { convert, IMPORT_REASON, parseCsv, sheetTime, toSql } from '../scripts/import-sheet.ts'
 import { readWorkbook } from '../scripts/xlsx.ts'
 import { createBindings } from './helpers.ts'
@@ -55,7 +54,7 @@ test('dropValues removes cells that only mean "not chosen"', () => {
 
 test('the SQL loads into the real schema, is idempotent and creates no jobs', async () => {
   const sql = toSql(convert({ csv: CSV, form: 'form-contacto', timeZone: ZONE }))
-  const run = async () => { for (const statement of splitSql(sql)) await bindings.db.prepare(statement).run() }
+  const run = async () => { for (const statement of sql.split('\n').filter(Boolean)) await bindings.db.prepare(statement).run() }
   await run()
   await run()
   const rows = (await bindings.db.prepare('SELECT id, form_key, status, reasons, fields, files, created_at FROM forms_submissions ORDER BY created_at').all<{ id: string, form_key: string, status: string, reasons: string, fields: string, files: string, created_at: number }>()).results

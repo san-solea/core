@@ -43,7 +43,7 @@ export function composeCredentials (pairs: string[], { drive = true, read = path
   return { json: JSON.stringify(credentials), report }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const args: string[] = process.argv.slice(2)
   try {
     const { json, report } = composeCredentials(args.filter(arg => !arg.startsWith('--')), { drive: !args.includes('--no-drive') })

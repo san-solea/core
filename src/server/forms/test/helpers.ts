@@ -1,12 +1,8 @@
 import { createHash, createHmac } from 'node:crypto'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { getPlatformProxy, unstable_splitSqlQuery as splitSql } from 'wrangler'
+import { applyD1Migrations } from 'cloudflare:test'
+import { env as workerEnv } from 'cloudflare:workers'
 import type { Env, Fetch, GoogleCredential, Manifest } from '../../types.ts'
 
-const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../migrations')
 export const ORIGIN = 'https://example.test'
 export const ADMIN_TOKEN = 'local-forms-admin-token-not-a-secret-0123456789'
 
@@ -70,27 +66,14 @@ export const credentials = {
   second: { account: 'other@example.test', client_id: 'cid-second', client_secret: 'cs-second', refresh_token: 'rt-second' }
 } satisfies Record<string, GoogleCredential>
 
-// Isolated local D1 + KV backed by workerd (same SQLite engine as production D1).
+// Local D1 + KV backed by workerd (same SQLite engine as production D1);
+// storage is isolated per test file.
 export async function createBindings () {
-  const directory = mkdtempSync(join(tmpdir(), 'sansoul-forms-'))
-  writeFileSync(join(directory, 'wrangler.json'), JSON.stringify({
-    name: 'forms-test',
-    compatibility_date: '2025-12-10',
-    d1_databases: [{ binding: 'FORMS_DB', database_name: 'forms-test', database_id: '00000000-0000-0000-0000-0000000000f1' }],
-    kv_namespaces: [{ binding: 'FORMS_FILES', id: '000000000000000000000000000000f2' }]
-  }))
-  const proxy = await getPlatformProxy<Required<Pick<Env, 'FORMS_DB' | 'FORMS_FILES'>>>({ configPath: join(directory, 'wrangler.json'), persist: { path: join(directory, 'state') } })
-  for (const file of readdirSync(MIGRATIONS_DIR).filter(name => name.endsWith('.sql')).sort()) {
-    const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
-    for (const statement of splitSql(sql)) await proxy.env.FORMS_DB.prepare(statement).run()
-  }
+  await applyD1Migrations(workerEnv.FORMS_DB, workerEnv.MIGRATIONS)
   return {
-    db: proxy.env.FORMS_DB,
-    kv: proxy.env.FORMS_FILES,
-    async dispose () {
-      await proxy.dispose()
-      rmSync(directory, { recursive: true, force: true })
-    }
+    db: workerEnv.FORMS_DB,
+    kv: workerEnv.FORMS_FILES,
+    async dispose () {}
   }
 }
 
@@ -182,6 +165,7 @@ export function createFakeGoogle () {
       if (fileMatch[1]) {
         if (state.uploadMode === 'network') {
           state.uploadMode = 'ok'
+          if (init.body instanceof ReadableStream) await init.body.cancel().catch(() => {})
           throw new TypeError('fetch failed')
         }
         if (state.uploadMode === 'quota') return json({ error: { code: 403, errors: [{ reason: 'storageQuotaExceeded' }] } }, 403)

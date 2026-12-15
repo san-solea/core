@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { after, before, beforeEach, describe, test } from 'node:test'
+import { afterAll as after, beforeAll as before, beforeEach, describe, test } from 'vitest'
 import { createFormsWorker } from '../worker.ts'
 import { dispatch } from '../dispatch.ts'
 import { createProviders } from '../providers/index.ts'

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
+import { afterAll as after, beforeAll as before, test } from 'vitest'
 import { decryptToken, encryptToken, finishConnect, googleConfigured, listGrants, loadGrant, startConnect } from '../grants.ts'
 import { createBindings } from './helpers.ts'
 import type { Env, Fetch } from '../../types.ts'

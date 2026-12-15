@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, test } from 'node:test'
+import { afterAll as after, beforeAll as before, beforeEach, describe, test } from 'vitest'
 import { createFormsWorker } from '../worker.ts'
 import { ADMIN_TOKEN, createBindings, createFakeGoogle, credentials, manifest, submitRequest, uploadRequest, withLength } from './helpers.ts'
 import type { Env, Fetch, FormJobRow, FormSpec, ParsedSubmission, StoredFile } from '../../types.ts'
