@@ -10,6 +10,7 @@
 // internal error, an error without a code or a lost connection is `ambiguous`.
 import { validAddress } from '../../forms/mime.ts'
 import { DeliveryError } from '../../forms/providers/errors.ts'
+import type { MailProvider } from '../../types.ts'
 import { accountFor, checkSize, recipients } from './http.ts'
 
 export const CLOUDFLARE_BINDING = 'MAIL_SEND'
@@ -23,10 +24,10 @@ const FATAL = new Set([
   'E_HEADER_VALUE_TOO_LONG', 'E_HEADER_NAME_INVALID', 'E_HEADERS_TOO_LARGE', 'E_HEADERS_TOO_MANY'
 ])
 
-const cleanName = name => String(name || '').replace(/[\r\n"\\<>]/g, ' ').trim().slice(0, 80)
+const cleanName = (name: unknown) => String(name || '').replace(/[\r\n"\\<>]/g, ' ').trim().slice(0, 80)
 
-export function classifyCloudflareError (error) {
-  const code = typeof error?.code === 'string' ? error.code : ''
+export function classifyCloudflareError (error: unknown) {
+  const code = typeof (error as { code?: unknown } | null)?.code === 'string' ? (error as { code: string }).code : ''
   const slug = code.replace(/^E_/, '').toLowerCase()
   if (RETRY.has(code)) return new DeliveryError(`cloudflare_${slug}`, 'retry')
   if (FATAL.has(code)) return new DeliveryError(`cloudflare_${slug}`, 'fatal')
@@ -35,7 +36,7 @@ export function classifyCloudflareError (error) {
   return new DeliveryError(code ? `cloudflare_send_ambiguous_${slug}` : 'cloudflare_send_ambiguous', 'ambiguous')
 }
 
-export function createCloudflareProvider () {
+export function createCloudflareProvider (): MailProvider {
   return {
     name: 'cloudflare',
     async send ({ env, authority, message, beforeSend }) {
@@ -45,7 +46,7 @@ export function createCloudflareProvider () {
       const { to, bcc } = recipients(message, account.sender)
       checkSize('cloudflare', message.attachments)
       const name = cleanName(account.senderName || message.fromName)
-      const body = {
+      const body: EmailMessageBuilder = {
         from: name ? { email: account.sender, name } : account.sender,
         to,
         ...(bcc.length ? { bcc } : {}),
@@ -54,7 +55,7 @@ export function createCloudflareProvider () {
         html: message.html,
         text: message.text,
         ...(message.attachments?.length
-          ? { attachments: message.attachments.map(file => ({ content: file.bytes, filename: file.name, type: file.type || 'application/octet-stream', disposition: 'attachment' })) }
+          ? { attachments: message.attachments.map(file => ({ content: file.bytes, filename: file.name, type: file.type || 'application/octet-stream', disposition: 'attachment' as const })) }
           : {})
       }
       await beforeSend()

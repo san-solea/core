@@ -9,6 +9,37 @@ import { safeFileName } from './intake.ts'
 import { loadSubmission, queueResend, replaceReleasedJob, requireDatabase, resolveHeld } from './store.ts'
 import { UNCONFIGURED, resolveRelease } from './delivery.ts'
 import { resolveAccountId } from '../mail/accounts.ts'
+import type { Mailer } from '../mail/index.ts'
+import type { DriveFileRow, Env, Fetch, FormJobAuthority, FormJobRow, FormSpec, Manifest, Now, StoredFile, SubmissionRow, WaitContext } from '../types.ts'
+
+type CountRow = { n: number }
+type PublicJobRow = Pick<FormJobRow, 'channel' | 'state' | 'last_error' | 'attempts' | 'updated_at'>
+type JobViewRow = PublicJobRow & Pick<FormJobRow, 'submission_id'>
+type JobDetailRow = PublicJobRow & Pick<FormJobRow, 'id' | 'authority' | 'provider_ref'> & {
+  provider: string | null
+  account: string | null
+  via_fallback: number
+  recipients: string | null
+  files_mode: string | null
+}
+type SubmissionListRow = Pick<SubmissionRow, 'id' | 'form_key' | 'page' | 'status' | 'created_at'> & {
+  files: number
+  state: FormJobRow['state'] | 'review' | 'discarded' | null
+  note: string | null
+  labels: string
+  preview: string | null
+  cells?: string | null
+  g?: string | number | null
+}
+type DeliveryContext = { env: Env, manifest: Manifest, mailer: Mailer }
+type AuthOptions = { manifest: Manifest, fetch: Fetch, now: Now }
+type AdminOptions = AuthOptions & {
+  request: Request
+  env: Env
+  ctx?: WaitContext | null
+  path: string
+  providers: Mailer
+}
 
 const DAY_MS = 24 * 3600 * 1000
 const PAGE_SIZE = 50
@@ -24,19 +55,19 @@ const ATTENTION = `(j.state = 'failed' AND IFNULL(j.last_error, '') <> 'discarde
   OR (j.state = 'held' AND IFNULL(j.last_error, '') NOT IN ('review', 'delivery_disabled'))`
 const REVIEW = "j.state = 'held' AND j.last_error = 'review'"
 // Views select submissions through their jobs (index on state).
-const VIEWS = {
+const VIEWS: Record<string, string> = {
   all: '1 = 1',
   attention: `s.id IN (SELECT j.submission_id FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION}))`,
   review: `s.id IN (SELECT j.submission_id FROM forms_jobs j WHERE ${REVIEW})`
 }
-export function adminRepo (env, manifest) {
+export function adminRepo (env: Env, manifest: Pick<Manifest, 'repo'>) {
   const repo = env.FORMS_ADMIN_REPO || manifest.repo || ''
   return /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : ''
 }
 
 // Returns 'token' (automation) or 'github' (a person with push access to the
 // site repository, the same permission the CMS needs to publish).
-export async function authorize (request, env, { manifest, fetch, now }) {
+export async function authorize (request: Request, env: Env, { manifest, fetch, now }: AuthOptions) {
   const header = request.headers.get('authorization') || ''
   const [, scheme, credential] = header.match(/^(Bearer|GitHub)\s+(\S{20,400})$/i) || []
   if (!scheme) throw new FormsError('unauthorized', 401)
@@ -57,15 +88,15 @@ export async function authorize (request, env, { manifest, fetch, now }) {
   return 'github'
 }
 
-const parse = (text, fallback) => {
+const parse = <T>(text: string | null | undefined, fallback: T): T => {
   try {
-    return JSON.parse(text)
+    return JSON.parse(text!)
   } catch {
     return fallback
   }
 }
 
-const publicJob = job => ({
+const publicJob = (job: PublicJobRow) => ({
   channel: job.channel,
   state: job.state,
   reason: job.last_error || null,
@@ -74,15 +105,15 @@ const publicJob = job => ({
 })
 
 // Counted from the jobs side: the state index reads only the jobs counted.
-const attentionCount = db => db.prepare(`SELECT COUNT(DISTINCT j.submission_id) AS n FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION})`)
-const reviewCount = db => db.prepare(`SELECT COUNT(DISTINCT j.submission_id) AS n FROM forms_jobs j WHERE ${REVIEW}`)
+const attentionCount = (db: D1Database) => db.prepare(`SELECT COUNT(DISTINCT j.submission_id) AS n FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION})`)
+const reviewCount = (db: D1Database) => db.prepare(`SELECT COUNT(DISTINCT j.submission_id) AS n FROM forms_jobs j WHERE ${REVIEW}`)
 
 // One D1 per project (README): the first site to use it is recorded; another
 // site's Worker bound to the same database is reported, not mixed in.
-async function siteCheck (db, site) {
+async function siteCheck (db: D1Database, site: string) {
   if (!site) return null
   try {
-    const [, row] = await db.batch([
+    const [, row] = await db.batch<{ value: string }>([
       db.prepare("INSERT INTO forms_meta (key, value) VALUES ('site', ?) ON CONFLICT DO NOTHING").bind(site),
       db.prepare("SELECT value FROM forms_meta WHERE key = 'site'")
     ])
@@ -94,8 +125,8 @@ async function siteCheck (db, site) {
 }
 
 // Last time the backup account sent instead of the main one (cleared on reconnect).
-async function fallbackUse (db) {
-  const row = await db.prepare("SELECT value FROM forms_meta WHERE key = 'gmail_fallback'").first()
+async function fallbackUse (db: D1Database): Promise<unknown> {
+  const row = await db.prepare("SELECT value FROM forms_meta WHERE key = 'gmail_fallback'").first<{ value: string }>()
   try {
     return row ? JSON.parse(row.value) : null
   } catch {
@@ -103,7 +134,7 @@ async function fallbackUse (db) {
   }
 }
 
-async function summary (db, env, manifest, now) {
+async function summary (db: D1Database, env: Env, manifest: Manifest, now: Now) {
   const time = now()
   const [submissions, attention, review, queued, sent, drive, unconfigured] = (await db.batch([
     db.prepare('SELECT COUNT(*) AS total, MIN(created_at) AS oldest FROM forms_submissions'),
@@ -116,7 +147,15 @@ async function summary (db, env, manifest, now) {
     ).bind(time - DAY_MS),
     db.prepare('SELECT COUNT(*) AS files, SUM(CASE WHEN verified_at IS NULL THEN 1 ELSE 0 END) AS pending FROM forms_drive_files'),
     db.prepare("SELECT COUNT(*) AS n FROM forms_jobs WHERE state = 'held' AND last_error = ?").bind(UNCONFIGURED)
-  ])).map(result => result.results)
+  ])).map(result => result.results) as [
+    { total: number, oldest: number | null }[],
+    CountRow[],
+    CountRow[],
+    CountRow[],
+    { account: string | null, provider: string | null, sent: number }[],
+    { files: number, pending: number | null }[],
+    CountRow[]
+  ]
   return {
     provider: env.FORMS_PROVIDER || null,
     submissions: submissions[0].total,
@@ -141,11 +180,11 @@ async function summary (db, env, manifest, now) {
 
 // Cart quote request forms (enrich commerce_quote): the orders panel lists their
 // submissions and prefills a proforma with the field names given here.
-function quoteForms (manifest) {
+function quoteForms (manifest: Manifest) {
   return Object.entries(manifest.forms || {})
-    .map(([form, ref]) => [form, manifest.specs?.[ref]])
+    .map(([form, ref]): [string, FormSpec] => [form, manifest.specs?.[ref]])
     .filter(([, spec]) => spec?.enrich?.type === 'commerce_quote')
-    .map(([form, spec]) => ({ form, lang: spec.lang, cart: spec.enrich.cart, fields: spec.enrich.fields && typeof spec.enrich.fields === 'object' ? spec.enrich.fields : null }))
+    .map(([form, spec]) => ({ form, lang: spec.lang, cart: spec.enrich!.cart, fields: spec.enrich!.fields && typeof spec.enrich!.fields === 'object' ? spec.enrich!.fields : null }))
 }
 
 // Display state of a submission: its owner job (else the only one), with the
@@ -169,9 +208,12 @@ const OPS = {
   date: ['after', 'before']
 }
 
+type SqlPart = { sql: string, params: (number | string)[] }
+type Column = SqlPart & { type: keyof typeof OPS, orderSql?: string }
+
 // Table columns: fixed ones and form fields ("f:<name>"). Field names travel
 // as bound parameters; nothing from the query string is spliced into SQL.
-function column (id) {
+function column (id: unknown): Column | null {
   if (typeof id !== 'string') return null
   if (id === 'created') return { sql: 's.created_at', params: [], type: 'date' }
   if (id === 'form') return { sql: 's.form_key', params: [], type: 'enum' }
@@ -183,11 +225,11 @@ function column (id) {
   return null
 }
 
-const likeArg = value => `%${value.replace(/[\\%_]/g, match => `\\${match}`)}%`
+const likeArg = (value: string) => `%${value.replace(/[\\%_]/g, match => `\\${match}`)}%`
 
-function condition ([id, op, value]) {
+function condition ([id, op, value]: unknown[]): SqlPart {
   const col = column(id)
-  if (!col || !OPS[col.type].includes(op)) throw new FormsError('invalid_filter')
+  if (!col || typeof op !== 'string' || !OPS[col.type].includes(op)) throw new FormsError('invalid_filter')
   const text = typeof value === 'string' ? value.slice(0, 200) : ''
   const expr = `IFNULL(${col.sql}, '')`
   if (id === 'label' && (op === 'is' || op === 'is_not')) {
@@ -204,7 +246,7 @@ function condition ([id, op, value]) {
   return { sql: `${expr} ${op === 'is' ? '=' : '<>'} ? COLLATE NOCASE`, params: [...col.params, text] }
 }
 
-function parseJson (text, fallback) {
+function parseJson (text: string | null, fallback: unknown): unknown {
   try {
     return text ? JSON.parse(text) : fallback
   } catch {
@@ -214,10 +256,10 @@ function parseJson (text, fallback) {
 
 // Filters, sort and groups run in D1 over every matching submission, so pages
 // and counts are exact; the Worker only parses the page it returns.
-function listQuery (url) {
+function listQuery (url: URL) {
   const params = url.searchParams
-  const view = VIEWS[params.get('view')] ? params.get('view') : 'all'
-  const where = [{ sql: VIEWS[view], params: [] }]
+  const view = VIEWS[params.get('view')!] ? params.get('view')! : 'all'
+  const where: SqlPart[] = [{ sql: VIEWS[view], params: [] }]
   const form = (params.get('form') || '').slice(0, 300) || null
   if (form) where.push({ sql: 's.form_key = ?', params: [form] })
   const search = (params.get('q') || '').trim().slice(0, 200)
@@ -231,17 +273,17 @@ function listQuery (url) {
   const [, sortId, sortDir] = rawSort.match(/^(.+):(asc|desc)$/) || [null, rawSort, 'desc']
   const sortPairs = rawSort.startsWith('[') ? parseJson(rawSort, []) : [[sortId, sortDir]]
   if (!Array.isArray(sortPairs) || !sortPairs.length || sortPairs.length > 4) throw new FormsError('invalid_sort')
-  const sort = sortPairs.map(pair => {
+  const sort = sortPairs.map((pair: unknown) => {
     if (!Array.isArray(pair) || pair.length !== 2) throw new FormsError('invalid_sort')
-    const [id, direction] = pair
+    const [id, direction]: unknown[] = pair
     const col = id !== 'summary' && column(id)
-    if (!col || !['asc', 'desc'].includes(direction)) throw new FormsError('invalid_sort')
+    if (!col || (direction !== 'asc' && direction !== 'desc')) throw new FormsError('invalid_sort')
     return { ...col, id, dir: direction.toUpperCase() }
   })
   if (new Set(sort.map(col => col.id)).size !== sort.length) throw new FormsError('invalid_sort')
   const groupCol = params.get('group') ? column(params.get('group')) : null
   if (params.get('group') && !groupCol) throw new FormsError('invalid_group')
-  let group = null
+  let group: (SqlPart & { order: string }) | null = null
   if (groupCol) {
     // Dates group by local day (tz: minutes east of UTC, from the browser).
     const tz = Math.max(-900, Math.min(900, Math.trunc(Number(params.get('tz')) || 0)))
@@ -271,7 +313,7 @@ const PREVIEW_SQL = `(SELECT group_concat(v, ' · ') FROM (
 const CELLS_SQL = `(SELECT json_group_array(json_array(json_extract(f.value, '$[0]'), substr(IFNULL(json_extract(f.value, '$[1]'), ''), 1, ${CELL_MAX})))
   FROM json_each(s.fields) f)`
 
-async function list (db, url) {
+async function list (db: D1Database, url: URL) {
   const query = listQuery(url)
   const params = url.searchParams
   const full = params.get('full') === '1'
@@ -322,19 +364,19 @@ async function list (db, url) {
     }
   }
   const results = (await db.batch(statements)).map(result => result.results)
-  const rows = results[0]
-  const total = first ? results[1][0].n : null
-  const groups = first && query.group ? results[2] : null
-  const formColumns = first && query.form ? results[query.group ? 3 : 2] : null
+  const rows = results[0] as SubmissionListRow[]
+  const total = first ? (results[1][0] as CountRow).n : null
+  const groups = first && query.group ? results[2] as { g: string | number | null, n: number }[] : null
+  const formColumns = first && query.form ? results[query.group ? 3 : 2] as { name: string }[] : null
   const page = rows.slice(0, size)
   const jobs = page.length
     ? (await db.prepare('SELECT submission_id, channel, state, last_error, attempts, updated_at FROM forms_jobs WHERE submission_id IN (SELECT value FROM json_each(?)) ORDER BY channel DESC')
-        .bind(JSON.stringify(page.map(row => row.id))).all()).results
+        .bind(JSON.stringify(page.map(row => row.id))).all<JobViewRow>()).results
     : []
   const last = page[page.length - 1]
   // Field values travel as the JSON D1 produced, spliced in unparsed.
   const items = page.map(row => {
-    const selected = parse(row.labels, [])
+    const selected = parse<string[]>(row.labels, [])
     const item = JSON.stringify({
       id: row.id,
       form: row.form_key,
@@ -363,33 +405,33 @@ async function list (db, url) {
   return meta.replace('"items":null', `"items":[${items.join(',')}]`)
 }
 
-async function detail (db, id, delivery) {
+async function detail (db: D1Database, id: string, delivery: DeliveryContext) {
   const submission = await loadSubmission(db, id)
   if (!submission) throw new FormsError('not_found', 404)
-  const reasons = (await db.prepare('SELECT reasons FROM forms_submissions WHERE id = ?').bind(id).first())?.reasons
-  const drive = new Map((await db.prepare('SELECT idx, link, verified_at FROM forms_drive_files WHERE submission_id = ?').bind(id).all()).results.map(row => [row.idx, row]))
+  const reasons = (await db.prepare('SELECT reasons FROM forms_submissions WHERE id = ?').bind(id).first<{ reasons: string }>())?.reasons
+  const drive = new Map((await db.prepare('SELECT idx, link, verified_at FROM forms_drive_files WHERE submission_id = ?').bind(id).all<Pick<DriveFileRow, 'idx' | 'link' | 'verified_at'>>()).results.map(row => [row.idx, row]))
   const jobs = (await db.prepare(
     `SELECT id, channel, state, last_error, attempts, updated_at, provider_ref, authority,
        COALESCE(json_extract(sent_via, '$.provider'), json_extract(authority, '$.provider')) AS provider,
        COALESCE(json_extract(sent_via, '$.account'), json_extract(authority, '$.account')) AS account, sent_via IS NOT NULL AS via_fallback,
        json_extract(authority, '$.to') AS recipients, json_extract(authority, '$.files.mode') AS files_mode
      FROM forms_jobs WHERE submission_id = ? ORDER BY channel DESC, updated_at DESC, rowid DESC`
-  ).bind(id).all()).results
+  ).bind(id).all<JobDetailRow>()).results
   const owner = jobs.filter(job => job.channel === 'owner')
   const previouslySent = owner.find(job => job.state === 'sent')
   const current = previouslySent && !owner.some(job => job.state !== 'sent' && job.last_error !== 'discarded') &&
-    await resolveRelease({ ...delivery, channel: 'owner', stored: JSON.parse(previouslySent.authority), submission, resend: true })
+    await resolveRelease({ ...delivery, channel: 'owner', stored: JSON.parse(previouslySent.authority) as FormJobAuthority, submission, resend: true })
   return {
     id: submission.id,
     form: submission.form_key,
     page: submission.page,
     status: submission.status,
-    reasons: parse(reasons, []),
+    reasons: parse<string[]>(reasons, []),
     createdAt: submission.created_at,
     fields: submission.fields,
     ...await readAnnotation(db, id),
     resend: current ? {
-      job: previouslySent.id,
+      job: previouslySent!.id,
       account: current.account,
       provider: current.provider,
       anchor: current.ref,
@@ -402,7 +444,7 @@ async function detail (db, id, delivery) {
       type: file.type,
       size: file.size,
       stored: !submission.files_purged_at,
-      drive: drive.has(file.index) ? { link: drive.get(file.index).link || null, verified: Boolean(drive.get(file.index).verified_at) } : null
+      drive: drive.has(file.index) ? { link: drive.get(file.index)!.link || null, verified: Boolean(drive.get(file.index)!.verified_at) } : null
     })),
     jobs: jobs.map(job => ({
       ...publicJob(job),
@@ -410,46 +452,46 @@ async function detail (db, id, delivery) {
       provider: job.provider,
       account: job.account || null,
       ...(job.via_fallback ? { fallback: true } : {}),
-      recipients: job.channel === 'owner' ? parse(job.recipients, []) : [],
+      recipients: job.channel === 'owner' ? parse<string[] | null>(job.recipients, []) : [],
       filesMode: job.files_mode || null,
       ref: job.provider_ref || null
     }))
   }
 }
 
-async function resendOwner ({ db, env, manifest, mailer, source, request, now }) {
+async function resendOwner ({ db, env, manifest, mailer, source, request, now }: DeliveryContext & { db: D1Database, source: string, request: Request, now: Now }) {
   if (env.FORMS_PROVIDER === 'hold') throw new FormsError('delivery_disabled', 409)
   if (Number(request.headers.get('content-length') || 0) > 1024) throw new FormsError('payload_too_large', 413)
-  const input = await request.json().catch(() => null)
+  const input = await request.json<{ id?: unknown, anchor?: unknown, account?: unknown, provider?: unknown }>().catch(() => null)
   if (typeof input?.id !== 'string' || !LABEL_ID.test(input.id)) throw new FormsError('invalid_resend')
-  const row = await db.prepare("SELECT submission_id, authority FROM forms_jobs WHERE id = ? AND channel = 'owner' AND state = 'sent'").bind(source).first()
+  const row = await db.prepare("SELECT submission_id, authority FROM forms_jobs WHERE id = ? AND channel = 'owner' AND state = 'sent'").bind(source).first<Pick<FormJobRow, 'submission_id' | 'authority'>>()
   if (!row) throw new FormsError('resend_unavailable', 409)
   const id = `${row.submission_id}:owner:${input.id}`
-  if (await db.prepare('SELECT id FROM forms_jobs WHERE id = ?').bind(id).first()) return null
+  if (await db.prepare('SELECT id FROM forms_jobs WHERE id = ?').bind(id).first<{ id: string }>()) return null
   const submission = await loadSubmission(db, row.submission_id)
-  const authority = submission && await resolveRelease({ env, manifest, mailer, channel: 'owner', stored: JSON.parse(row.authority), submission, resend: true })
+  const authority = submission && await resolveRelease({ env, manifest, mailer, channel: 'owner', stored: JSON.parse(row.authority) as FormJobAuthority, submission, resend: true })
   if (!authority) throw new FormsError(UNCONFIGURED, 409)
   if (authority.ref !== input.anchor || authority.account !== input.account || authority.provider !== input.provider) throw new FormsError('resend_account_changed', 409)
   if (!await queueResend(db, { source, submissionId: row.submission_id, id, authority, now: now() })) {
-    if (await db.prepare('SELECT id FROM forms_jobs WHERE id = ?').bind(id).first()) return null
+    if (await db.prepare('SELECT id FROM forms_jobs WHERE id = ?').bind(id).first<{ id: string }>()) return null
     throw new FormsError('resend_unavailable', 409)
   }
   return row.submission_id
 }
 
 // RFC 6266/5987: an ASCII fallback plus the exact UTF-8 name ('()* encoded too).
-function contentDisposition (name) {
+function contentDisposition (name: string) {
   const clean = safeFileName(name)
   const ascii = clean.replace(/[^\x20-\x7e]|["%;\\]/g, '_')
   const exact = encodeURIComponent(clean).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
   return `attachment; filename="${ascii}"; filename*=UTF-8''${exact}`
 }
 
-async function download (db, kv, id, index) {
+async function download (db: D1Database, kv: KVNamespace | undefined, id: string, index: number) {
   const submission = await loadSubmission(db, id)
   const file = submission?.files.find(item => item.index === index)
   if (!file) throw new FormsError('not_found', 404)
-  if (submission.files_purged_at || !kv) throw new FormsError('file_purged', 410)
+  if (submission!.files_purged_at || !kv) throw new FormsError('file_purged', 410)
   const stream = await kv.get(file.key, 'stream')
   if (!stream) throw new FormsError('file_purged', 410)
   // Never rendered by the browser: always a download, sandboxed.
@@ -465,7 +507,7 @@ async function download (db, kv, id, index) {
   })
 }
 
-export function retentionDays (env) {
+export function retentionDays (env: Env) {
   const days = Number(env.FORMS_RETENTION_DAYS)
   return Number.isInteger(days) && days > 0 ? days : null
 }
@@ -475,7 +517,7 @@ export function retentionDays (env) {
 // (checked inside it, so a release at the same moment cannot slip through).
 // KV bytes go afterwards; if that fails, their 90-day TTL removes them.
 // Files already copied to Drive stay in the sender's Drive.
-export async function deleteSubmissions (db, kv, ids) {
+export async function deleteSubmissions (db: D1Database, kv: KVNamespace | undefined, ids: string[]) {
   const list = JSON.stringify(ids)
   const inList = 'SELECT value FROM json_each(?1)'
   const [, , removed, remaining] = await db.batch([
@@ -486,8 +528,13 @@ export async function deleteSubmissions (db, kv, ids) {
     db.prepare(`DELETE FROM forms_submissions WHERE id IN (${inList})
       AND NOT EXISTS (SELECT 1 FROM forms_jobs j WHERE j.submission_id = forms_submissions.id) RETURNING id, files, files_purged_at`).bind(list),
     db.prepare(`SELECT id FROM forms_submissions WHERE id IN (${inList})`).bind(list)
-  ])
-  const keys = removed.results.filter(row => !row.files_purged_at).flatMap(row => parse(row.files, []).map(file => file.key))
+  ]) as [
+    D1Result<unknown>,
+    D1Result<unknown>,
+    D1Result<Pick<SubmissionRow, 'id' | 'files_purged_at'> & { files: string }>,
+    D1Result<{ id: string }>
+  ]
+  const keys = removed.results.filter(row => !row.files_purged_at).flatMap(row => parse<StoredFile[]>(row.files, []).map(file => file.key))
   if (kv) await Promise.all(keys.slice(0, KV_DELETE_MAX).map(key => kv.delete(key).catch(() => {})))
   const deleted = removed.results.map(row => row.id)
   const busy = remaining.results.map(row => row.id)
@@ -497,26 +544,26 @@ export async function deleteSubmissions (db, kv, ids) {
 // Retention (FORMS_RETENTION_DAYS): only submissions whose jobs are all
 // closed are deleted: sent, or failed on purpose (discarded). Held and failed
 // ones wait for a person.
-export async function pruneSubmissions (db, kv, env, now, limit = 20) {
+export async function pruneSubmissions (db: D1Database, kv: KVNamespace | undefined, env: Env, now: Now, limit = 20) {
   const days = retentionDays(env)
   if (!days) return 0
   const ids = (await db.prepare(
     `SELECT id FROM forms_submissions s WHERE created_at < ?
      AND NOT EXISTS (SELECT 1 FROM forms_jobs j WHERE j.submission_id = s.id AND (j.state IN ('pending', 'leased', 'held') OR ${ATTENTION}))
      ORDER BY created_at LIMIT ?`
-  ).bind(now() - days * DAY_MS, limit).all()).results.map(row => row.id)
+  ).bind(now() - days * DAY_MS, limit).all<{ id: string }>()).results.map(row => row.id)
   // A job queued since the SELECT keeps its submission (busy), nothing else.
   return ids.length ? (await deleteSubmissions(db, kv, ids)).deleted.length : 0
 }
 
 // Only placeholders and jobs with a definitive provider rejection may use a
 // new account at release. Unknown delivery outcomes retain their authority.
-export async function releaseOrDiscard ({ db, env, mailer, manifest, id, action, now }) {
+export async function releaseOrDiscard ({ db, env, mailer, manifest, id, action, now }: DeliveryContext & { db: D1Database, id: string, action: 'release' | 'discard', now: Now }) {
   if (action === 'release') {
     if (env.FORMS_PROVIDER === 'hold') throw new FormsError('delivery_disabled', 409)
-    const row = await db.prepare("SELECT submission_id, channel, authority, last_error FROM forms_jobs WHERE id = ? AND state IN ('held', 'failed') AND IFNULL(last_error, '') <> 'discarded'").bind(id).first()
+    const row = await db.prepare("SELECT submission_id, channel, authority, last_error FROM forms_jobs WHERE id = ? AND state IN ('held', 'failed') AND IFNULL(last_error, '') <> 'discarded'").bind(id).first<Pick<FormJobRow, 'submission_id' | 'channel' | 'authority' | 'last_error'>>()
     if (!row) return false
-    const stored = JSON.parse(row.authority)
+    const stored: FormJobAuthority = JSON.parse(row.authority)
     if (stored.provider === 'pending' || stored.provider === 'hold' || (stored.provider === 'brevo' && row.last_error === 'brevo_rejected_400')) {
       const submission = await loadSubmission(db, row.submission_id)
       const authority = submission && await resolveRelease({ env, mailer, channel: row.channel, stored, submission, manifest, resend: stored.files?.mode === 'resend' })
@@ -527,7 +574,7 @@ export async function releaseOrDiscard ({ db, env, mailer, manifest, id, action,
   return resolveHeld(db, id, action, now())
 }
 
-export async function admin ({ request, env, ctx, path, manifest, providers, fetch, now }) {
+export async function admin ({ request, env, ctx, path, manifest, providers, fetch, now }: AdminOptions) {
   // Google redirects the browser here: the signed state is the credential.
   if (path === 'google/callback' && request.method === 'GET') return finishConnect({ request, env, fetch, now })
   const actor = await authorize(request, env, { manifest, fetch, now })
@@ -547,7 +594,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
     if (path === 'summary') return jsonResponse({ ...(await summary(db, env, manifest, now)), actor })
     if (path === 'submissions') return jsonTextResponse(await list(db, url))
     if (path === 'forms') {
-      const forms = (await db.prepare('SELECT form_key, page, COUNT(*) AS total, MAX(created_at) AS last FROM forms_submissions GROUP BY form_key, page ORDER BY last DESC LIMIT 100').all()).results
+      const forms = (await db.prepare('SELECT form_key, page, COUNT(*) AS total, MAX(created_at) AS last FROM forms_submissions GROUP BY form_key, page ORDER BY last DESC LIMIT 100').all<Pick<SubmissionRow, 'form_key' | 'page'> & { total: number, last: number }>()).results
       return jsonResponse({ forms: forms.map(row => ({ form: row.form_key, page: row.page, total: row.total, last: row.last })) })
     }
     if (submission && !submission[2]) return jsonResponse(await detail(db, submission[1], { env, manifest, mailer: providers }))
@@ -558,9 +605,9 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
 
   if (submission?.[2] === 'annotation' || path === 'labels') {
     if (Number(request.headers.get('content-length') || 0) > 32768) throw new FormsError('payload_too_large', 413)
-    const body = await request.json().catch(() => null)
+    const body = await request.json<Record<string, unknown>>().catch(() => null)
     if (path === 'labels') return jsonResponse({ id: await saveLabel(db, body) })
-    await saveAnnotation(db, submission[1], body)
+    await saveAnnotation(db, submission![1], body)
     return jsonResponse({ ok: true })
   }
   const label = path.match(/^labels\/([^/]+)\/delete$/)?.[1]
@@ -573,8 +620,8 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   if (path === 'dispatch') {
     const result = await dispatch({ env, db, kv, providers, now, limit: 3 })
     const pruned = await pruneSubmissions(db, kv, env, now, 5)
-    const counts = await attentionCount(db).first()
-    return jsonResponse({ ...result, pruned, attention: counts.n })
+    const counts = await attentionCount(db).first<CountRow>()
+    return jsonResponse({ ...result, pruned, attention: counts!.n })
   }
   if (path === 'retention') return jsonResponse({ deleted: await pruneSubmissions(db, kv, env, now), retentionDays: retentionDays(env) })
   if (submission?.[2] === 'delete') {
@@ -586,26 +633,26 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   // Several at once: { ids: [...] }, up to DELETE_MAX, result per id.
   if (path === 'submissions/delete') {
     if (Number(request.headers.get('content-length') || 0) > 8192) throw new FormsError('payload_too_large', 413)
-    const body = await request.json().catch(() => null)
-    const ids = Array.isArray(body?.ids) ? [...new Set(body.ids)] : null
-    if (!ids?.length || ids.length > DELETE_MAX || !ids.every(id => typeof id === 'string' && /^[A-Za-z0-9-]{16,64}$/.test(id))) throw new FormsError('invalid_ids')
+    const body = await request.json<Record<string, unknown>>().catch(() => null)
+    const ids = Array.isArray(body?.ids) ? [...new Set<unknown>(body.ids)] : null
+    if (!ids?.length || ids.length > DELETE_MAX || !ids.every((id): id is string => typeof id === 'string' && /^[A-Za-z0-9-]{16,64}$/.test(id))) throw new FormsError('invalid_ids')
     return jsonResponse(await deleteSubmissions(db, kv, ids))
   }
   const job = path.match(/^jobs\/([A-Za-z0-9-]{16,64}:(owner|confirmation)(?::[a-f0-9-]{36})?)\/(release|discard|resend)$/)
   if (job) {
     const [, id, channel, action] = job
-    let submissionId = id.split(':')[0]
+    let submissionId: string | null = id.split(':')[0]
     if (action === 'resend') {
       if (actor !== 'github') throw new FormsError('forbidden', 403)
       submissionId = await resendOwner({ db, env, manifest, mailer: providers, source: id, request, now })
     } else {
-      if (!await releaseOrDiscard({ db, env, mailer: providers, manifest, id, action, now })) throw new FormsError('job_not_held', 409)
-      if (action === 'discard' && channel === 'owner' && id === `${submissionId}:owner`) await purgeFiles(db, kv, await loadSubmission(db, submissionId), now)
+      if (!await releaseOrDiscard({ db, env, mailer: providers, manifest, id, action: action as 'release' | 'discard', now })) throw new FormsError('job_not_held', 409)
+      if (action === 'discard' && channel === 'owner' && id === `${submissionId}:owner`) await purgeFiles(db, kv, (await loadSubmission(db, submissionId))!, now)
     }
     if (submissionId && action !== 'discard') {
       // Send right away; the scheduled drain picks up whatever does not finish.
       const work = dispatch({ env, db, kv, providers, now, submissionId, limit: 2, driveTimeoutMs: 25000, deadline: now() + WAIT_UNTIL_MS })
-        .catch(error => console.error('forms_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
+        .catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
       if (ctx?.waitUntil) ctx.waitUntil(work)
       else await work
     }

@@ -7,6 +7,7 @@
 // explicit reply counts: 250 sent, 4xx retry, 5xx fatal, silence ambiguous.
 import { buildMime, validAddress } from '../../forms/mime.ts'
 import { DeliveryError } from '../../forms/providers/errors.ts'
+import type { Connect, MailProvider } from '../../types.ts'
 import { accountFor, checkSize } from './http.ts'
 
 const encoder = new TextEncoder()
@@ -14,12 +15,17 @@ const decoder = new TextDecoder()
 const REPLY_MAX = 64 * 1024
 
 // Reads one (possibly multi-line) SMTP reply: { code, lines }.
-function replyReader (readable) {
+interface Reply {
+  code: number
+  lines: string[]
+}
+
+function replyReader (readable: ReadableStream<Uint8Array>) {
   const reader = readable.getReader()
   let buffer = ''
   return {
     reader,
-    async next () {
+    async next (): Promise<Reply> {
       const lines = []
       for (;;) {
         const end = buffer.indexOf('\r\n')
@@ -43,13 +49,13 @@ function replyReader (readable) {
   }
 }
 
-function session (socket) {
+function session (socket: Socket) {
   const replies = replyReader(socket.readable)
   const writer = socket.writable.getWriter()
   return {
     replies,
     writer,
-    async command (line) {
+    async command (line: string) {
       await writer.write(encoder.encode(`${line}\r\n`))
       return replies.next()
     },
@@ -60,10 +66,10 @@ function session (socket) {
   }
 }
 
-const b64 = text => btoa(String.fromCharCode(...encoder.encode(text)))
+const b64 = (text: string) => btoa(String.fromCharCode(...encoder.encode(text)))
 
-export function createSmtpProvider ({ connect } = {}) {
-  async function open (options, tls) {
+export function createSmtpProvider ({ connect }: { connect?: Connect } = {}): MailProvider {
+  async function open (options: SocketAddress, tls: SocketOptions) {
     const factory = connect || (await import('cloudflare:sockets')).connect
     return factory(options, tls)
   }
@@ -81,10 +87,10 @@ export function createSmtpProvider ({ connect } = {}) {
       try {
         mime = buildMime({ ...message, from: account.sender, fromName: account.senderName || message.fromName, bccHeader: false })
       } catch (error) {
-        throw new DeliveryError(String(error.message || 'mime_invalid'), 'fatal')
+        throw new DeliveryError(String((error as { message?: unknown }).message || 'mime_invalid'), 'fatal')
       }
-      const { host, port, security, username } = account.settings
-      let socket
+      const { host, port, security, username } = account.settings as Required<typeof account.settings>
+      let socket: Socket | undefined
       let phase = 'connect'
       let current
       const abort = () => {
@@ -94,7 +100,7 @@ export function createSmtpProvider ({ connect } = {}) {
       }
       signal?.addEventListener('abort', abort, { once: true })
       // Before DATA's final dot: 4xx / network retry, 5xx fatal.
-      const expect = (reply, ok, code) => {
+      const expect = (reply: Reply, ok: number[], code: string) => {
         if (ok.includes(reply.code)) return reply
         if (reply.code >= 400 && reply.code < 500) throw new DeliveryError(`${code}_${reply.code}`, 'retry')
         throw new DeliveryError(`${code}_${reply.code}`, 'fatal')
@@ -124,7 +130,7 @@ export function createSmtpProvider ({ connect } = {}) {
         } else {
           expect(await current.command('AUTH LOGIN'), [334], 'smtp_auth')
           expect(await current.command(b64(username)), [334], 'smtp_auth')
-          const reply = await current.command(b64(account.secret))
+          const reply = await current.command(b64(account.secret!))
           if (reply.code === 535 || reply.code === 534) throw new DeliveryError('smtp_auth_failed', 'fatal')
           expect(reply, [235], 'smtp_auth')
         }
@@ -144,12 +150,12 @@ export function createSmtpProvider ({ connect } = {}) {
         if (reply.code === 250) {
           // No wait for the QUIT reply: the message is already accepted.
           await current.writer.write(encoder.encode('QUIT\r\n')).catch(() => {})
-          return { ref: (reply.lines.at(-1).slice(4).match(/[\w.@<>-]{6,}/g) || ['smtp']).at(-1).slice(0, 200) }
+          return { ref: (reply.lines.at(-1)!.slice(4).match(/[\w.@<>-]{6,}/g) || ['smtp']).at(-1)!.slice(0, 200) }
         }
         if (reply.code >= 400 && reply.code < 500) throw new DeliveryError(`smtp_deferred_${reply.code}`, 'retry')
         throw new DeliveryError(`smtp_rejected_${reply.code}`, 'fatal')
       } catch (error) {
-        if (error instanceof DeliveryError || error?.kind === 'lost') throw error
+        if (error instanceof DeliveryError || (error as { kind?: unknown } | null)?.kind === 'lost') throw error
         // No reply once the final dot left: the server may have accepted it.
         // Cut before the dot, the server discards the message.
         if (phase === 'sent') throw new DeliveryError('smtp_send_ambiguous', 'ambiguous')

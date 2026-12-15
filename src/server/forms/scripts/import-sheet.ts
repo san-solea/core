@@ -9,14 +9,15 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { formKey } from '../manifest.ts'
+import type { ParsedSubmission } from '../../types.ts'
 
 export const IMPORT_REASON = 'imported:sheets'
 export const ESTIMATED_REASON = 'timestamp:estimated'
 const DROP = new Set(['CC', 'URL', 'User Agent', 'IP', '_submission_id', 'Timestamp'])
 
-export function parseCsv (text) {
-  const rows = []
-  let row = []
+export function parseCsv (text: string) {
+  const rows: string[][] = []
+  let row: string[] = []
   let cell = ''
   let quoted = false
   for (let i = 0; i < text.length; i++) {
@@ -37,7 +38,7 @@ export function parseCsv (text) {
 
 // "2025-12-16 3:53:17" (CSV export) or a serial day number such as
 // 45849.5445 (XLSX export), both wall time in the sheet's time zone -> epoch ms.
-export function sheetTime (text, timeZone) {
+export function sheetTime (text: string | number, timeZone: string) {
   const value = String(text).trim()
   let wall
   if (/^\d+(\.\d+)?$/.test(value)) {
@@ -49,8 +50,8 @@ export function sheetTime (text, timeZone) {
     const [y, mo, d, h, mi, s] = m.slice(1).map(Number)
     wall = Date.UTC(y, mo - 1, d, h, mi, s)
   }
-  const offset = at => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(at)).map(p => [p.type, p.value]))
+  const offset = (at: number) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(at)).map(p => [p.type, Number(p.value)]))
     return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - at
   }
   let at = wall - offset(wall)
@@ -58,12 +59,30 @@ export function sheetTime (text, timeZone) {
   return at
 }
 
-const sha = text => createHash('sha256').update(text).digest('hex')
-const sql = value => `'${String(value).replace(/'/g, "''")}'`
+const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+const sql = (value: string) => `'${String(value).replace(/'/g, "''")}'`
 
-export function convert ({ csv, rows, form, timeZone, pageDefault = '/', fixedPage = false, dropValues = [] }) {
-  const [header, ...body] = (rows || parseCsv(csv)).filter(row => row.some(value => String(value ?? '').trim()))
-  const col = name => header.indexOf(name)
+type SheetInput = ({ csv: string, rows?: string[][] } | { csv?: string, rows: string[][] }) & {
+  form: string
+  timeZone: string
+  pageDefault?: string
+  fixedPage?: boolean
+  dropValues?: string[]
+}
+
+interface ImportedSubmission {
+  id: string
+  key: string
+  page: string
+  digest: string
+  fields: ParsedSubmission['fields']
+  createdAt: number
+  estimated?: boolean
+}
+
+export function convert ({ csv, rows, form, timeZone, pageDefault = '/', fixedPage = false, dropValues = [] }: SheetInput): ImportedSubmission[] {
+  const [header, ...body] = (rows || parseCsv(csv!)).filter(row => row.some(value => String(value ?? '').trim()))
+  const col = (name: string) => header.indexOf(name)
   const iTs = col('Timestamp')
   if (iTs < 0) throw new Error('missing_timestamp_column')
   const iUrl = col('URL')
@@ -73,17 +92,17 @@ export function convert ({ csv, rows, form, timeZone, pageDefault = '/', fixedPa
   const times = body.map(row => String(row[iTs] ?? '').trim() ? sheetTime(row[iTs], timeZone) : null)
   if (times.length && times.every(time => time === null)) throw new Error('bad_timestamp:')
   const out = []
-  const seen = new Set()
+  const seen = new Set<string>()
   for (const [index, row] of body.entries()) {
     const estimated = times[index] === null
-    const createdAt = estimated
+    const createdAt = (estimated
       ? (times.slice(0, index).reverse().find(time => time !== null) ?? times.slice(index + 1).find(time => time !== null))
-      : times[index]
+      : times[index])!
     let page = pageDefault
     let origin = ''
     try { if (iUrl >= 0 && row[iUrl]) origin = new URL(row[iUrl]).pathname } catch { /* keep the default */ }
     if (origin && !fixedPage) page = origin
-    const fields = header.map((name, i) => [name, String(row[i] ?? '').replace(/\r\n?/g, '\n')]).filter(([name, value]) => !DROP.has(name) && value.trim() !== '' && !dropValues.includes(value.trim()))
+    const fields = header.map<ParsedSubmission['fields'][number]>((name, i) => [name, String(row[i] ?? '').replace(/\r\n?/g, '\n')]).filter(([name, value]) => !DROP.has(name) && value.trim() !== '' && !dropValues.includes(value.trim()))
     // One panel entry for a retired form that lived on many pages: keep where it came from as a field.
     if (fixedPage && origin) fields.push(['Página de origen', origin])
     const key = formKey(page, form)
@@ -97,14 +116,14 @@ export function convert ({ csv, rows, form, timeZone, pageDefault = '/', fixedPa
   return out
 }
 
-export function toSql (items) {
+export function toSql (items: ImportedSubmission[]) {
   return items.map(item =>
     `INSERT OR IGNORE INTO forms_submissions (id, form_key, page, digest, status, reasons, fields, files, created_at) VALUES (${sql(item.id)}, ${sql(item.key)}, ${sql(item.page)}, ${sql(item.digest)}, 'accepted', ${sql(JSON.stringify(item.estimated ? [IMPORT_REASON, ESTIMATED_REASON] : [IMPORT_REASON]))}, ${sql(JSON.stringify(item.fields))}, '[]', ${item.createdAt});`
   ).join('\n') + '\n'
 }
 
-function main (argv) {
-  const args = Object.fromEntries(argv.map((a, i) => a.startsWith('--') && !a.startsWith('--fixed') ? [a.slice(2), argv[i + 1]] : null).filter(Boolean))
+function main (argv: string[]) {
+  const args = Object.fromEntries(argv.map<[string, string] | null>((a, i) => a.startsWith('--') && !a.startsWith('--fixed') ? [a.slice(2), argv[i + 1]] : null).filter(Boolean) as [string, string][])
   if (!args.csv || !args.form || !args.out || !args.tz) throw new Error('usage: --csv FILE --form ID --tz ZONE --out FILE.sql [--page /] [--fixed-page] [--drop-values ❌]')
   const items = convert({ csv: readFileSync(args.csv, 'utf8'), form: args.form, timeZone: args.tz, pageDefault: args.page || '/', fixedPage: argv.includes('--fixed-page'), dropValues: args['drop-values'] ? args['drop-values'].split(',') : [] })
   writeFileSync(args.out, toSql(items), { mode: 0o600 })

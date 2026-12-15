@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getPlatformProxy, unstable_splitSqlQuery as splitSql } from 'wrangler'
+import type { Env, Fetch, GoogleCredential, Manifest } from '../../types.ts'
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../migrations')
 export const ORIGIN = 'https://example.test'
 export const ADMIN_TOKEN = 'local-forms-admin-token-not-a-secret-0123456789'
 
-export const manifest = {
+export const manifest: Manifest = {
   version: 1,
   site: 'example.test',
   project: 'acme-web',
@@ -67,7 +68,7 @@ export const manifest = {
 export const credentials = {
   main: { account: 'sender@example.test', client_id: 'cid-main', client_secret: 'cs-main', refresh_token: 'rt-main' },
   second: { account: 'other@example.test', client_id: 'cid-second', client_secret: 'cs-second', refresh_token: 'rt-second' }
-}
+} satisfies Record<string, GoogleCredential>
 
 // Isolated local D1 + KV backed by workerd (same SQLite engine as production D1).
 export async function createBindings () {
@@ -78,7 +79,7 @@ export async function createBindings () {
     d1_databases: [{ binding: 'FORMS_DB', database_name: 'forms-test', database_id: '00000000-0000-0000-0000-0000000000f1' }],
     kv_namespaces: [{ binding: 'FORMS_FILES', id: '000000000000000000000000000000f2' }]
   }))
-  const proxy = await getPlatformProxy({ configPath: join(directory, 'wrangler.json'), persist: { path: join(directory, 'state') } })
+  const proxy = await getPlatformProxy<Required<Pick<Env, 'FORMS_DB' | 'FORMS_FILES'>>>({ configPath: join(directory, 'wrangler.json'), persist: { path: join(directory, 'state') } })
   for (const file of readdirSync(MIGRATIONS_DIR).filter(name => name.endsWith('.sql')).sort()) {
     const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
     for (const statement of splitSql(sql)) await proxy.env.FORMS_DB.prepare(statement).run()
@@ -93,10 +94,42 @@ export async function createBindings () {
   }
 }
 
+interface FakeDriveFile {
+  id: string
+  owner: string
+  name: string
+  parents: string[]
+  folder: boolean
+  bytes: Uint8Array
+  sha256?: string
+}
+
+interface FakeGoogleState {
+  sent: { account: string | undefined, mime: string }[]
+  tokenCalls: number
+  sendMode: 'ok' | 'network' | '503' | '429' | '403quota'
+  identityOverride: string | null
+  sendHook: (() => void | Promise<void>) | null
+  driveScope: boolean
+  drive: Map<string, FakeDriveFile>
+  driveCalls: string[]
+  uploadMode: 'ok' | 'network' | 'quota'
+  checksumOverride: string | null
+  nextId: number
+  tokeninfoNoEmail?: boolean
+}
+
+interface FakeDriveUpload {
+  id?: string
+  name: string
+  parents: string[]
+  mimeType?: string
+}
+
 // Fake Google endpoints (OAuth, Gmail, Drive): records every call; behavior
 // is switchable per test.
 export function createFakeGoogle () {
-  const state = {
+  const state: FakeGoogleState = {
     sent: [],
     tokenCalls: 0,
     sendMode: 'ok',
@@ -109,10 +142,10 @@ export function createFakeGoogle () {
     checksumOverride: null,
     nextId: 0
   }
-  const byToken = new Map()
-  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+  const byToken = new Map<string, string>()
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
   const scopes = () => ['https://www.googleapis.com/auth/gmail.send', 'openid', 'https://www.googleapis.com/auth/userinfo.email', ...(state.driveScope ? ['https://www.googleapis.com/auth/drive.file'] : [])].join(' ')
-  const meta = file => ({
+  const meta = (file: FakeDriveFile) => ({
     id: file.id,
     size: String(file.bytes.length),
     ...(file.bytes.length ? { sha256Checksum: state.checksumOverride || file.sha256 } : {}),
@@ -120,9 +153,9 @@ export function createFakeGoogle () {
     trashed: false,
     webViewLink: `https://drive.google.com/file/d/${file.id}/view?usp=drivesdk`
   })
-  async function drive (href, init) {
+  async function drive (href: string, init: RequestInit) {
     const url = new URL(href)
-    const account = byToken.get(String(init.headers?.authorization).replace('Bearer ', ''))
+    const account = byToken.get(String((init.headers as Record<string, string> | undefined)?.authorization).replace('Bearer ', ''))
     state.driveCalls.push(`${init.method || 'GET'} ${url.pathname}`)
     if (!account) return json({ error: { code: 401 } }, 401)
     if (url.pathname === '/drive/v3/files/generateIds') {
@@ -130,12 +163,12 @@ export function createFakeGoogle () {
     }
     if (url.pathname === '/drive/v3/files' && (init.method || 'GET') === 'GET') {
       const q = url.searchParams.get('q')
-      const [, name, parent] = q.match(/^name = '(.*)' and '(.*)' in parents/)
+      const [, name, parent] = q!.match(/^name = '(.*)' and '(.*)' in parents/)!
       const files = [...state.drive.values()].filter(file => file.owner === account && file.folder && file.name === name.replace(/\\'/g, "'") && file.parents.includes(parent))
       return json({ files: files.map(file => ({ id: file.id })) })
     }
     if (url.pathname === '/drive/v3/files' && init.method === 'POST') {
-      const body = JSON.parse(init.body)
+      const body: FakeDriveUpload = JSON.parse(init.body as string)
       const id = body.id || `auto${++state.nextId}`
       if (state.drive.has(id)) return json({ error: { code: 409 } }, 409)
       if (body.parents[0] !== 'root' && !state.drive.has(body.parents[0])) return json({ error: { code: 404 } }, 404)
@@ -159,7 +192,7 @@ export function createFakeGoogle () {
     }
     throw new Error(`unexpected drive call ${href}`)
   }
-  async function fetch (url, init = {}) {
+  async function fetch (url: Parameters<Fetch>[0], init: RequestInit = {}) {
     const href = String(url)
     if (href === 'https://oauth2.googleapis.com/token') {
       state.tokenCalls++
@@ -173,17 +206,17 @@ export function createFakeGoogle () {
     if (href.startsWith('https://oauth2.googleapis.com/tokeninfo')) {
       const token = new URL(href).searchParams.get('access_token')
       if (state.tokeninfoNoEmail) return json({ scope: 'https://www.googleapis.com/auth/gmail.send' })
-      return json({ email: state.identityOverride || byToken.get(token), scope: scopes() })
+      return json({ email: state.identityOverride || byToken.get(token!), scope: scopes() })
     }
     if (href.startsWith('https://www.googleapis.com/drive/') || href.startsWith('https://www.googleapis.com/upload/drive/')) return drive(href, init)
     if (href.startsWith('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send')) {
       if (state.sendHook) await state.sendHook()
-      const account = byToken.get(String(init.headers.authorization).replace('Bearer ', ''))
+      const account = byToken.get(String((init.headers as Record<string, string>).authorization).replace('Bearer ', ''))
       if (state.sendMode === 'network') throw new TypeError('fetch failed')
       if (state.sendMode === '503') return json({ error: 'backend' }, 503)
       if (state.sendMode === '429') return json({ error: 'rate' }, 429)
       if (state.sendMode === '403quota') return json({ error: { code: 403, errors: [{ reason: 'userRateLimitExceeded' }] } }, 403)
-      state.sent.push({ account, mime: new TextDecoder().decode(init.body) })
+      state.sent.push({ account, mime: new TextDecoder().decode(init.body as Uint8Array) })
       return json({ id: `msg-${state.sent.length}` })
     }
     throw new Error(`unexpected fetch ${href}`)
@@ -191,8 +224,32 @@ export function createFakeGoogle () {
   return { fetch, state }
 }
 
+interface UploadOptions {
+  field: string
+  index: number
+  id: string
+  fileName?: string
+  page?: string
+  form?: string
+  origin?: string
+  ip?: string
+  sha256?: string
+}
+
+export type TestField = [name: string, value: string | Blob, fileName?: string]
+
+export interface SubmitOptions {
+  origin?: string
+  page?: string
+  form?: string
+  id?: string
+  urlencoded?: boolean
+  ip?: string
+  headers?: Record<string, string>
+}
+
 // Raw upload of one file, as form-send.js does before the submission.
-export async function uploadRequest (blob, { fileName = 'file', field, index, id, page = '/es/empleo/', form = 'form-cv', origin = ORIGIN, ip = '203.0.113.7', sha256 } = {}) {
+export async function uploadRequest (blob: Blob, { fileName = 'file', field, index, id, page = '/es/empleo/', form = 'form-cv', origin = ORIGIN, ip = '203.0.113.7', sha256 }: UploadOptions = {} as UploadOptions) {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const query = new URLSearchParams({ submission: id, page, form, field, index: String(index) })
   return new Request(`${ORIGIN}/api/forms/upload?${query}`, {
@@ -209,7 +266,7 @@ export async function uploadRequest (blob, { fileName = 'file', field, index, id
   })
 }
 
-export function submitRequest (fields, { origin = ORIGIN, page = '/es/contacto/', form = 'form-contacto', id = crypto.randomUUID(), urlencoded = false, ip = '203.0.113.7', headers: extra = {} } = {}) {
+export function submitRequest (fields: TestField[], { origin = ORIGIN, page = '/es/contacto/', form = 'form-contacto', id = crypto.randomUUID(), urlencoded = false, ip = '203.0.113.7', headers: extra = {} }: SubmitOptions = {}) {
   const data = new FormData()
   data.append('_form', form)
   data.append('_page', page)
@@ -219,24 +276,24 @@ export function submitRequest (fields, { origin = ORIGIN, page = '/es/contacto/'
     if (value instanceof Blob) data.append(name, value, fileName)
     else data.append(name, value)
   }
-  const headers = { origin, 'cf-connecting-ip': ip, ...extra }
-  let body = data
+  const headers: Record<string, string> = { origin, 'cf-connecting-ip': ip, ...extra }
+  let body: FormData | string = data
   if (urlencoded) {
-    body = new URLSearchParams(data).toString()
+    body = new URLSearchParams(data as Iterable<[string, string]>).toString()
     headers['content-type'] = 'application/x-www-form-urlencoded'
   }
   return { id, request: new Request(`${ORIGIN}/api/forms/submit`, { method: 'POST', headers, body }) }
 }
 
 // Node's Request computes content-length lazily; mimic the browser header.
-export async function withLength (request) {
+export async function withLength (request: Request) {
   const bytes = new Uint8Array(await request.clone().arrayBuffer())
   const headers = new Headers(request.headers)
   headers.set('content-length', String(bytes.byteLength))
   return new Request(request.url, { method: request.method, headers, body: bytes })
 }
 
-export function decodeMime (raw) {
+export function decodeMime (raw: string) {
   const parts = raw.split(/\r\n--sf-[^\r\n]*\r\n/)
   const decoded = parts.map(part => {
     const [head, ...rest] = part.split('\r\n\r\n')
@@ -247,8 +304,8 @@ export function decodeMime (raw) {
 }
 
 // Netlify signed-proxy header (JWS HS256), as netlify.toml `signed` produces.
-export function netlifySign (secret, { exp = Math.floor(Date.now() / 1000) + 60, iss = 'netlify' } = {}) {
-  const part = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+export function netlifySign (secret: string, { exp = Math.floor(Date.now() / 1000) + 60, iss = 'netlify' } = {}) {
+  const part = (value: Record<string, string | number>) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const unsigned = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ iss, exp, site_url: 'https://site.test' })}`
   return `${unsigned}.${createHmac('sha256', secret).update(unsigned).digest('base64url')}`
 }

@@ -1,4 +1,5 @@
 /* global FixedLengthStream */
+import type { DriveFilePlan, Fetch, GoogleApiError, MailIdentity, Now, StoredFile, SubmissionRow } from '../../types.ts'
 import { cacheFolder, cachedFolder, driveFiles, forgetFolders, markDriveFile, reserveDriveFiles } from '../store.ts'
 import { DeliveryError } from './errors.ts'
 
@@ -9,25 +10,72 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 export const DRIVE_BASE = 'Forms'
 const META = 'id,size,sha256Checksum,parents,trashed,webViewLink'
 
+type DriveAuthority = MailIdentity & { files: DriveFilePlan }
+
+interface DriveMetadata {
+  id?: string
+  size?: string
+  sha256Checksum?: string
+  parents?: string[]
+  trashed?: boolean
+  webViewLink?: string
+}
+
+interface DriveResponse extends DriveMetadata {
+  files?: DriveMetadata[]
+  ids?: string[]
+  conflict?: boolean
+  missing?: boolean
+}
+
+interface DriveContext {
+  db: D1Database
+  token: string
+  signal?: AbortSignal
+}
+
+interface FolderRequest extends DriveContext {
+  account?: string
+  parent: string
+  name: string
+  path: string
+  root?: string
+}
+
+export interface StoreRequest extends DriveContext {
+  kv?: KVNamespace
+  authority: DriveAuthority
+  submission: Pick<SubmissionRow, 'id' | 'files'>
+  now?: Now
+}
+
+export interface ArchiveRequest extends DriveContext {
+  account?: string
+  path: string[]
+  name: string
+  type: string
+  bytes: Uint8Array
+}
+
 // Same name rule as the GAS bridge, so both backends file uploads alike.
-export function driveFileName (submissionId, file) {
+export function driveFileName (submissionId: string, file: Pick<StoredFile, 'field' | 'index' | 'sha256' | 'name'>) {
   const field = String(file.field || 'file').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40)
   return `${submissionId}-${field}-${file.index + 1}-${file.sha256.slice(0, 16)}-${String(file.name).replace(/[\\/]/g, '-').slice(-120)}`
 }
 
-const quote = value => `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+const quote = (value: string) => `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
 // Google answers: network errors and 5xx/429 are safe to retry because every
 // write targets a reserved ID; quota and permission problems wait for a human.
-async function call (fetch, url, init, code) {
+async function call (fetch: Fetch, url: string, init: RequestInit & { duplex?: 'half' }, code: string): Promise<DriveResponse> {
   let response
   try {
     response = await fetch(url, { redirect: 'manual', ...init })
   } catch {
     throw new DeliveryError(`${code}_unreachable`, 'retry')
   }
-  if (response.ok) return response.status === 204 ? {} : response.json()
-  const data = await response.json().catch(() => ({}))
+  if (response.ok) return response.status === 204 ? {} : response.json<DriveResponse>()
+  const data = await response.json<GoogleApiError>().catch((): GoogleApiError => ({}))
   const reason = data?.error?.errors?.[0]?.reason || data?.error?.status || ''
   if (response.status === 409) return { conflict: true }
   if (response.status === 404) return { missing: true }
@@ -39,11 +87,11 @@ async function call (fetch, url, init, code) {
   throw new DeliveryError(`${code}_rejected_${response.status}`, 'fatal')
 }
 
-export function createDrive ({ fetch }) {
+export function createDrive ({ fetch }: { fetch: Fetch }) {
   // Finds or creates one folder level. drive.file only lists folders this
   // OAuth client created, so every project Worker with the same credential
   // shares the same Forms tree; IDs are cached per account in D1.
-  async function folder ({ db, token, account, parent, name, path, signal, root }) {
+  async function folder ({ db, token, account, parent, name, path, signal, root }: FolderRequest) {
     const cached = await cachedFolder(db, account, path)
     if (cached) return cached
     const headers = { authorization: `Bearer ${token}` }
@@ -70,7 +118,7 @@ export function createDrive ({ fetch }) {
     return id
   }
 
-  async function destination ({ db, token, authority, signal }) {
+  async function destination ({ db, token, authority, signal }: DriveContext & { authority: DriveAuthority }) {
     const { root, project, label } = authority.files
     const account = authority.account
     let parent = root || await folder({ db, token, account, parent: 'root', name: DRIVE_BASE, path: DRIVE_BASE, signal })
@@ -79,7 +127,7 @@ export function createDrive ({ fetch }) {
     return folder({ db, token, account, parent, name: label, path: `${base}/${project}/${label}`, signal, root })
   }
 
-  function verified (meta, file, folderId) {
+  function verified (meta: DriveMetadata | null, file: StoredFile, folderId: string) {
     if (!meta) return false
     // Uploading into a trashed file would never surface: a human decides.
     if (meta.trashed) throw new DeliveryError('drive_file_trashed', 'fatal')
@@ -92,7 +140,7 @@ export function createDrive ({ fetch }) {
 
   // Uploads every attachment of the submission and returns Map(idx → link).
   // Re-entrant: verified files are skipped and unfinished ones reuse their ID.
-  async function store ({ db, kv, token, authority, submission, signal, now = Date.now }) {
+  async function store ({ db, kv, token, authority, submission, signal, now = Date.now }: StoreRequest) {
     const files = submission.files
     let state = await driveFiles(db, submission.id)
     const headers = { authorization: `Bearer ${token}` }
@@ -100,13 +148,13 @@ export function createDrive ({ fetch }) {
     if (missing.length) {
       const generated = await call(fetch, `${API}/generateIds?${new URLSearchParams({ count: String(missing.length), space: 'drive', type: 'files' })}`, { headers, signal }, 'drive_ids')
       if (!Array.isArray(generated.ids) || generated.ids.length < missing.length) throw new DeliveryError('drive_ids_failed', 'retry')
-      await reserveDriveFiles(db, submission.id, missing.map((file, position) => [file.index, generated.ids[position]]))
+      await reserveDriveFiles(db, submission.id, missing.map((file, position) => [file.index, generated.ids![position]]))
       state = await driveFiles(db, submission.id)
     }
-    const links = new Map()
+    const links = new Map<number, string | null>()
     let folderId = null
     for (const file of files) {
-      const row = state.get(file.index)
+      const row = state.get(file.index)!
       if (row.verified_at) {
         links.set(file.index, row.link)
         continue
@@ -154,7 +202,7 @@ export function createDrive ({ fetch }) {
 
   // Files one small document (an invoice PDF) under a folder path of the account's
   // own tree. Idempotent by name: an existing, untrashed file is reused.
-  async function archive ({ db, token, account, path, name, type, bytes, signal }) {
+  async function archive ({ db, token, account, path, name, type, bytes, signal }: ArchiveRequest) {
     const headers = { authorization: `Bearer ${token}` }
     let parent = 'root'
     let key = 'Archive'

@@ -14,7 +14,7 @@ const CSV = [
   '"2026-07-01 03:00:00","","https://acme.test/tienda/","Luis","","","UA","","203.0.113.2"'
 ].join('\n') + '\n'
 
-let bindings
+let bindings: Awaited<ReturnType<typeof createBindings>>
 before(async () => { bindings = await createBindings() })
 after(async () => { await bindings.dispose() })
 
@@ -58,18 +58,18 @@ test('the SQL loads into the real schema, is idempotent and creates no jobs', as
   const run = async () => { for (const statement of splitSql(sql)) await bindings.db.prepare(statement).run() }
   await run()
   await run()
-  const rows = (await bindings.db.prepare('SELECT id, form_key, status, reasons, fields, files, created_at FROM forms_submissions ORDER BY created_at').all()).results
+  const rows = (await bindings.db.prepare('SELECT id, form_key, status, reasons, fields, files, created_at FROM forms_submissions ORDER BY created_at').all<{ id: string, form_key: string, status: string, reasons: string, fields: string, files: string, created_at: number }>()).results
   assert.equal(rows.length, 2)
   assert.equal(rows[0].status, 'accepted')
   assert.deepEqual(JSON.parse(rows[0].reasons), [IMPORT_REASON])
   assert.equal(JSON.parse(rows[0].fields)[2][1], 'Hola, \'qué\' tal\nsegunda línea')
-  assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_jobs').first()).n, 0)
+  assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_jobs').first<{ n: number }>())!.n, 0)
 })
 
 // A tiny XLSX like the Drive export: shared strings, an inline string, numbers and a gap.
-function xlsx (sheets) {
+function xlsx (sheets: { name: string, xml: string }[]) {
   const { deflateRawSync, crc32 } = zlib
-  const files = {
+  const files: Record<string, string> = {
     'xl/workbook.xml': `<workbook xmlns:r="r"><sheets>${sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<Relationships>${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="ws" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`,
     'xl/sharedStrings.xml': '<sst><si><t>Timestamp</t></si><si><t>URL</t></si><si><r><t>Nom</t></r><r><t>bre</t></r></si><si><t xml:space="preserve">Ana &amp; Luis</t></si></sst>'

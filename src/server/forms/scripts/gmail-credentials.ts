@@ -10,32 +10,33 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
+import type { GoogleCredential } from '../../types.ts'
 
 const REQUIRED = ['https://www.googleapis.com/auth/gmail.send', 'openid', 'https://www.googleapis.com/auth/userinfo.email']
 const DRIVE = 'https://www.googleapis.com/auth/drive.file'
 const REF = /^[A-Za-z0-9_.-]{1,64}$/
 
-export function composeCredentials (pairs, { drive = true, read = path => readFileSync(path, 'utf8') } = {}) {
-  const credentials = {}
+export function composeCredentials (pairs: string[], { drive = true, read = path => readFileSync(path, 'utf8') }: { drive?: boolean, read?: (path: string) => string } = {}) {
+  const credentials: Record<string, GoogleCredential> = {}
   const report = []
   for (const pair of pairs) {
     const [ref, ...rest] = pair.split('=')
     const path = rest.join('=').replace(/^~(?=\/)/, homedir())
     if (!REF.test(ref) || !path) throw new Error(`invalid argument: use <ref>=<grant file> (${ref || pair})`)
-    let grant
+    let grant: Record<string, unknown>
     try {
       grant = JSON.parse(read(path))
     } catch (error) {
       // Parser messages can quote file content: report the kind only.
-      throw new Error(`${ref}: ${error.code === 'ENOENT' ? 'grant file not found' : 'grant file unreadable or not JSON'}`)
+      throw new Error(`${ref}: ${(error as NodeJS.ErrnoException).code === 'ENOENT' ? 'grant file not found' : 'grant file unreadable or not JSON'}`)
     }
     for (const key of ['account', 'client_id', 'client_secret', 'refresh_token']) {
       if (typeof grant[key] !== 'string' || !grant[key]) throw new Error(`${ref}: grant file lacks ${key}`)
     }
-    const scopes = Array.isArray(grant.scopes) ? grant.scopes : String(grant.scope || grant.scopes || '').split(' ').filter(Boolean)
+    const scopes: unknown[] = Array.isArray(grant.scopes) ? grant.scopes : String(grant.scope || grant.scopes || '').split(' ').filter(Boolean)
     const missing = [...REQUIRED, ...(drive ? [DRIVE] : [])].filter(scope => !scopes.includes(scope))
     if (missing.length) throw new Error(`${ref}: grant lacks ${missing.join(', ')}`)
-    credentials[ref] = { account: grant.account, client_id: grant.client_id, client_secret: grant.client_secret, refresh_token: grant.refresh_token }
+    credentials[ref] = { account: grant.account, client_id: grant.client_id, client_secret: grant.client_secret, refresh_token: grant.refresh_token } as GoogleCredential
     report.push(`${ref}: ${grant.account} [${scopes.join(' ')}]`)
   }
   if (!report.length) throw new Error('no grant files given')
@@ -43,7 +44,7 @@ export function composeCredentials (pairs, { drive = true, read = path => readFi
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2)
+  const args: string[] = process.argv.slice(2)
   try {
     const { json, report } = composeCredentials(args.filter(arg => !arg.startsWith('--')), { drive: !args.includes('--no-drive') })
     process.stderr.write(`${report.join('\n')}\n`)
@@ -51,7 +52,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (process.stdout.isTTY) throw new Error('refusing to print the secret to a terminal: pipe it to `wrangler secret put`')
     process.stdout.write(json)
   } catch (error) {
-    console.error(`gmail credentials: ${error.message}`)
+    console.error(`gmail credentials: ${(error as Error).message}`)
     process.exit(1)
   }
 }

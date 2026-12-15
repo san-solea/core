@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderOwner } from '../render.ts'
 
+type RenderFile = Parameters<typeof renderOwner>[0]['submission']['files'][number]
+
 test('el aviso HTML conserva los saltos de línea con <br> (Gmail ignora white-space)', () => {
   const { html, text } = renderOwner({
     submission: { fields: [['Mensaje', 'uno\ndos <b>']], files: [], page: '/', id: 'x' },
@@ -31,7 +33,7 @@ test('un aviso en cola sin título usa la ruta de la página', () => {
 
 test('los adjuntos que se quedan en el panel enlazan a Formularios dentro del CMS (14.36)', () => {
   const { html, text } = renderOwner({
-    submission: { fields: [['Archivo', '']], files: [{ index: 0, name: 'plano.pdf', size: 30000000, type: 'application/pdf' }], page: '/', id: 'x' },
+    submission: { fields: [['Archivo', '']], files: [{ index: 0, name: 'plano.pdf', size: 30000000, type: 'application/pdf' } as RenderFile & { type: string }], page: '/', id: 'x' },
     authority: { subject: 's', site: 'example.com' },
     panel: true
   })

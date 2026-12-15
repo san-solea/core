@@ -18,15 +18,19 @@
   ],
   "type": "module",
   "exports": {
-    "./server": "./src/server/index.js"
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    }
   },
   "files": [
-    "src",
+    "dist",
     "migrations",
     "LICENSE",
     "README.md"
   ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "test": "node --test src/server/forms/test/*.test.ts src/server/mail/test/*.test.ts",
     "typecheck": "tsc -p ."
   },

@@ -1,3 +1,4 @@
+import type { Env, Manifest, ParsedSubmission, StagedUploadRow, StoredFile, Upload } from '../types.ts'
 import { spamReasons } from './antispam.ts'
 import { FormsError, sha256Hex } from './http.ts'
 import { findSpec, formKey } from './manifest.ts'
@@ -30,18 +31,18 @@ const SHA256 = /^[0-9a-f]{64}$/
 
 // Drive is on unless FORMS_DRIVE = "false" (the browser limits in
 // layouts/partials/blocks/form.html assume the Drive limits below).
-export const driveEnabled = env => env?.FORMS_DRIVE !== 'false'
-export const fileLimits = (env, limits = LIMITS) => driveEnabled(env)
+export const driveEnabled = (env: Env | undefined) => env?.FORMS_DRIVE !== 'false'
+export const fileLimits = (env: Env | undefined, limits = LIMITS) => driveEnabled(env)
   ? { file: limits.driveFileBytes, total: limits.driveFilesBytes }
   : { file: limits.noDriveBytes, total: limits.noDriveBytes }
 
 // Control characters and slashes become '_'; bidi and invisible format
 // characters are dropped (they can disguise an extension: "cv\u202Efdp.exe").
-export function safeFileName (name) {
+export function safeFileName (name: unknown) {
   return String(name || '').replace(/[\u0000-\u001f\u007f\\/]/g, '_').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '') || 'file' // eslint-disable-line no-control-regex
 }
 
-export function acceptsFile (accept, file) {
+export function acceptsFile (accept: string | undefined, file: Pick<StoredFile, 'name' | 'type'>) {
   if (!accept) return true
   const name = file.name.toLowerCase()
   const type = (file.type || '').toLowerCase()
@@ -54,7 +55,7 @@ export function acceptsFile (accept, file) {
 
 // Read the browser body once: ordered entries and repeated and empty values
 // keep their exact shape. Files are not parsed here: see parseUpload.
-export async function readSubmission (request, limits = LIMITS) {
+export async function readSubmission (request: Request, limits = LIMITS) {
   if (!FORM_TYPES.test(request.headers.get('content-type') || '')) throw new FormsError('content_type_required', 415)
   const length = request.headers.get('content-length')
   if (!length || !/^\d+$/.test(length)) throw new FormsError('length_required', 411)
@@ -71,9 +72,9 @@ export async function readSubmission (request, limits = LIMITS) {
 // CPU per MB (8/113/170 ms measured in Workers for text/5/8 MiB multipart); a
 // raw stream to KV stayed at 2-4 ms. The browser declares the SHA-256 and
 // Drive verifies it after the upload.
-export function parseUpload (request, manifest, env, limits = LIMITS) {
+export function parseUpload (request: Request, manifest: Manifest, env: Env | undefined, limits = LIMITS): Upload {
   const url = new URL(request.url)
-  const param = name => url.searchParams.get(name) || ''
+  const param = (name: string) => url.searchParams.get(name) || ''
   const submissionId = param('submission')
   if (!SUBMISSION_ID.test(submissionId)) throw new FormsError('invalid_submission_id')
   const page = param('page')
@@ -113,11 +114,11 @@ export function parseUpload (request, manifest, env, limits = LIMITS) {
 
 // `uploads(submissionId)` returns the staged raw uploads of this submission;
 // file fields reference them by index.
-export async function parseSubmission (formData, manifest, { uploads = async () => [], env, limits = LIMITS } = {}) {
-  const single = name => {
+export async function parseSubmission (formData: FormData, manifest: Manifest, { uploads = async () => [], env, limits = LIMITS }: { uploads?: (id: string) => Promise<StagedUploadRow[]>, env?: Env, limits?: typeof LIMITS } = {}): Promise<ParsedSubmission> {
+  const single = (name: string) => {
     const values = formData.getAll(name)
     if (values.length > 1 || values.some(value => typeof value !== 'string')) throw new FormsError('invalid_reserved_field')
-    return values[0] ?? ''
+    return (values[0] as string | undefined) ?? ''
   }
   const submissionId = single('_submission_id')
   if (!SUBMISSION_ID.test(submissionId)) throw new FormsError('invalid_submission_id')
@@ -127,12 +128,12 @@ export async function parseSubmission (formData, manifest, { uploads = async () 
   if (!spec) throw new FormsError('form_unknown', 404)
 
   const specFields = new Map(spec.fields.map(field => [field.name, field]))
-  const fields = []
-  const files = []
-  const reasons = []
+  const fields: ParsedSubmission['fields'] = []
+  const files: StoredFile[] = []
+  const reasons: string[] = []
   let textBytes = 0
   let filesBytes = 0
-  let staged = null
+  let staged: Map<string, StagedUploadRow> | null = null
   const limit = fileLimits(env, limits)
   const encoder = new TextEncoder()
 

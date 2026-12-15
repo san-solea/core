@@ -6,15 +6,17 @@ import { dispatch } from '../dispatch.ts'
 import { createProviders } from '../providers/index.ts'
 import { LEASE_MS, MAX_ATTEMPTS, recoverExpiredLeases, sweepOrphanUploads } from '../store.ts'
 import { ADMIN_TOKEN, createBindings, createFakeGoogle, credentials, decodeMime, manifest, netlifySign, submitRequest, uploadRequest, withLength } from './helpers.ts'
+import type { Env, FormJobRow, StoredFile, SubmissionStatus } from '../../types.ts'
+import type { SubmitOptions, TestField } from './helpers.ts'
 
-let bindings
-let google
-let clock
-let worker
-let env
+let bindings: Awaited<ReturnType<typeof createBindings>>
+let google: ReturnType<typeof createFakeGoogle>
+let clock: number
+let worker: ReturnType<typeof createFormsWorker>
+let env: Env
 
 const now = () => clock
-const contactFields = [
+const contactFields: TestField[] = [
   ['Nombre', 'Ñandú Ölçü 😀'],
   ['Email', 'visitor@example.org'],
   ['Mensaje', ''],
@@ -22,10 +24,15 @@ const contactFields = [
   ['Intereses', 'dos']
 ]
 
+interface Receipt {
+  error?: string
+  status?: SubmissionStatus
+}
+
 // Like the browser: every Blob is uploaded raw first and replaced by its index.
-async function send (fields, options = {}) {
+async function send (fields: TestField[], options: SubmitOptions = {}) {
   const submissionId = options.id || crypto.randomUUID()
-  const plain = []
+  const plain: TestField[] = []
   let index = 0
   for (const [name, value, fileName] of fields) {
     if (!(value instanceof Blob)) {
@@ -33,17 +40,17 @@ async function send (fields, options = {}) {
       continue
     }
     const response = await worker.fetch(await uploadRequest(value, { ...options, id: submissionId, field: name, index, fileName }), env, null)
-    if (!response.ok && response.status !== 409) return { id: submissionId, response, body: await response.json() }
+    if (!response.ok && response.status !== 409) return { id: submissionId, response, body: await response.json<Receipt>() }
     plain.push([name, String(index++)])
   }
   const { id, request } = submitRequest(plain, { ...options, id: submissionId })
   const response = await worker.fetch(await withLength(request), env, null)
-  return { id, response, body: await response.json() }
+  return { id, response, body: await response.json<Receipt>() }
 }
 
-const jobs = async id => (await bindings.db.prepare('SELECT id, channel, state, last_error, attempts FROM forms_jobs WHERE submission_id = ? ORDER BY channel').bind(id).all()).results
-const job = async (id, channel) => (await jobs(id)).find(row => row.channel === channel)
-const adminRequest = (path, token = ADMIN_TOKEN) => new Request(`https://example.test/api/forms/admin/${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
+const jobs = async (id: string) => (await bindings.db.prepare('SELECT id, channel, state, last_error, attempts FROM forms_jobs WHERE submission_id = ? ORDER BY channel').bind(id).all<Pick<FormJobRow, 'id' | 'channel' | 'state' | 'last_error' | 'attempts'>>()).results
+const job = async (id: string, channel: string) => (await jobs(id)).find(row => row.channel === channel)!
+const adminRequest = (path: string, token = ADMIN_TOKEN) => new Request(`https://example.test/api/forms/admin/${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
 
 before(async () => { bindings = await createBindings() })
 after(async () => { await bindings.dispose() })
@@ -68,21 +75,21 @@ describe('intake and receipts', () => {
     const { id, response, body } = await send(contactFields)
     assert.equal(response.status, 200)
     assert.deepEqual(body, { result: 'success', persisted: true, submissionId: id, status: 'accepted' })
-    const row = await bindings.db.prepare('SELECT fields, status FROM forms_submissions WHERE id = ?').bind(id).first()
-    assert.deepEqual(JSON.parse(row.fields), contactFields)
+    const row = await bindings.db.prepare('SELECT fields, status FROM forms_submissions WHERE id = ?').bind(id).first<{ fields: string, status: SubmissionStatus }>()
+    assert.deepEqual(JSON.parse(row!.fields), contactFields)
     assert.deepEqual((await jobs(id)).map(row => [row.channel, row.state]), [['confirmation', 'sent'], ['owner', 'sent']])
     assert.equal(google.state.sent.length, 2)
 
-    const owner = decodeMime(google.state.sent.find(mail => /^To: owner@/m.test(mail.mime)).mime)
+    const owner = decodeMime(google.state.sent.find(mail => /^To: owner@/m.test(mail.mime))!.mime)
     assert.match(owner.headers, /^From: Web Ejemplo <sender@example\.test>/m)
     assert.match(owner.headers, /^Reply-To: visitor@example\.org/m)
     assert.match(owner.headers, /^Subject: =\?UTF-8\?B\?/m)
-    const ownerText = owner.parts.find(part => /text\/plain/.test(part.head)).body.toString()
+    const ownerText = owner.parts.find(part => /text\/plain/.test(part.head))!.body.toString()
     assert.match(ownerText, /Nombre: Ñandú Ölçü 😀\nEmail: visitor@example\.org\nMensaje: \nIntereses: uno\nIntereses: dos/)
 
-    const confirmation = decodeMime(google.state.sent.find(mail => /^To: visitor@/m.test(mail.mime)).mime)
+    const confirmation = decodeMime(google.state.sent.find(mail => /^To: visitor@/m.test(mail.mime))!.mime)
     assert.match(confirmation.headers, /^Reply-To: owner@example\.test/m)
-    const html = confirmation.parts.find(part => /text\/html/.test(part.head)).body.toString()
+    const html = confirmation.parts.find(part => /text\/html/.test(part.head))!.body.toString()
     assert.match(html, /<p>Hola Ñandú Ölçü 😀, gracias\.<\/p>/)
     assert.doesNotMatch(html, /<script/)
   })
@@ -113,10 +120,10 @@ describe('intake and receipts', () => {
     const { request } = submitRequest(contactFields)
     const headers = new Headers(request.headers)
     headers.delete('content-length')
-    const noLength = new Request(request.url, { method: 'POST', headers, body: await request.arrayBuffer(), duplex: 'half' })
+    const noLength = new Request(request.url, { method: 'POST', headers, body: await request.arrayBuffer(), duplex: 'half' } as RequestInit & { duplex: 'half' })
     assert.equal((await worker.fetch(noLength, env, null)).status, 411)
-    const count = await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_submissions').first()
-    assert.equal(count.n, 0)
+    const count = await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_submissions').first<{ n: number }>()
+    assert.equal(count!.n, 0)
   })
 
   test('without a mail account the submission is stored and its notice waits (no confirmation)', async () => {
@@ -158,7 +165,7 @@ describe('intake and receipts', () => {
 describe('Netlify mirror (signed proxy)', () => {
   const secret = 'proxy-secret-for-tests-only-0123456789abcdef'
   const footer = { page: '/es/', form: 'form-footer', origin: 'https://site.test' }
-  const proxied = (visitor, sign = netlifySign(secret, { exp: Math.floor(clock / 1000) + 60 })) =>
+  const proxied = (visitor: string, sign = netlifySign(secret, { exp: Math.floor(clock / 1000) + 60 })) =>
     ({ ...footer, ip: '198.51.100.1', headers: { 'x-nf-sign': sign, 'x-nf-client-connection-ip': visitor } })
 
   test('the public site origin from the manifest is accepted besides the Worker origin', async () => {
@@ -203,7 +210,7 @@ describe('policy and antispam', () => {
     const data = await honeypot.request.formData()
     data.set('_gotcha', 'bot')
     const request = new Request(honeypot.request.url, { method: 'POST', headers: { origin: 'https://example.test' }, body: data })
-    assert.equal((await (await worker.fetch(await withLength(request), env)).json()).status, 'review')
+    assert.equal((await (await worker.fetch(await withLength(request), env)).json<Receipt>()).status, 'review')
     assert.equal((await send([...contactFields, ['Injected', 'x']])).body.status, 'review')
   })
 
@@ -236,9 +243,9 @@ describe('attachments', () => {
     assert.equal(createHash('sha256').update(attachments[0].body).digest('hex'), createHash('sha256').update(pdf).digest('hex'))
     assert.deepEqual(new Uint8Array(attachments[1].body), png)
     assert.match(attachments[0].head, /filename="=\?UTF-8\?B\?/)
-    const row = await bindings.db.prepare('SELECT files, files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first()
-    assert.ok(row.files_purged_at)
-    for (const file of JSON.parse(row.files)) assert.equal(await bindings.kv.get(file.key), null)
+    const row = await bindings.db.prepare('SELECT files, files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first<{ files: string, files_purged_at: number | null }>()
+    assert.ok(row!.files_purged_at)
+    for (const file of (JSON.parse(row!.files) as StoredFile[])) assert.equal(await bindings.kv.get(file.key), null)
   })
 
   test('file policy comes from the manifest', async () => {
@@ -249,13 +256,13 @@ describe('attachments', () => {
     assert.equal(many.body.error, 'too_many_files')
     const wrongField = await send([['Nombre', new Blob([png], { type: 'image/png' }), 'a.png']], page)
     assert.equal(wrongField.body.error, 'file_not_allowed')
-    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_submissions').first()).n, 0)
+    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_submissions').first<{ n: number }>())!.n, 0)
   })
 
   test('missing attachment bytes hold the job instead of sending without them', async () => {
     google.state.sendMode = '429'
     const { id } = await send([['Nombre', 'Ana'], ['CV', new Blob([png], { type: 'image/png' }), 'a.png']], { page: '/es/empleo/', form: 'form-cv' })
-    const files = JSON.parse((await bindings.db.prepare('SELECT files FROM forms_submissions WHERE id = ?').bind(id).first()).files)
+    const files: StoredFile[] = JSON.parse((await bindings.db.prepare('SELECT files FROM forms_submissions WHERE id = ?').bind(id).first<{ files: string }>())!.files)
     await bindings.kv.delete(files[0].key)
     google.state.sendMode = 'ok'
     clock += 61000
@@ -358,11 +365,11 @@ describe('review fixes', () => {
   })
 
   test('KV failures answer 503 and store nothing', async () => {
-    env.FORMS_FILES = { put: async () => { throw new Error('KV PUT failed: 429') }, delete: async () => {}, get: async () => null }
+    env.FORMS_FILES = { put: async () => { throw new Error('KV PUT failed: 429') }, delete: async () => {}, get: async () => null } as unknown as KVNamespace
     const { response, body } = await send([['Nombre', 'Ana'], ['CV', new Blob([new Uint8Array([1, 2])], { type: 'image/png' }), 'a.png']], { page: '/es/empleo/', form: 'form-cv' })
     assert.equal(response.status, 503)
     assert.equal(body.error, 'files_unavailable')
-    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_submissions').first()).n, 0)
+    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_submissions').first<{ n: number }>())!.n, 0)
   })
 
   test('a job that keeps dying before the provider stops after the attempt budget', async () => {
@@ -376,7 +383,7 @@ describe('review fixes', () => {
   test('discarding the owner job purges its attachments; failed jobs can be released, discarded ones not', async () => {
     env.FORMS_PROVIDER = 'hold'
     const { id } = await send([['Nombre', 'Ana'], ['CV', new Blob([new Uint8Array([9])], { type: 'image/png' }), 'a.png']], { page: '/es/empleo/', form: 'form-cv' })
-    const files = JSON.parse((await bindings.db.prepare('SELECT files FROM forms_submissions WHERE id = ?').bind(id).first()).files)
+    const files: StoredFile[] = JSON.parse((await bindings.db.prepare('SELECT files FROM forms_submissions WHERE id = ?').bind(id).first<{ files: string }>())!.files)
     assert.ok(await bindings.kv.get(files[0].key))
     assert.equal((await worker.fetch(adminRequest(`jobs/${id}:owner/discard`), env)).status, 200)
     assert.equal(await bindings.kv.get(files[0].key), null)
@@ -384,7 +391,7 @@ describe('review fixes', () => {
     env.FORMS_PROVIDER = 'gmail'
     const discarded = await worker.fetch(adminRequest(`jobs/${id}:owner/release`), env)
     assert.equal(discarded.status, 409)
-    assert.equal((await discarded.json()).error, 'job_not_held')
+    assert.equal((await discarded.json<Receipt>()).error, 'job_not_held')
 
     google.state.sendMode = '429'
     const { id: failed } = await send([['Email', 'a@example.org']], footer)
@@ -497,7 +504,7 @@ describe('raw uploads and Drive', () => {
   const cvPage = { page: '/es/empleo/', form: 'form-cv' }
   const ownerMail = () => google.state.sent.find(mail => /rrhh@example\.test/.test(mail.mime))
   const driveFiles = () => [...google.state.drive.values()].filter(file => !file.folder)
-  const folderNamed = name => [...google.state.drive.values()].find(file => file.folder && file.name === name)
+  const folderNamed = (name: string) => [...google.state.drive.values()].find(file => file.folder && file.name === name)
 
   test('large attachments go to Drive (Forms/<project>/<form>) and the email links them', async () => {
     env.FORMS_DRIVE = 'true'
@@ -509,17 +516,17 @@ describe('raw uploads and Drive', () => {
     assert.equal(file.id, 'gen1')
     assert.deepEqual(Buffer.from(file.bytes), Buffer.from(bytes))
     assert.match(file.name, new RegExp(`^${id}-CV-1-[0-9a-f]{16}-cv grande\\.pdf$`))
-    const forms = folderNamed('Forms')
-    const project = folderNamed('acme-web')
-    const form = folderNamed('form-cv')
+    const forms = folderNamed('Forms')!
+    const project = folderNamed('acme-web')!
+    const form = folderNamed('form-cv')!
     assert.deepEqual([forms.parents, project.parents, form.parents, file.parents], [['root'], [forms.id], [project.id], [form.id]])
-    const mail = decodeMime(ownerMail().mime)
+    const mail = decodeMime(ownerMail()!.mime)
     assert.equal(mail.parts.filter(part => /Content-Disposition: attachment/.test(part.head)).length, 0)
     assert.ok(mail.parts.some(part => part.body.toString().includes('https://drive.google.com/file/d/gen1/view')))
-    const row = await bindings.db.prepare('SELECT files, files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first()
-    assert.ok(row.files_purged_at)
-    assert.equal(await bindings.kv.get(JSON.parse(row.files)[0].key), null)
-    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first()).n, 0)
+    const row = await bindings.db.prepare('SELECT files, files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first<{ files: string, files_purged_at: number | null }>()
+    assert.ok(row!.files_purged_at)
+    assert.equal(await bindings.kv.get((JSON.parse(row!.files) as StoredFile[])[0].key), null)
+    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first<{ n: number }>())!.n, 0)
 
     // The folder tree is resolved once per account and reused.
     const before = google.state.driveCalls.length
@@ -535,7 +542,7 @@ describe('raw uploads and Drive', () => {
     const { id } = await send([['Nombre', 'Ana'], ['CV', new Blob([new Uint8Array(1000).fill(7)], { type: 'image/png' }), 'a.png']], cvPage)
     assert.equal((await job(id, 'owner')).state, 'sent')
     assert.equal(google.state.driveCalls.length, 0)
-    const mail = decodeMime(ownerMail().mime)
+    const mail = decodeMime(ownerMail()!.mime)
     assert.equal(mail.parts.filter(part => /Content-Disposition: attachment/.test(part.head)).length, 1)
   })
 
@@ -592,13 +599,13 @@ describe('raw uploads and Drive', () => {
     const { id } = await send([['Nombre', 'Ana'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
     assert.equal((await job(id, 'owner')).state, 'sent')
     assert.equal(folderNamed('Forms'), undefined)
-    assert.deepEqual(folderNamed('acme-web').parents, ['shared1'])
+    assert.deepEqual(folderNamed('acme-web')!.parents, ['shared1'])
   })
 
   test('upload guards: origin, checksum, committed submission, missing reference, multipart files', async () => {
     const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'application/pdf' })
     const id = crypto.randomUUID()
-    const status = async request => { const response = await worker.fetch(request, env, null); return [response.status, (await response.json()).error] }
+    const status = async (request: Request) => { const response = await worker.fetch(request, env, null); return [response.status, (await response.json<Receipt>()).error] }
     assert.deepEqual(await status(await uploadRequest(blob, { ...cvPage, id, field: 'CV', index: 0, origin: 'https://evil.test' })), [403, 'origin_forbidden'])
     const noChecksum = await uploadRequest(blob, { ...cvPage, id, field: 'CV', index: 0 })
     noChecksum.headers.delete('x-file-sha256')
@@ -618,22 +625,22 @@ describe('raw uploads and Drive', () => {
   test('uploads of abandoned forms are swept with their bytes after a day', async () => {
     const id = crypto.randomUUID()
     await worker.fetch(await uploadRequest(new Blob([new Uint8Array([5])], { type: 'application/pdf' }), { ...cvPage, id, field: 'CV', index: 0, fileName: 'a.pdf' }), env, null)
-    const row = await bindings.db.prepare('SELECT kv_key FROM forms_uploads WHERE submission_id = ?').bind(id).first()
-    assert.ok(await bindings.kv.get(row.kv_key))
+    const row = await bindings.db.prepare('SELECT kv_key FROM forms_uploads WHERE submission_id = ?').bind(id).first<{ kv_key: string }>()
+    assert.ok(await bindings.kv.get(row!.kv_key))
     clock += 25 * 3600 * 1000
     assert.equal(await sweepOrphanUploads(bindings.db, bindings.kv, clock), 1)
-    assert.equal(await bindings.kv.get(row.kv_key), null)
-    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first()).n, 0)
+    assert.equal(await bindings.kv.get(row!.kv_key), null)
+    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first<{ n: number }>())!.n, 0)
   })
 
   test('a retry after commit with files gets the original receipt', async () => {
     const id = crypto.randomUUID()
-    const fields = [['Nombre', 'Ana'], ['CV', new Blob([new Uint8Array([1, 2, 3])], { type: 'application/pdf' }), 'a.pdf']]
+    const fields: TestField[] = [['Nombre', 'Ana'], ['CV', new Blob([new Uint8Array([1, 2, 3])], { type: 'application/pdf' }), 'a.pdf']]
     const first = await send(fields, { ...cvPage, id })
     const again = await send(fields, { ...cvPage, id })
     assert.equal(again.response.status, 200)
     assert.deepEqual(again.body, first.body)
-    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first()).n, 0)
+    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first<{ n: number }>())!.n, 0)
   })
 
   test('a failed re-upload keeps the bytes of the earlier upload', async () => {
@@ -646,8 +653,8 @@ describe('raw uploads and Drive', () => {
     const { request } = submitRequest([['Nombre', 'Ana'], ['CV', '0']], { ...cvPage, id })
     assert.equal((await worker.fetch(await withLength(request), env, null)).status, 200)
     assert.equal((await job(id, 'owner')).state, 'sent')
-    const attachment = decodeMime(ownerMail().mime).parts.find(part => /Content-Disposition: attachment/.test(part.head))
-    assert.deepEqual([...attachment.body], [...bytes])
+    const attachment = decodeMime(ownerMail()!.mime).parts.find(part => /Content-Disposition: attachment/.test(part.head))
+    assert.deepEqual([...attachment!.body], [...bytes])
   })
 
   test('the sweep never touches a committed submission and late uploads are refused', async () => {
@@ -655,10 +662,10 @@ describe('raw uploads and Drive', () => {
     // Unknown field → review: the files stay in KV until a human decides.
     const { body } = await send([['Nombre', 'Ana'], ['Extra', 'x'], ['CV', new Blob([new Uint8Array([4])], { type: 'application/pdf' }), 'a.pdf']], { ...cvPage, id })
     assert.equal(body.status, 'review')
-    const [file] = JSON.parse((await bindings.db.prepare('SELECT files FROM forms_submissions WHERE id = ?').bind(id).first()).files)
+    const [file] = JSON.parse((await bindings.db.prepare('SELECT files FROM forms_submissions WHERE id = ?').bind(id).first<{ files: string }>())!.files) as StoredFile[]
     const late = await worker.fetch(await uploadRequest(new Blob([new Uint8Array([9])], { type: 'application/pdf' }), { ...cvPage, id, field: 'CV', index: 0, fileName: 'b.pdf' }), env, null)
     assert.equal(late.status, 409)
-    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first()).n, 0)
+    assert.equal((await bindings.db.prepare('SELECT COUNT(*) AS n FROM forms_uploads').first<{ n: number }>())!.n, 0)
     clock += 25 * 3600 * 1000
     await sweepOrphanUploads(bindings.db, bindings.kv, clock)
     assert.ok(await bindings.kv.get(file.key))
@@ -667,16 +674,16 @@ describe('raw uploads and Drive', () => {
   test('staged uploads of one submission cannot exceed its total', async () => {
     env.FORMS_DRIVE = 'false'
     const id = crypto.randomUUID()
-    const part = size => new Blob([new Uint8Array(size)], { type: 'application/pdf' })
+    const part = (size: number) => new Blob([new Uint8Array(size)], { type: 'application/pdf' })
     assert.equal((await worker.fetch(await uploadRequest(part(1.5 * 1024 * 1024), { ...cvPage, id, field: 'CV', index: 0, fileName: 'a.pdf' }), env, null)).status, 200)
     const second = await worker.fetch(await uploadRequest(part(1024 * 1024), { ...cvPage, id, field: 'CV', index: 1, fileName: 'b.pdf' }), env, null)
-    assert.deepEqual([second.status, (await second.json()).error], [413, 'files_too_large'])
+    assert.deepEqual([second.status, (await second.json<Receipt>()).error], [413, 'files_too_large'])
   })
 
   test('Google-native MIME types are stored as plain binary', async () => {
     const id = crypto.randomUUID()
     const blob = new Blob([new Uint8Array([1])], { type: 'application/vnd.google-apps.folder' })
     assert.equal((await worker.fetch(await uploadRequest(blob, { ...cvPage, id, field: 'CV', index: 0, fileName: 'x.pdf' }), env, null)).status, 200)
-    assert.equal((await bindings.db.prepare('SELECT type FROM forms_uploads WHERE submission_id = ?').bind(id).first()).type, 'application/octet-stream')
+    assert.equal((await bindings.db.prepare('SELECT type FROM forms_uploads WHERE submission_id = ?').bind(id).first<{ type: string }>())!.type, 'application/octet-stream')
   })
 })

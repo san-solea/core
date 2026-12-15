@@ -15,25 +15,31 @@ import { DRIVE_KIND } from './kinds.ts'
 import { CLOUDFLARE_BINDING, createCloudflareProvider } from './providers/cloudflare.ts'
 import { brevoAcceptsFiles, createBrevoProvider, createResendProvider, createSmtp2goProvider } from './providers/http.ts'
 import { createSmtpProvider } from './providers/smtp.ts'
+import type { Authority, Connect, Env, Fetch, FormJobContent, MailIdentity, MailMessage, MailProvider, SendRequest, SendResult } from '../types.ts'
+import type { MailRoutes, ResolveAccountOptions } from './accounts.ts'
 
 export { DRIVE_KIND, mailKinds, registerMailKind } from './kinds.ts'
 export { DeliveryError }
 
 // Keys of an authority that name the account; the rest is the job content.
-const IDENTITY = ['provider', 'ref', 'account', 'fingerprint', 'senderName']
-const identity = authority => Object.fromEntries(IDENTITY.filter(key => authority[key] !== undefined).map(key => [key, authority[key]]))
-const sameAuthority = (a, b) => ['provider', 'ref', 'account', 'fingerprint'].every(key => a[key] === b[key])
+const IDENTITY = ['provider', 'ref', 'account', 'fingerprint', 'senderName'] as const
+const identity = (authority: MailIdentity) => Object.fromEntries(IDENTITY.filter(key => authority[key] !== undefined).map(key => [key, authority[key]] as const)) as MailIdentity & Record<string, string | undefined>
+const sameAuthority = (a: MailIdentity, b: MailIdentity) => (['provider', 'ref', 'account', 'fingerprint'] as const).every(key => a[key] === b[key])
 
 // The authority with its first fallback in place of the account. Null without one.
-export function promote (authority, failure) {
+export function promote (authority: Authority & FormJobContent, failure?: unknown): (Authority & FormJobContent) | null
+export function promote (authority: Authority, failure?: unknown): Authority | null
+export function promote (authority: Authority, failure?: unknown): Authority | null {
   const [next, ...rest] = authority.fallbacks || []
   if (!next) return null
-  const content = Object.fromEntries(Object.entries(authority).filter(([key]) => !IDENTITY.includes(key) && key !== 'fallbacks'))
+  const content = Object.fromEntries(Object.entries(authority).filter(([key]) => !IDENTITY.includes(key as keyof MailIdentity) && key !== 'fallbacks'))
   const failover = [...(authority.failover || []), { ref: authority.ref, ...(failure ? { error: String(failure).slice(0, 120) } : {}) }]
   return { ...content, ...next, ...(rest.length ? { fallbacks: rest } : {}), failover }
 }
 
-const holdProvider = {
+const holdProvider: MailProvider & {
+  storeFiles: (...args: Parameters<ReturnType<typeof createGmailProvider>['storeFiles']>) => Promise<never>
+} = {
   name: 'hold',
   async storeFiles () {
     throw new DeliveryError('delivery_disabled', 'hold')
@@ -43,9 +49,11 @@ const holdProvider = {
   }
 }
 
-export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), connect } = {}) {
+export type Mailer = ReturnType<typeof createMailer>
+
+export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), connect }: { fetch?: Fetch, connect?: Connect } = {}) {
   const gmail = createGmailProvider({ fetch })
-  const providers = {
+  const providers: Record<string, MailProvider | undefined> & { hold: typeof holdProvider, gmail: typeof gmail } = {
     hold: holdProvider,
     gmail,
     brevo: createBrevoProvider({ fetch }),
@@ -57,7 +65,7 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
 
   // Authority of one account id. Throws FormsError('mail_account_missing', 503)
   // when no account has that id or its credential is unusable.
-  async function authority (env, id) {
+  async function authority (env: Env, id: string | undefined): Promise<Authority> {
     const provider = await accountProvider(env, id)
     if (provider === 'gmail') {
       try {
@@ -67,9 +75,9 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
       }
     }
     const account = provider ? await loadAccount(env, id) : null
-    if (!account || (!account.secret && !SECRETLESS.has(provider))) throw new FormsError('mail_account_missing', 503)
+    if (!account || (!account.secret && !SECRETLESS.has(provider!))) throw new FormsError('mail_account_missing', 503)
     if (provider === 'cloudflare' && typeof env[CLOUDFLARE_BINDING]?.send !== 'function') throw new FormsError('mail_account_missing', 503)
-    return { provider, ref: id, account: account.sender, fingerprint: account.fingerprint, ...(account.senderName ? { senderName: account.senderName } : {}) }
+    return { provider, ref: id, account: account.sender, fingerprint: account.fingerprint, ...(account.senderName ? { senderName: account.senderName } : {}) } as Authority
   }
 
   // Authority for a kind of mail, or null when the project has no account for it.
@@ -77,7 +85,7 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
   // The first usable account of the chain sends; the next ones ride along as
   // `fallbacks`. An explicit choice that is unusable throws (FormsError) when
   // nothing else can send, as before the chain existed.
-  async function resolve (env, kind, options = {}) {
+  async function resolve (env: Env, kind: string, options: ResolveAccountOptions = {}): Promise<Authority | null> {
     const chain = await resolveAccountChain(env, kind, options)
     if (!chain.length) return null
     const usable = []
@@ -101,7 +109,7 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
   // when it is a Gmail authority, else, in projects with a fallback chain,
   // FORMS_GMAIL_DEFAULT when it is Gmail (the shared files account).
   // Null without one.
-  async function driveAuthority (env, preferred, routes) {
+  async function driveAuthority (env: Env, preferred: MailIdentity | null, routes?: MailRoutes): Promise<MailIdentity | null> {
     routes ||= await loadRoutes(env)
     if (routes[DRIVE_KIND]) {
       const drive = await authority(env, routes[DRIVE_KIND]).catch(() => null)
@@ -115,7 +123,7 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
     return null
   }
 
-  async function sendOnce ({ env, authority, message, signal, beforeSend }) {
+  async function sendOnce ({ env, authority, message, signal, beforeSend }: SendRequest): Promise<SendResult> {
     const provider = providers[authority.provider]
     if (!provider) throw new DeliveryError('provider_unknown', 'fatal')
     const sender = authority.senderName ? { ...message, fromName: authority.senderName } : message
@@ -124,7 +132,7 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
 
   // A fallback must still be the account frozen at acceptance; Brevo is skipped
   // when it cannot carry the attachments.
-  async function usable (env, candidate, message) {
+  async function usable (env: Env, candidate: MailIdentity, message: MailMessage) {
     if (candidate.provider === 'brevo' && message.attachments?.length && !brevoAcceptsFiles(message.attachments)) return false
     const current = await authority(env, candidate.ref).catch(() => null)
     return Boolean(current && sameAuthority(candidate, current))
@@ -133,7 +141,7 @@ export function createMailer ({ fetch = (...args) => globalThis.fetch(...args), 
   // Sends with the authority or, when it provably sent nothing, with the next
   // usable fallback. Returns the provider result and the authority that sent
   // (`authority`, with `failover` when it was not the first one).
-  async function send ({ env, authority, message, signal, beforeSend = async () => {} }) {
+  async function send ({ env, authority, message, signal, beforeSend = async () => {} }: Omit<SendRequest, 'beforeSend'> & { beforeSend?: SendRequest['beforeSend'] }): Promise<SendResult> {
     let current = authority
     for (;;) {
       try {

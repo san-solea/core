@@ -67,7 +67,7 @@ export interface FormSpec {
   confirm: ConfirmSpec | null
   fields: FieldSpec[]
   // Server-side enrichment (createFormsWorker `enrichers`) reading a hidden field.
-  enrich?: { type: string, cart: string }
+  enrich?: { type: string, cart: string, fields?: Record<string, string> }
 }
 
 export interface Manifest {
@@ -96,6 +96,7 @@ export interface Attachment {
 
 export interface MailMessage {
   fromName: string
+  messageId: string
   to?: string[]
   bcc?: string[]
   replyTo?: string
@@ -169,3 +170,104 @@ export interface ParsedSubmission {
   email: string
   status: SubmissionStatus
 }
+
+export interface StagedUploadRow extends Omit<StoredFile, 'index' | 'key'> {
+  idx: number
+  form_key: string
+  kv_key: string
+}
+
+export interface Upload extends StoredFile {
+  submissionId: string
+}
+
+export interface SubmissionRow {
+  id: string
+  form_key: string
+  page: string
+  status: SubmissionStatus
+  fields: ParsedSubmission['fields']
+  files: StoredFile[]
+  files_purged_at: number | null
+  created_at: number
+}
+
+export interface DriveFileRow {
+  idx: number
+  drive_id: string
+  folder_id: string | null
+  link: string | null
+  verified_at: number | null
+}
+
+export type JobChannel = 'owner' | 'confirmation'
+export type JobState = 'pending' | 'leased' | 'sent' | 'held' | 'failed'
+
+export interface FormJobRow {
+  id: string
+  submission_id: string
+  channel: JobChannel
+  authority: string
+  attempts: number
+  state: JobState
+  updated_at: number
+  provider_ref: string | null
+  last_error: string | null
+}
+
+export interface DriveFilePlan {
+  mode: 'inline' | 'drive' | 'panel'
+  root: string
+  project: string
+  label: string
+  archive?: boolean
+  drive?: MailIdentity
+}
+
+export type FilePlan = DriveFilePlan | ({ mode: 'resend' } & Partial<Record<Exclude<keyof DriveFilePlan, 'mode'>, never>>)
+
+export interface MessageLead {
+  html: string
+  text: string
+}
+
+export interface FormJobContent {
+  site: string
+  senderName?: string
+  subject: string
+  pageTitle?: string
+  to: string[]
+  replyTo: string
+  files?: FilePlan
+  confirm?: ConfirmSpec | null
+  lead?: MessageLead
+  leadHide?: string[]
+}
+
+export type PendingAuthority = Partial<Authority> & { provider: 'pending', kind: string, choice: string }
+export type FormJobAuthority = FormJobContent & (Authority | PendingAuthority)
+
+export interface PlannedJob {
+  channel: JobChannel
+  state: 'held' | 'pending'
+  reason: string | null
+  authority: FormJobAuthority
+}
+
+export interface GoogleCredential {
+  account: string
+  client_id: string
+  client_secret: string
+  refresh_token: string
+}
+
+export interface GoogleTokenInfo {
+  email?: unknown
+  scope?: unknown
+}
+
+export interface GoogleApiError {
+  error?: { errors?: { reason?: string }[], status?: string }
+}
+
+export type WaitContext = Pick<ExecutionContext, 'waitUntil'>

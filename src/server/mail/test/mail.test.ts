@@ -5,6 +5,10 @@ import { relayCallback, startConnect } from '../../forms/grants.ts'
 import { createMailer } from '../index.ts'
 import { createBindings, createFakeGoogle, credentials, decodeMime, manifest, submitRequest, uploadRequest, withLength } from '../../forms/test/helpers.ts'
 
+import type { SubmitOptions, TestField } from '../../forms/test/helpers.ts'
+import type { Authority, DriveFilePlan, DriveFileRow, Env, Fetch, FormJobContent, FormJobRow, MailIdentity, StoredFile, SubmissionRow } from '../../types.ts'
+import type { MailSummary } from '../admin.ts'
+
 const REPO = 'acme/web'
 const PUSH = 'gho_pushAccessToken0000000000000000000'
 const KEY = Buffer.alloc(32, 9).toString('base64url')
@@ -14,11 +18,13 @@ const RESEND_KEY = 're_local_test_key_not_a_secret'
 
 // Cloudflare `send_email` binding: records messages; `mode` answers like the
 // real binding (an Error with a string code), per recipient when a function.
+type BindingMessage = EmailMessageBuilder & { to: string[] }
+
 function createFakeBinding () {
-  const state = { sent: [], mode: 'ok' }
+  const state: { sent: BindingMessage[], mode: string | ((message: BindingMessage) => string) } = { sent: [], mode: 'ok' }
   return {
     state,
-    async send (message) {
+    async send (message: BindingMessage) {
       const mode = typeof state.mode === 'function' ? state.mode(message) : state.mode
       if (mode !== 'ok') throw Object.assign(new Error(mode), { code: mode })
       state.sent.push(message)
@@ -27,22 +33,42 @@ function createFakeBinding () {
   }
 }
 
-let bindings
-let google
-let providers
-let smtp
-let clock
-let worker
-let env
+let bindings: Awaited<ReturnType<typeof createBindings>>
+let google: ReturnType<typeof createFakeGoogle>
+let providers: ReturnType<typeof createFakeProviders>
+let smtp: ReturnType<typeof createFakeSmtp>
+let clock: number
+let worker: ReturnType<typeof createFormsWorker>
+let env: Env
 
 const now = () => clock
-const contactFields = [['Nombre', 'Ana'], ['Email', 'visitor@example.org'], ['Mensaje', 'Hola']]
+const contactFields: TestField[] = [['Nombre', 'Ana'], ['Email', 'visitor@example.org'], ['Mensaje', 'Hola']]
 
 // Brevo and SMTP2GO endpoints; everything else goes to the fake Google.
+interface BrevoMessage {
+  sender: { email: string, name: string }
+  to: { email: string }[]
+  bcc?: { email: string }[]
+  replyTo?: { email: string }
+  textContent: string
+  htmlContent: string
+  attachment?: { name: string, content: string }[]
+}
+
+interface FakeProvidersState {
+  brevo: BrevoMessage[]
+  smtp2go: { to: string[], sender: string }[]
+  resend: { body: { to: string[], from: string }, idempotency: string }[]
+  brevoMode: string
+  smtp2goMode: string
+  resendMode: string
+  brevoKey?: string
+}
+
 function createFakeProviders () {
-  const state = { brevo: [], smtp2go: [], resend: [], brevoMode: 'ok', smtp2goMode: 'ok', resendMode: 'ok' }
-  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
-  async function fetch (url, init = {}) {
+  const state: FakeProvidersState = { brevo: [], smtp2go: [], resend: [], brevoMode: 'ok', smtp2goMode: 'ok', resendMode: 'ok' }
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+  async function fetch (url: Parameters<Fetch>[0], init: RequestInit = {}) {
     const href = String(url)
     if (href === 'https://api.brevo.com/v3/smtp/email') {
       const mode = state.brevoMode
@@ -50,21 +76,21 @@ function createFakeProviders () {
       if (mode === '503') return json({ message: 'down' }, 503)
       if (mode === '400') return json({ code: 'invalid_parameter' }, 400)
       if (mode === '402') return json({ code: 'not_enough_credits' }, 402)
-      if (init.headers['api-key'] !== state.brevoKey) return json({ code: 'unauthorized' }, 401)
-      state.brevo.push(JSON.parse(init.body))
+      if ((init.headers as Record<string, string>)['api-key'] !== state.brevoKey) return json({ code: 'unauthorized' }, 401)
+      state.brevo.push(JSON.parse(init.body as string))
       return json({ messageId: `<brevo-${state.brevo.length}@smtp-relay.mailin.fr>` }, 201)
     }
     if (href === 'https://api.smtp2go.com/v3/email/send') {
       if (state.smtp2goMode === '429') return json({ data: { error: 'rate' } }, 429)
-      if (init.headers['X-Smtp2go-Api-Key'] !== SMTP2GO_KEY) return json({ data: { error: 'auth' } }, 401)
-      state.smtp2go.push(JSON.parse(init.body))
+      if ((init.headers as Record<string, string>)['X-Smtp2go-Api-Key'] !== SMTP2GO_KEY) return json({ data: { error: 'auth' } }, 401)
+      state.smtp2go.push(JSON.parse(init.body as string))
       return json({ data: { succeeded: 1, failed: 0, failures: [], email_id: `s2g-${state.smtp2go.length}` } })
     }
     if (href === 'https://api.resend.com/emails') {
       if (state.resendMode === '429') return json({ name: 'daily_quota_exceeded', message: 'quota' }, 429)
       if (state.resendMode === '500') return json({ name: 'application_error' }, 500)
-      if (init.headers.authorization !== `Bearer ${RESEND_KEY}`) return json({ name: 'validation_error', message: 'API key is invalid' }, 401)
-      state.resend.push({ body: JSON.parse(init.body), idempotency: init.headers['Idempotency-Key'] })
+      if ((init.headers as Record<string, string>).authorization !== `Bearer ${RESEND_KEY}`) return json({ name: 'validation_error', message: 'API key is invalid' }, 401)
+      state.resend.push({ body: JSON.parse(init.body as string), idempotency: (init.headers as Record<string, string>)['Idempotency-Key'] })
       return json({ id: `re-${state.resend.length}` })
     }
     return google.fetch(url, init)
@@ -73,18 +99,30 @@ function createFakeProviders () {
 }
 
 // In-memory SMTP server behind a cloudflare:sockets-like connect().
-function createFakeSmtp (options = {}) {
-  const log = { connects: [], commands: [], messages: [], tls: false }
+interface FakeSmtpOptions {
+  user?: string
+  pass?: string
+  afterDot?: number | 'drop'
+  refuse?: boolean
+}
+
+interface Envelope {
+  from: string
+  rcpt: string[]
+}
+
+function createFakeSmtp (options: FakeSmtpOptions = {}) {
+  const log: { connects: { address: string | SocketAddress, tls: SocketOptions | undefined }[], commands: string[], messages: (Partial<Envelope> & { data: string })[], tls: boolean } = { connects: [], commands: [], messages: [], tls: false }
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
-  function makeSocket ({ tls, greet }) {
-    let controller
-    const readable = new ReadableStream({ start (c) { controller = c } })
-    const reply = text => controller.enqueue(encoder.encode(text))
+  function makeSocket ({ tls, greet }: { tls: boolean, greet: boolean }): Socket {
+    let controller: ReadableStreamDefaultController<Uint8Array>
+    const readable = new ReadableStream<Uint8Array>({ start (c) { controller = c } })
+    const reply = (text: string) => controller.enqueue(encoder.encode(text))
     let buffer = ''
     let inData = false
-    let envelope = null
-    const handle = line => {
+    let envelope: Envelope | null = null
+    const handle = (line: string) => {
       const verb = line.split(' ')[0].toUpperCase()
       log.commands.push(verb === 'AUTH' ? 'AUTH' : line)
       if (verb === 'EHLO') return reply(`250-smtp.test\r\n${!tls ? '250-STARTTLS\r\n' : ''}250 AUTH PLAIN LOGIN\r\n`)
@@ -94,11 +132,11 @@ function createFakeSmtp (options = {}) {
         return reply(ok ? '235 2.7.0 ok\r\n' : '535 5.7.8 bad credentials\r\n')
       }
       if (verb === 'MAIL') {
-        envelope = { from: line.match(/<(.*)>/)[1], rcpt: [] }
+        envelope = { from: line.match(/<(.*)>/)![1], rcpt: [] }
         return reply('250 ok\r\n')
       }
       if (verb === 'RCPT') {
-        envelope.rcpt.push(line.match(/<(.*)>/)[1])
+        envelope!.rcpt.push(line.match(/<(.*)>/)![1])
         return reply('250 ok\r\n')
       }
       if (verb === 'DATA') {
@@ -108,7 +146,7 @@ function createFakeSmtp (options = {}) {
       if (verb === 'QUIT') return reply('221 bye\r\n')
       reply('500 unknown\r\n')
     }
-    const writable = new WritableStream({
+    const writable = new WritableStream<Uint8Array>({
       write (chunk) {
         buffer += decoder.decode(chunk, { stream: true })
         for (;;) {
@@ -118,7 +156,7 @@ function createFakeSmtp (options = {}) {
             log.messages.push({ ...envelope, data: buffer.slice(0, end) })
             buffer = buffer.slice(end + 5)
             inData = false
-            if (options.afterDot === 'drop') return controller.error(new Error('connection reset'))
+            if (options.afterDot === 'drop') return controller!.error(new Error('connection reset'))
             reply(`${options.afterDot || 250} 2.0.0 Ok: queued as Q${log.messages.length}XYZ\r\n`)
             continue
           }
@@ -141,31 +179,31 @@ function createFakeSmtp (options = {}) {
       },
       async close () {
         try {
-          controller.close()
+          controller!.close()
         } catch {}
       }
-    }
+    } as Socket
   }
-  const connect = (address, tls) => {
+  const connect = (address: string | SocketAddress, tls?: SocketOptions) => {
     log.connects.push({ address, tls })
     if (options.refuse) throw new Error('connection refused')
-    return makeSocket({ tls: tls.secureTransport === 'on', greet: true })
+    return makeSocket({ tls: tls!.secureTransport === 'on', greet: true })
   }
   return { connect, log }
 }
 
-function fakeFetch (url, init = {}) {
+function fakeFetch (url: Parameters<Fetch>[0], init: RequestInit = {}) {
   const href = String(url)
   if (href === `https://api.github.com/repos/${REPO}`) {
-    const ok = String(init.headers?.authorization) === `Bearer ${PUSH}`
+    const ok = String((init.headers as Record<string, string> | undefined)?.authorization) === `Bearer ${PUSH}`
     return Promise.resolve(ok ? Response.json({ full_name: REPO, permissions: { push: true } }, { headers: { 'x-oauth-scopes': 'repo' } }) : new Response('{}', { status: 401 }))
   }
   return providers.fetch(url, init)
 }
 
-async function send (fields, options = {}) {
+async function send (fields: TestField[], options: SubmitOptions = {}) {
   const submissionId = crypto.randomUUID()
-  const plain = []
+  const plain: TestField[] = []
   let index = 0
   for (const [name, value, fileName] of fields) {
     if (!(value instanceof Blob)) {
@@ -182,17 +220,36 @@ async function send (fields, options = {}) {
   return submissionId
 }
 
-const call = async (path, { method = 'GET', auth = `GitHub ${PUSH}`, json, panel = 'mail' } = {}) => {
+interface CallOptions {
+  method?: string
+  auth?: string | null
+  json?: object
+  panel?: 'forms' | 'mail'
+}
+
+interface FormDetail {
+  jobs: { id: string, state: FormJobRow['state'], account: string | null }[]
+  resend: { job: string, account: string, missingFiles: boolean }
+}
+
+type ResponseBody<Path extends string> = { error?: string, ok?: boolean } & (
+  Path extends 'summary' ? MailSummary :
+  Path extends `submissions/${string}` ? FormDetail :
+  Path extends 'accounts' ? { id: string } :
+  object
+)
+
+const call = async <Path extends string>(path: Path, { method = 'GET', auth = `GitHub ${PUSH}`, json, panel = 'mail' }: CallOptions = {}) => {
   const headers = { ...(auth ? { authorization: auth } : {}), ...(json ? { 'content-type': 'application/json', origin: 'https://example.test' } : {}) }
   const response = await worker.fetch(new Request(`https://example.test/api/${panel}/admin/${path}`, { method, headers, body: json ? JSON.stringify(json) : undefined }), env, null)
-  return { status: response.status, body: await response.json() }
+  return { status: response.status, body: await response.json<ResponseBody<Path>>() }
 }
-const release = (id, channel = 'owner') => call(`jobs/${id}:${channel}/release`, { method: 'POST', panel: 'forms' })
-const jobs = async id => (await bindings.db.prepare('SELECT channel, state, last_error, authority, sent_via FROM forms_jobs WHERE submission_id = ? ORDER BY channel').bind(id).all()).results
-  .map(row => ({ ...row, authority: JSON.parse(row.authority), via: row.sent_via ? JSON.parse(row.sent_via) : null }))
-const owner = async id => (await jobs(id)).find(row => row.channel === 'owner')
-const brevoAccount = (extra = {}) => ({ provider: 'brevo', id: 'brevo', sender: 'web@example.test', senderName: 'Web Brevo', secret: BREVO_KEY, ...extra })
-const smtpAccount = (extra = {}) => ({ provider: 'smtp', id: 'smtp', sender: 'web@example.test', host: 'smtp.example.test', port: 587, username: 'user@example.test', secret: 'smtp-pass', ...extra })
+const release = (id: string, channel = 'owner') => call(`jobs/${id}:${channel}/release`, { method: 'POST', panel: 'forms' })
+const jobs = async (id: string) => (await bindings.db.prepare('SELECT channel, state, last_error, authority, sent_via FROM forms_jobs WHERE submission_id = ? ORDER BY channel').bind(id).all<Pick<FormJobRow, 'channel' | 'state' | 'last_error' | 'authority'> & { sent_via: string | null }>()).results
+  .map(row => ({ ...row, authority: JSON.parse(row.authority) as Authority & FormJobContent, via: row.sent_via ? JSON.parse(row.sent_via) as Authority : null }))
+const owner = async (id: string) => (await jobs(id)).find(row => row.channel === 'owner')!
+const brevoAccount = (extra: Record<string, unknown> = {}) => ({ provider: 'brevo', id: 'brevo', sender: 'web@example.test', senderName: 'Web Brevo', secret: BREVO_KEY, ...extra })
+const smtpAccount = (extra: Record<string, unknown> = {}) => ({ provider: 'smtp', id: 'smtp', sender: 'web@example.test', host: 'smtp.example.test', port: 587, username: 'user@example.test', secret: 'smtp-pass', ...extra })
 const dispatchNow = () => worker.fetch(new Request('https://example.test/api/forms/admin/dispatch', { method: 'POST', headers: { authorization: `Bearer ${'local-forms-admin-token-not-a-secret-0123456789'}` } }), env, null)
 
 before(async () => { bindings = await createBindings() })
@@ -236,7 +293,7 @@ describe('mail panel API', () => {
     const row = await bindings.db.prepare('SELECT * FROM mail_accounts WHERE id = ?').bind('brevo').first()
     assert.doesNotMatch(JSON.stringify(row), new RegExp(BREVO_KEY))
     const { body } = await call('summary')
-    const listed = body.accounts.find(account => account.id === 'brevo')
+    const listed = body.accounts.find(account => account.id === 'brevo')!
     assert.equal(listed.sender, 'web@example.test')
     assert.doesNotMatch(JSON.stringify(body), new RegExp(BREVO_KEY))
     // FORMS_GMAIL_DEFAULT decides the default: the new account does not take it.
@@ -247,7 +304,7 @@ describe('mail panel API', () => {
     // Editing without the secret keeps the stored one.
     assert.equal((await call('accounts', { method: 'POST', json: brevoAccount({ senderName: 'Otro', secret: '' }) })).status, 200)
     assert.equal((await call('accounts/brevo/test', { method: 'POST', json: { to: 'achucore@example.test' } })).body.ok, true)
-    assert.equal(providers.state.brevo.at(-1).sender.name, 'Otro')
+    assert.equal(providers.state.brevo.at(-1)!.sender.name, 'Otro')
     assert.equal((await call('routes', { method: 'POST', json: { routes: { drive: 'brevo' } } })).body.error, 'mail_drive_needs_gmail')
     assert.equal((await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'nope' } } })).body.error, 'mail_account_missing')
     assert.equal((await call('accounts/brevo/delete', { method: 'POST', json: {} })).status, 200)
@@ -259,8 +316,8 @@ describe('mail panel API', () => {
     providers.state.brevoKey = 'rotated-elsewhere'
     const result = await call('accounts/brevo/test', { method: 'POST', json: { to: 'achucore@example.test' } })
     assert.deepEqual([result.body.ok, result.body.error], [false, 'brevo_unauthorized'])
-    const row = await bindings.db.prepare('SELECT tested_at, test_error FROM mail_accounts WHERE id = ?').bind('brevo').first()
-    assert.equal(row.test_error, 'brevo_unauthorized')
+    const row = await bindings.db.prepare('SELECT tested_at, test_error FROM mail_accounts WHERE id = ?').bind('brevo').first<{ tested_at: number, test_error: string }>()
+    assert.equal(row!.test_error, 'brevo_unauthorized')
     assert.equal((await call('accounts/brevo/test', { method: 'POST', json: { to: 'not an address' } })).body.error, 'mail_to_invalid')
   })
 })
@@ -291,18 +348,18 @@ describe('routing', () => {
     // cv-other-account declares form.account: second (Gmail).
     const id = await send([['Name', 'Ann'], ['CV', new Blob(['%PDF-1'], { type: 'application/pdf' }), 'cv.pdf']], { page: '/en/jobs/', form: 'form-cv' })
     assert.equal((await owner(id)).authority.ref, 'second')
-    assert.equal(google.state.sent.at(-1).account, 'other@example.test')
+    assert.equal(google.state.sent.at(-1)!.account, 'other@example.test')
   })
 
   test('commerce kinds: the kind route, then COMMERCE_NOTIFY_ACCOUNT, then the default', async () => {
     const mailer = createMailer({ fetch: fakeFetch })
     await call('accounts', { method: 'POST', json: brevoAccount() })
     const commerceEnv = { ...env, COMMERCE_NOTIFY_ACCOUNT: 'second' }
-    assert.equal((await mailer.resolve(commerceEnv, 'commerce.buyer', { fallback: 'second' })).ref, 'second')
+    assert.equal((await mailer.resolve(commerceEnv, 'commerce.buyer', { fallback: 'second' }))!.ref, 'second')
     await call('routes', { method: 'POST', json: { routes: { 'commerce.buyer': 'brevo', default: 'main' } } })
-    assert.equal((await mailer.resolve(commerceEnv, 'commerce.buyer', { fallback: 'second' })).provider, 'brevo')
-    assert.equal((await mailer.resolve(commerceEnv, 'commerce.merchant', { fallback: 'second' })).ref, 'second')
-    assert.equal((await mailer.resolve(env, 'commerce.merchant', {})).ref, 'main')
+    assert.equal((await mailer.resolve(commerceEnv, 'commerce.buyer', { fallback: 'second' }))!.provider, 'brevo')
+    assert.equal((await mailer.resolve(commerceEnv, 'commerce.merchant', { fallback: 'second' }))!.ref, 'second')
+    assert.equal((await mailer.resolve(env, 'commerce.merchant', {}))!.ref, 'main')
   })
 })
 
@@ -313,7 +370,7 @@ describe('delivery states', () => {
     const original = (await detail()).jobs[0]
     assert.equal(original.state, 'sent')
     await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'second' } } })
-    const resend = async (source, json, auth) => call(`jobs/${source}/resend`, { method: 'POST', panel: 'forms', json, auth })
+    const resend = async (source: string, json: object, auth?: string) => call(`jobs/${source}/resend`, { method: 'POST', panel: 'forms', json, auth })
     const target = (await detail()).resend
     assert.deepEqual([target.account, target.missingFiles], ['other@example.test', true])
     const body = { ...target, id: crypto.randomUUID() }
@@ -326,7 +383,7 @@ describe('delivery states', () => {
     assert.equal(after.jobs[0].account, 'other@example.test')
     assert.equal(after.jobs[0].state, 'sent')
     assert.equal(google.state.sent.length, 2)
-    const resent = decodeMime(google.state.sent.at(-1).mime)
+    const resent = decodeMime(google.state.sent.at(-1)!.mime)
     assert.ok(resent.parts.some(part => part.body.toString().includes('Original attachments')))
     assert.equal((await resend(original.id, { ...body, id: crypto.randomUUID() })).status, 409)
     assert.equal((await resend(after.resend.job, { ...after.resend, id: crypto.randomUUID() })).status, 200)
@@ -452,7 +509,7 @@ describe('delivery states', () => {
     await call('accounts', { method: 'POST', json: smtpAccount({ port: 465 }) })
     const result = await call('accounts/smtp/test', { method: 'POST', json: { to: 'achucore@example.test' } })
     assert.equal(result.body.ok, true, JSON.stringify(result.body))
-    assert.equal(smtp.log.connects[0].tls.secureTransport, 'on')
+    assert.equal(smtp.log.connects[0].tls!.secureTransport, 'on')
     assert.ok(!smtp.log.commands.includes('STARTTLS'))
   })
 })
@@ -496,14 +553,14 @@ describe('without an account', () => {
 })
 
 describe('files', () => {
-  const big = size => new Blob([new Uint8Array(size).fill(65)], { type: 'application/pdf' })
+  const big = (size: number) => new Blob([new Uint8Array(size).fill(65)], { type: 'application/pdf' })
 
   test('Brevo sends an admin link for a WebP that cannot be attached', async () => {
     await call('accounts', { method: 'POST', json: brevoAccount() })
     await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'brevo' } } })
     const id = await send([['Nombre', 'Ana'], ['CV', new Blob(['RIFFdataWEBP'], { type: 'image/webp' }), 'foto.WebP']], { page: '/es/empleo/', form: 'form-cv' })
     const job = await owner(id)
-    assert.deepEqual([job.state, job.authority.files.mode], ['sent', 'panel'])
+    assert.deepEqual([job.state, job.authority.files!.mode], ['sent', 'panel'])
     assert.equal(providers.state.brevo[0].attachment, undefined)
     assert.match(providers.state.brevo[0].textContent, /example\.test\/admin\/#\/pages\/forms/)
   })
@@ -513,17 +570,17 @@ describe('files', () => {
     await call('accounts', { method: 'POST', json: brevoAccount() })
     await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'brevo' } } })
     const id = await send([['Nombre', 'Ana'], ['CV', big(1.5 * 1024 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
-    assert.equal((await owner(id)).authority.files.mode, 'drive')
+    assert.equal((await owner(id)).authority.files!.mode, 'drive')
 
     delete env.FORMS_PROVIDER
     assert.equal((await release(id)).status, 200)
     const job = await owner(id)
-    assert.deepEqual([job.state, job.authority.files.mode], ['sent', 'panel'])
+    assert.deepEqual([job.state, job.authority.files!.mode], ['sent', 'panel'])
     assert.match(providers.state.brevo[0].textContent, /https:\/\/example\.test\/admin\/#\/pages\/forms/)
     assert.equal(google.state.driveCalls.length, 0)
-    const submission = await bindings.db.prepare('SELECT files, files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first()
-    assert.equal(submission.files_purged_at, null)
-    assert.equal((await bindings.kv.get(JSON.parse(submission.files)[0].key, 'arrayBuffer')).byteLength, 1.5 * 1024 * 1024)
+    const submission = await bindings.db.prepare('SELECT files, files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first<{ files: string, files_purged_at: SubmissionRow['files_purged_at'] }>()
+    assert.equal(submission!.files_purged_at, null)
+    assert.equal((await bindings.kv.get((JSON.parse(submission!.files) as StoredFile[])[0].key, 'arrayBuffer'))!.byteLength, 1.5 * 1024 * 1024)
   })
 
   test('without a Gmail account, large files stay in the panel and the notice links to it', async () => {
@@ -531,19 +588,19 @@ describe('files', () => {
     await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'brevo' } } })
     const id = await send([['Nombre', 'Ana'], ['CV', big(2.5 * 1024 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
     const job = await owner(id)
-    assert.deepEqual([job.state, job.authority.files.mode], ['sent', 'panel'])
+    assert.deepEqual([job.state, job.authority.files!.mode], ['sent', 'panel'])
     const mail = providers.state.brevo[0]
     assert.equal(mail.attachment, undefined)
     assert.match(mail.textContent, /https:\/\/example\.test\/admin\/#\/pages\/forms/)
-    const row = await bindings.db.prepare('SELECT files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first()
-    assert.equal(row.files_purged_at, null)
+    const row = await bindings.db.prepare('SELECT files_purged_at FROM forms_submissions WHERE id = ?').bind(id).first<Pick<SubmissionRow, 'files_purged_at'>>()
+    assert.equal(row!.files_purged_at, null)
 
     // Above 1 MB the encoding alone passes the Free CPU budget: panel too.
     const medium = await send([['Nombre', 'Ana'], ['CV', big(1.5 * 1024 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
-    assert.equal((await owner(medium)).authority.files.mode, 'panel')
+    assert.equal((await owner(medium)).authority.files!.mode, 'panel')
     const small = await send([['Nombre', 'Ana'], ['CV', big(900 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
-    assert.equal((await owner(small)).authority.files.mode, 'inline')
-    assert.equal(providers.state.brevo[2].attachment[0].name, 'cv.pdf')
+    assert.equal((await owner(small)).authority.files!.mode, 'inline')
+    assert.equal(providers.state.brevo[2].attachment![0].name, 'cv.pdf')
   })
 
   test('the drive route stores large files in that Gmail while the mail goes through Brevo', async () => {
@@ -551,7 +608,7 @@ describe('files', () => {
     await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'brevo', drive: 'main' } } })
     const id = await send([['Nombre', 'Ana'], ['CV', big(1.5 * 1024 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
     const job = await owner(id)
-    assert.deepEqual([job.state, job.authority.files.mode, job.authority.files.drive.ref], ['sent', 'drive', 'main'])
+    assert.deepEqual([job.state, job.authority.files!.mode, (job.authority.files as DriveFilePlan).drive!.ref], ['sent', 'drive', 'main'])
     assert.ok(google.state.driveCalls.some(call => call.startsWith('PATCH /upload/drive')))
     assert.match(providers.state.brevo[0].htmlContent, /drive\.google\.com/)
   })
@@ -561,14 +618,14 @@ describe('files', () => {
     await call('routes', { method: 'POST', json: { routes: { default: 'brevo', drive: 'second' } } })
     const id = await send([['Nombre', 'Ana'], ['CV', big(24 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
     const job = await owner(id)
-    assert.deepEqual([job.state, job.authority.files.mode, job.authority.files.archive, job.authority.files.drive.account], ['sent', 'inline', true, 'other@example.test'])
-    const stored = await bindings.db.prepare('SELECT link, verified_at FROM forms_drive_files WHERE submission_id = ?').bind(id).first()
-    assert.ok(stored.verified_at)
-    assert.match(stored.link, /^https:\/\/drive\.google\.com\//)
+    assert.deepEqual([job.state, job.authority.files!.mode, (job.authority.files as DriveFilePlan).archive, (job.authority.files as DriveFilePlan).drive!.account], ['sent', 'inline', true, 'other@example.test'])
+    const stored = await bindings.db.prepare('SELECT link, verified_at FROM forms_drive_files WHERE submission_id = ?').bind(id).first<Pick<DriveFileRow, 'link' | 'verified_at'>>()
+    assert.ok(stored!.verified_at)
+    assert.match(stored!.link!, /^https:\/\/drive\.google\.com\//)
     const message = providers.state.brevo[0]
-    assert.equal(message.attachment[0].name, 'cv.pdf')
-    assert.equal(Buffer.from(message.attachment[0].content, 'base64').byteLength, 24 * 1024)
-    assert.ok(message.htmlContent.includes(stored.link))
+    assert.equal(message.attachment![0].name, 'cv.pdf')
+    assert.equal(Buffer.from(message.attachment![0].content, 'base64').byteLength, 24 * 1024)
+    assert.ok(message.htmlContent.includes(stored!.link!))
     await dispatchNow()
     assert.equal(providers.state.brevo.length, 1)
   })
@@ -581,7 +638,7 @@ describe('Worker secrets and the OAuth relay', () => {
     const id = await send([['Email', 'v@example.org']], { page: '/es/', form: 'form-footer' })
     assert.deepEqual([(await owner(id)).state, (await owner(id)).authority.provider], ['sent', 'smtp2go'])
     assert.equal((await call('accounts/relay/delete', { method: 'POST', json: {} })).body.error, 'account_in_secret')
-    const listed = (await call('summary')).body.accounts.find(account => account.id === 'relay')
+    const listed = (await call('summary')).body.accounts.find(account => account.id === 'relay')!
     assert.deepEqual([listed.source, listed.provider], ['secret', 'smtp2go'])
   })
 
@@ -590,12 +647,12 @@ describe('Worker secrets and the OAuth relay', () => {
     const { url } = await startConnect({ request: new Request('https://shop.example.test/api/forms/admin/google/connect', { method: 'POST', body: '{}' }), env: siteEnv, now: () => 1000 })
     const params = new URL(url).searchParams
     assert.equal(params.get('redirect_uri'), 'https://relay.example.dev/api/forms/google/relay')
-    const relayed = new Request(`https://relay.example.dev/api/forms/google/relay?code=abc&state=${encodeURIComponent(params.get('state'))}`)
+    const relayed = new Request(`https://relay.example.dev/api/forms/google/relay?code=abc&state=${encodeURIComponent(params.get('state')!)}`)
     assert.equal(relayCallback({ request: relayed, env: {} }).status, 404)
     assert.equal(relayCallback({ request: relayed, env: { FORMS_OAUTH_RELAY_HOSTS: 'other.example.test' } }).status, 400)
     const response = relayCallback({ request: relayed, env: { FORMS_OAUTH_RELAY_HOSTS: '*.example.test' } })
     assert.equal(response.status, 302)
-    const target = new URL(response.headers.get('location'))
+    const target = new URL(response.headers.get('location')!)
     assert.equal(target.origin + target.pathname, 'https://shop.example.test/api/forms/admin/google/callback')
     assert.equal(target.searchParams.get('code'), 'abc')
     assert.equal(target.searchParams.get('state'), params.get('state'))
@@ -604,7 +661,7 @@ describe('Worker secrets and the OAuth relay', () => {
 
 describe('fallback chain (14.32)', () => {
   const shared = { seacomoseo: { provider: 'resend', sender: 'forms@sends.example.test', sender_name: 'Web', api_key: RESEND_KEY } }
-  let binding
+  let binding: ReturnType<typeof createFakeBinding>
   beforeEach(() => {
     binding = createFakeBinding()
     Object.assign(env, { MAIL_CLOUDFLARE: 'forms@example.test', MAIL_SEND: binding, MAIL_SHARED: JSON.stringify(shared) })
@@ -614,15 +671,15 @@ describe('fallback chain (14.32)', () => {
     binding.state.mode = message => message.to.includes('visitor@example.org') ? 'E_RECIPIENT_PLAN_RESTRICTED' : 'ok'
     const id = await send(contactFields, { page: '/es/contacto/', form: 'form-contacto' })
     const rows = await jobs(id)
-    const ownerJob = rows.find(row => row.channel === 'owner')
-    const visitorJob = rows.find(row => row.channel === 'confirmation')
+    const ownerJob = rows.find(row => row.channel === 'owner')!
+    const visitorJob = rows.find(row => row.channel === 'confirmation')!
     assert.deepEqual([ownerJob.state, ownerJob.authority.provider, ownerJob.authority.ref], ['sent', 'cloudflare', 'cloudflare'])
-    assert.deepEqual(ownerJob.authority.fallbacks.map(item => item.ref), ['seacomoseo', 'main'])
+    assert.deepEqual(ownerJob.authority.fallbacks!.map(item => item.ref), ['seacomoseo', 'main'])
     assert.deepEqual(binding.state.sent[0].to, ['owner@example.test'])
     assert.equal(binding.state.sent[0].replyTo, 'visitor@example.org')
     assert.deepEqual(binding.state.sent[0].from, { email: 'forms@example.test', name: 'Web Ejemplo' })
-    assert.deepEqual([visitorJob.state, visitorJob.authority.provider, visitorJob.via.provider, visitorJob.via.ref], ['sent', 'cloudflare', 'resend', 'seacomoseo'])
-    assert.deepEqual(visitorJob.via.failover, [{ ref: 'cloudflare', error: 'cloudflare_recipient_plan_restricted' }])
+    assert.deepEqual([visitorJob.state, visitorJob.authority.provider, visitorJob.via!.provider, visitorJob.via!.ref], ['sent', 'cloudflare', 'resend', 'seacomoseo'])
+    assert.deepEqual(visitorJob.via!.failover, [{ ref: 'cloudflare', error: 'cloudflare_recipient_plan_restricted' }])
     assert.equal(ownerJob.via, null)
     const mail = providers.state.resend[0]
     assert.deepEqual(mail.body.to, ['visitor@example.org'])
@@ -641,7 +698,7 @@ describe('fallback chain (14.32)', () => {
     providers.state.brevoKey = 'xkeysib-revoked'
     const revoked = await send([['Email', 'v@example.org']], { page: '/es/', form: 'form-footer' })
     const moved = await owner(revoked)
-    assert.deepEqual([moved.state, moved.via.provider, moved.via.failover[0]], ['sent', 'cloudflare', { ref: 'brevo', error: 'brevo_unauthorized' }])
+    assert.deepEqual([moved.state, moved.via!.provider, moved.via!.failover![0]], ['sent', 'cloudflare', { ref: 'brevo', error: 'brevo_unauthorized' }])
 
     providers.state.brevoMode = '503'
     const ambiguous = await send([['Email', 'v@example.org']], { page: '/es/', form: 'form-footer' })
@@ -675,7 +732,7 @@ describe('fallback chain (14.32)', () => {
     providers.state.brevoMode = '402'
     const id = await send([['Email', 'v@example.org']], { page: '/es/', form: 'form-footer' })
     // 402 is a quota retry: the chain already sent it through Cloudflare.
-    assert.deepEqual([(await owner(id)).state, (await owner(id)).via.provider], ['sent', 'cloudflare'])
+    assert.deepEqual([(await owner(id)).state, (await owner(id)).via!.provider], ['sent', 'cloudflare'])
 
     binding.state.mode = 'E_RATE_LIMIT_EXCEEDED'
     providers.state.resendMode = '429'
@@ -687,7 +744,7 @@ describe('fallback chain (14.32)', () => {
     clock += 3_600_000
     await dispatchNow()
     const done = await owner(queued)
-    assert.deepEqual([done.state, done.via.provider, done.via.failover[0]], ['sent', 'cloudflare', { ref: 'brevo', error: 'authority_unavailable' }])
+    assert.deepEqual([done.state, done.via!.provider, done.via!.failover![0]], ['sent', 'cloudflare', { ref: 'brevo', error: 'authority_unavailable' }])
   })
 
   test('without the binding the Cloudflare account is skipped; Drive stays on FORMS_GMAIL_DEFAULT', async () => {
@@ -695,10 +752,10 @@ describe('fallback chain (14.32)', () => {
     const id = await send([['Email', 'v@example.org']], { page: '/es/', form: 'form-footer' })
     assert.deepEqual([(await owner(id)).state, (await owner(id)).authority.provider], ['sent', 'resend'])
     const mailer = createMailer({ fetch: fakeFetch })
-    const drive = await mailer.driveAuthority(env, { provider: 'resend', ref: 'seacomoseo' })
-    assert.deepEqual([drive.provider, drive.ref], ['gmail', 'main'])
+    const drive = await mailer.driveAuthority(env, { provider: 'resend', ref: 'seacomoseo' } as MailIdentity)
+    assert.deepEqual([drive!.provider, drive!.ref], ['gmail', 'main'])
     const summary = await call('summary')
-    const listed = summary.body.accounts.find(account => account.id === 'seacomoseo')
+    const listed = summary.body.accounts.find(account => account.id === 'seacomoseo')!
     assert.deepEqual([listed.provider, listed.source, listed.fallback, listed.shared], ['resend', 'secret', true, true])
     assert.equal(JSON.stringify(summary.body).includes(RESEND_KEY), false)
     // The panel shows the chain that really sends and the real Drive account (14.46.0).
@@ -708,7 +765,7 @@ describe('fallback chain (14.32)', () => {
   })
 
   test('without any chain FORMS_GMAIL_DEFAULT is not a fallback of an explicit route', async () => {
-    for (const name of ['MAIL_CLOUDFLARE', 'MAIL_SEND', 'MAIL_SHARED']) delete env[name]
+    for (const name of ['MAIL_CLOUDFLARE', 'MAIL_SEND', 'MAIL_SHARED']) delete env[name as keyof Env]
     await call('accounts', { method: 'POST', json: brevoAccount() })
     await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'brevo' } } })
     providers.state.brevoMode = '402'

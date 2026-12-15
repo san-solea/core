@@ -5,13 +5,13 @@
 // as serial numbers, see import-sheet.js sheetTime).
 import { inflateRawSync } from 'node:zlib'
 
-function unzip (buffer) {
+function unzip (buffer: Buffer) {
   let end = buffer.length - 22
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end--
   if (end < 0) throw new Error('xlsx_not_zip')
   const count = buffer.readUInt16LE(end + 10)
   let at = buffer.readUInt32LE(end + 16)
-  const files = new Map()
+  const files = new Map<string, () => string>()
   for (let i = 0; i < count; i++) {
     if (buffer.readUInt32LE(at) !== 0x02014b50) throw new Error('xlsx_bad_directory')
     const method = buffer.readUInt16LE(at + 10)
@@ -30,39 +30,39 @@ function unzip (buffer) {
     })
     at += 46 + nameLength + extraLength + commentLength
   }
-  return name => {
+  return (name: string) => {
     const read = files.get(name)
     if (!read) throw new Error(`xlsx_missing:${name}`)
     return read()
   }
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const decode = text => text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (all, code) => {
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const decode = (text: string) => text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (all, code: string) => {
   if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1)))
   return ENTITIES[code] ?? all
 })
-const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, key, value]) => [key, decode(value)]))
+const attrs = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, key, value]) => [key, decode(value)]))
 // Text runs of a string item, skipping phonetic hints (<rPh>).
-const texts = xml => [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>|<t\b[^>]*\/>/g)].map(m => decode(m[1] || '')).join('')
-const column = ref => [...ref.replace(/\d+$/, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
+const texts = (xml: string) => [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>|<t\b[^>]*\/>/g)].map(m => decode(m[1] || '')).join('')
+const column = (ref: string) => [...ref.replace(/\d+$/, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
 
 // { tabName: [[cell, ...], ...] } in workbook order (Map keeps the order).
-export function readWorkbook (buffer) {
+export function readWorkbook (buffer: Buffer) {
   const read = unzip(buffer)
   const shared = (() => {
     try { return [...read('xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m => texts(m[1])) } catch { return [] }
   })()
   const rels = Object.fromEntries([...read('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b[^>]*>/g)].map(m => attrs(m[0])).map(r => [r.Id, r.Target]))
-  const tabs = new Map()
+  const tabs = new Map<string, string[][]>()
   for (const match of read('xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)) {
     const sheet = attrs(match[0])
     const target = rels[sheet['r:id']]
     if (!target) continue
     const file = target.startsWith('/') ? target.slice(1) : `xl/${target}`
-    const rows = []
+    const rows: string[][] = []
     for (const row of read(file).matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
-      const cells = []
+      const cells: string[] = []
       for (const cell of (row[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const { r, t } = attrs(cell[1])
         const body = cell[2] || ''

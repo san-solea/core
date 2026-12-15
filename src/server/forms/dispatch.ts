@@ -1,3 +1,5 @@
+import type { Attachment, Authority, DriveFilePlan, Env, FilePlan, FormJobAuthority, FormJobContent, FormJobRow, MailIdentity, MailMessage, Now, SubmissionRow } from '../types.ts'
+import type { Mailer } from '../mail/index.ts'
 import { UNCONFIGURED } from './delivery.ts'
 import { renderConfirmation, renderOwner } from './render.ts'
 import { brevoAcceptsFiles } from '../mail/providers/http.ts'
@@ -5,6 +7,26 @@ import {
   claimJob, driveFiles, dueJobs, loadSubmission, markDeferred, markFailed, markFilesPurged, markHeld,
   markRetry, markSending, markSent, pruneRate, recoverExpiredLeases, sweepOrphanUploads
 } from './store.ts'
+
+interface DispatchRequest {
+  env: Env
+  db: D1Database
+  kv?: KVNamespace
+  providers: Mailer
+  now?: Now
+  submissionId?: string
+  limit?: number
+  driveTimeoutMs?: number
+  deadline?: number
+}
+
+interface DeliverRequest extends Omit<DispatchRequest, 'now' | 'submissionId' | 'limit'> {
+  now: Now
+  job: Pick<FormJobRow, 'id' | 'submission_id' | 'channel' | 'authority' | 'attempts'>
+  token: string
+}
+
+type DeliverableAuthority = FormJobContent & Authority
 
 const SEND_TIMEOUT_MS = 25000
 // With a deadline (waitUntil stops 30 s after the response), a send that could
@@ -17,15 +39,15 @@ const DRIVE_TIMEOUT_MS = 60000
 // KV is eventually consistent across locations: a just-written file may not
 // be visible yet to the dispatcher. Missing files of young submissions retry.
 const FILES_SETTLE_MS = 5 * 60 * 1000
-const usesDrive = files => files?.mode === 'drive' || files?.archive === true
+const usesDrive = (files: FilePlan | undefined) => files?.mode === 'drive' || files?.archive === true
 
-function sameAuthority (stored, current) {
-  return ['provider', 'ref', 'account', 'fingerprint'].every(key => stored[key] === current[key])
+function sameAuthority (stored: MailIdentity, current: MailIdentity) {
+  return (['provider', 'ref', 'account', 'fingerprint'] as const).every(key => stored[key] === current[key])
 }
 
 // The stored account (and the Drive account, when files go to another Gmail)
 // must still be the same authority: a changed account never takes over history.
-async function checkAuthority (env, mailer, authority) {
+async function checkAuthority (env: Env, mailer: Mailer, authority: DeliverableAuthority) {
   if (authority.provider === 'hold') return null
   let current
   try {
@@ -43,7 +65,7 @@ async function checkAuthority (env, mailer, authority) {
   return null
 }
 
-async function loadAttachments (kv, submission) {
+async function loadAttachments (kv: KVNamespace | undefined, submission: SubmissionRow): Promise<Attachment[] | null> {
   if (!submission.files.length) return []
   if (submission.files_purged_at || !kv) return null
   const attachments = []
@@ -55,22 +77,22 @@ async function loadAttachments (kv, submission) {
   return attachments
 }
 
-export async function purgeFiles (db, kv, submission, now) {
+export async function purgeFiles (db: D1Database, kv: KVNamespace | undefined, submission: Pick<SubmissionRow, 'files' | 'files_purged_at' | 'id'>, now: Now) {
   if (!submission.files.length || submission.files_purged_at || !kv) return
   for (const file of submission.files) await kv.delete(file.key)
   await markFilesPurged(db, submission.id, now())
 }
 
-async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutMs, deadline }) {
-  const frozen = JSON.parse(job.authority)
-  let authority = frozen
+async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutMs, deadline }: DeliverRequest) {
+  const frozen: FormJobAuthority = JSON.parse(job.authority)
+  let authority = frozen as DeliverableAuthority
   if (authority.provider === 'pending') return markHeld(db, job.id, token, now(), UNCONFIGURED)
   if (!providers.providers[authority.provider]) return markHeld(db, job.id, token, now(), 'provider_unknown')
   let drift = await checkAuthority(env, providers, authority)
   // A gone or changed account hands the job to the next account frozen in its
   // chain (never to whatever account replaced it).
   while (drift && authority.fallbacks?.length) {
-    authority = providers.promote(authority, drift)
+    authority = providers.promote(authority, drift)!
     drift = providers.providers[authority.provider] ? await checkAuthority(env, providers, authority) : 'provider_unknown'
   }
   if (drift) return markHeld(db, job.id, token, now(), drift)
@@ -93,11 +115,11 @@ async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutM
     // Drive writes target reserved IDs, so this step is safe to repeat.
     const driveAuthority = authority.files?.drive ? { ...authority.files.drive, files: authority.files } : authority
     let links = storeInDrive
-      ? await (authority.provider === 'hold' ? providers.providers.hold : providers.gmail).storeFiles({ env, db, kv, authority: driveAuthority, submission, signal: AbortSignal.timeout(driveTimeoutMs || DRIVE_TIMEOUT_MS), now })
+      ? await (authority.provider === 'hold' ? providers.providers.hold : providers.gmail).storeFiles({ env, db, kv, authority: driveAuthority as MailIdentity & { files: DriveFilePlan }, submission, signal: AbortSignal.timeout(driveTimeoutMs || DRIVE_TIMEOUT_MS), now })
       : null
     if (resend && submission.files.length) {
       const stored = await driveFiles(db, submission.id)
-      links = new Map(submission.files.flatMap(file => {
+      links = new Map(submission.files.flatMap<[number, string]>(file => {
         const drive = stored.get(file.index)
         const link = drive?.verified_at && drive.link
         return link || !submission.files_purged_at ? [[file.index, link || `https://${authority.site}/admin/#/pages/forms`]] : []
@@ -107,9 +129,9 @@ async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutM
     if (sendTimeout < SEND_MIN_MS) return markDeferred(db, job.id, token, now())
     const missingFiles = resend && submission.files.length > (links?.size || 0)
     const body = isOwner ? renderOwner({ submission, authority, links, panel: inPanel, missingFiles }) : renderConfirmation({ submission, authority })
-    const message = {
+    const message: MailMessage = {
       ...body,
-      fromName: authority.senderName,
+      fromName: authority.senderName!,
       messageId: job.id.replaceAll(':', '.'),
       attachments,
       ...(isOwner
@@ -131,21 +153,22 @@ async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutM
     if (!await markSent(db, job.id, token, now(), result.ref, via)) console.error('forms_lease_lost_after_send', job.id)
     if (isOwner && !resend && !inPanel) await purgeFiles(db, kv, submission, now)
     return true
-  } catch (error) {
-    if (error.kind === 'lost') return false
-    const code = String(error.code || error.message || 'delivery_error').slice(0, 120)
-    if (error.kind === 'retry' || (code === 'files_missing' && young && !sendingMarked)) return markRetry(db, job.id, token, now(), code, job.attempts)
+  } catch (error: unknown) {
+    const failure = error as { kind?: string, code?: string, message?: string }
+    if (failure.kind === 'lost') return false
+    const code = String(failure.code || failure.message || 'delivery_error').slice(0, 120)
+    if (failure.kind === 'retry' || (code === 'files_missing' && young && !sendingMarked)) return markRetry(db, job.id, token, now(), code, job.attempts)
     // Configuration problems before the provider call are fixable: hold them.
-    if (error.kind === 'fatal' && !sendingMarked) return markHeld(db, job.id, token, now(), code)
+    if (failure.kind === 'fatal' && !sendingMarked) return markHeld(db, job.id, token, now(), code)
     // Unknown errors after the fence, and ambiguous answers, may have sent mail.
-    if (error.kind === 'hold' || error.kind === 'ambiguous' || sendingMarked) return markHeld(db, job.id, token, now(), code)
+    if (failure.kind === 'hold' || failure.kind === 'ambiguous' || sendingMarked) return markHeld(db, job.id, token, now(), code)
     return markRetry(db, job.id, token, now(), code, job.attempts)
   }
 }
 
 // Bounded work per invocation keeps Workers Free CPU predictable; callers
 // (waitUntil after intake, admin drain, optional cron) repeat as needed.
-export async function dispatch ({ env, db, kv, providers, now = Date.now, submissionId, limit = 2, driveTimeoutMs, deadline }) {
+export async function dispatch ({ env, db, kv, providers, now = Date.now, submissionId, limit = 2, driveTimeoutMs, deadline }: DispatchRequest) {
   await recoverExpiredLeases(db, now())
   const ids = await dueJobs(db, now(), { submissionId, limit })
   let processed = 0
@@ -156,7 +179,7 @@ export async function dispatch ({ env, db, kv, providers, now = Date.now, submis
     processed++
     await deliver({ env, db, kv, providers, now, job, token, driveTimeoutMs, deadline })
     // A Drive job can use ~40 of the 50 subrequests of a Free invocation.
-    if (job.channel === 'owner' && usesDrive(JSON.parse(job.authority).files)) return { processed, hasMore: true }
+    if (job.channel === 'owner' && usesDrive((JSON.parse(job.authority) as FormJobAuthority).files)) return { processed, hasMore: true }
   }
   if (!submissionId && Math.random() < 0.1) {
     await pruneRate(db, now())

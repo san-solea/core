@@ -1,4 +1,6 @@
 /* global FixedLengthStream */
+import type { Connect, Env, Fetch, FormJobContent, FormSpec, Manifest, MessageLead, Now, ParsedSubmission, SubmissionRow, WaitContext } from '../types.ts'
+import type { Mailer } from '../mail/index.ts'
 import { admin, pruneSubmissions } from './admin.ts'
 import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { relayCallback } from './grants.ts'
@@ -13,6 +15,31 @@ import {
   findSubmission, hitRate, insertSubmission, loadSubmission, requireDatabase, stageUpload, stagedUploads, sweepOrphanUploads, uploadKey
 } from './store.ts'
 
+interface WorkerRequest {
+  request: Request
+  env: Env
+  ctx?: WaitContext | null
+  manifest: Manifest
+  now: Now
+}
+
+interface EnrichResult {
+  fields?: ParsedSubmission['fields']
+  owner?: MessageLead
+  visitor?: MessageLead
+  hide?: string[]
+  error?: string
+}
+
+type Enrichers = Record<string, (input: { spec: FormSpec, fields: ParsedSubmission['fields'], site: string, submissionId: string }) => EnrichResult>
+
+interface WorkerOptions {
+  fetch?: Fetch
+  connect?: Connect
+  now?: Now
+  enrichers?: Enrichers
+}
+
 // Uploads: per IP and window, plus a site-wide daily cap that keeps KV Free
 // (1,000 writes a day per account) from being exhausted by one site.
 export const RATE = Object.freeze({ windowMs: 10 * 60 * 1000, limit: 6, uploads: 30, uploadsPerDay: 300 })
@@ -21,15 +48,15 @@ export const RATE = Object.freeze({ windowMs: 10 * 60 * 1000, limit: 6, uploads:
 export const CONFIRM_RATE = Object.freeze({ windowMs: 24 * 3600 * 1000, perRecipient: 1, perSite: 100 })
 // Safety net only: held/review attachments must be resolved within this time.
 export const FILE_TTL_SECONDS = 90 * 24 * 3600
-const ipBucket = async (request, env, manifest, now, prefix = '') => {
+const ipBucket = async (request: Request, env: Env, manifest: Manifest, now: Now, prefix = '') => {
   const ip = await clientIp(request, env, now())
   return ip ? prefix + (await sha256Hex(`${manifest.site}\n${ip}`)).slice(0, 32) : null
 }
-const receipt = row => jsonResponse({ result: 'success', persisted: true, submissionId: row.id, status: row.status })
+const receipt = (row: Pick<SubmissionRow, 'id' | 'status'>) => jsonResponse({ result: 'success', persisted: true, submissionId: row.id, status: row.status })
 
 // POST /api/forms/upload: one raw file, streamed to KV and staged in D1 until
 // the submission that references it commits.
-async function upload ({ request, env, ctx, manifest, now }) {
+async function upload ({ request, env, ctx, manifest, now }: WorkerRequest) {
   if (request.method !== 'POST') return jsonResponse({ result: 'error', error: 'method_not_allowed' }, 405, { allow: 'POST' })
   if (!isSameOrigin(request, manifest.origins)) throw new FormsError('origin_forbidden', 403)
   const db = requireDatabase(env)
@@ -47,7 +74,7 @@ async function upload ({ request, env, ctx, manifest, now }) {
   const key = uploadKey(file.submissionId, file.index)
   try {
     // FixedLengthStream rejects a body that differs from Content-Length.
-    const body = typeof FixedLengthStream === 'function' ? request.body.pipeThrough(new FixedLengthStream(file.size)) : request.body
+    const body = typeof FixedLengthStream === 'function' ? request.body!.pipeThrough(new FixedLengthStream(file.size)) : request.body!
     await kv.put(key, body, { expirationTtl: FILE_TTL_SECONDS })
   } catch {
     await kv.delete(key).catch(() => {})
@@ -66,7 +93,7 @@ async function upload ({ request, env, ctx, manifest, now }) {
   return jsonResponse({ result: 'success', index: file.index })
 }
 
-async function submit ({ request, env, ctx, manifest, providers, enrichers, now }) {
+async function submit ({ request, env, ctx, manifest, providers, enrichers, now }: WorkerRequest & { providers: Mailer, enrichers: Enrichers }) {
   if (request.method !== 'POST') return jsonResponse({ result: 'error', error: 'method_not_allowed' }, 405, { allow: 'POST' })
   // A same-origin POST always carries Origin; it limits drive-by cross-site use
   // but is not visitor authentication (antispam, limits and review still apply).
@@ -74,7 +101,7 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
   const db = requireDatabase(env)
   // A retry after commit resolves its file references from the stored
   // submission, so it gets the same digest (and receipt) as the original.
-  const uploads = async id => {
+  const uploads = async (id: string) => {
     const committed = await loadSubmission(db, id)
     if (!committed) return stagedUploads(db, id, now())
     return committed.files.map(file => ({ ...file, idx: file.index, form_key: committed.form_key, kv_key: file.key }))
@@ -100,12 +127,12 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
     if (typeof enrich !== 'function') throw new FormsError('forms_unavailable', 503)
     extra = enrich({ spec: parsed.spec, fields: parsed.fields, site, submissionId: parsed.submissionId })
     if (extra?.error) throw new FormsError(extra.error)
-    parsed.fields = extra.fields
+    parsed.fields = extra.fields!
   }
 
   const kv = env.FORMS_FILES
   const files = parsed.files
-  const content = {
+  const content: FormJobContent = {
     site,
     senderName: env.FORMS_SENDER_NAME || manifest.site,
     subject: parsed.spec.subject,
@@ -119,7 +146,7 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
   const jobs = await planJobs({ env, mailer: providers, parsed, manifest, content, extra, confirm })
   const due = jobs.some(job => job.state === 'pending')
 
-  const stagedKeys = (await db.prepare('SELECT kv_key FROM forms_uploads WHERE submission_id = ?').bind(parsed.submissionId).all()).results.map(row => row.kv_key)
+  const stagedKeys = (await db.prepare('SELECT kv_key FROM forms_uploads WHERE submission_id = ?').bind(parsed.submissionId).all<{ kv_key: string }>()).results.map(row => row.kv_key)
   try {
     await insertSubmission(db, { parsed, files, jobs, now: now() })
   } catch (error) {
@@ -147,7 +174,7 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
   return receipt({ id: parsed.submissionId, status: parsed.status })
 }
 
-async function confirmationAllowed (db, manifest, email, time) {
+async function confirmationAllowed (db: D1Database, manifest: Manifest, email: string, time: number) {
   const recipient = (await sha256Hex(`${manifest.site}\n${email.toLowerCase()}`)).slice(0, 32)
   if (await hitRate(db, `c:${recipient}`, time, CONFIRM_RATE.windowMs) > CONFIRM_RATE.perRecipient) return false
   return await hitRate(db, `c:site:${manifest.site}`, time, CONFIRM_RATE.windowMs) <= CONFIRM_RATE.perSite
@@ -157,12 +184,12 @@ async function confirmationAllowed (db, manifest, email, time) {
 // the project Worker before commerce/ASSETS. `enrichers` maps a spec's
 // `enrich.type` to a function (commerce/quote-request.js); the rest exist for tests.
 // `connect` replaces cloudflare:sockets (SMTP) in tests.
-export function createFormsWorker (manifest, { fetch, connect, now = Date.now, enrichers = {} } = {}) {
+export function createFormsWorker (manifest: Manifest, { fetch, connect, now = Date.now, enrichers = {} }: WorkerOptions = {}) {
   validateManifest(manifest)
-  const send = fetch || ((...args) => globalThis.fetch(...args))
+  const send: Fetch = fetch || ((...args) => globalThis.fetch(...args))
   const providers = createMailer({ fetch: send, connect })
   return {
-    async fetch (request, env, ctx) {
+    async fetch (request: Request, env: Env, ctx?: WaitContext | null) {
       const path = new URL(request.url).pathname.replace(/\/$/, '')
       try {
         if (path === '/api/forms/submit') return await submit({ request, env, ctx, manifest, providers, enrichers, now })
@@ -175,7 +202,7 @@ export function createFormsWorker (manifest, { fetch, connect, now = Date.now, e
         return errorResponse(error)
       }
     },
-    async scheduled (_event, env, ctx) {
+    async scheduled (_event: unknown, env: Env, ctx: WaitContext) {
       const db = requireDatabase(env)
       ctx.waitUntil(dispatch({ env, db, kv: env.FORMS_FILES, providers, now, limit: 5 })
         .then(() => pruneSubmissions(db, env.FORMS_FILES, env, now, 5)))
