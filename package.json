@@ -1,0 +1,10 @@
+{
+  "name": "@sansolea/solea",
+  "version": "0.0.0",
+  "description": "Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. En desarrollo.",
+  "license": "MIT",
+  "author": "Loren San Sol",
+  "homepage": "https://github.com/sansolea/solea",
+  "repository": { "type": "git", "url": "git+https://github.com/sansolea/solea.git" },
+  "keywords": ["astro", "cloudflare", "workers", "d1", "ai-agents"]
+}
