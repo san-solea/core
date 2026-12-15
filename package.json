@@ -36,10 +36,13 @@
     "./astro/worker": {
       "types": "./dist/astro/worker.d.ts",
       "default": "./dist/astro/worker.js"
-    }
+    },
+    "./astro/Form.astro": "./src/astro/Form.astro"
   },
   "files": [
     "dist",
+    "src/astro/Form.astro",
+    "src/astro/client",
     "migrations",
     "LICENSE",
     "README.md"
@@ -47,7 +50,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && cp src/astro/client.d.ts dist/astro/client.d.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p src/astro/client"
   },
   "engines": {
     "node": ">=24.11.0"

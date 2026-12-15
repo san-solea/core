@@ -20,7 +20,7 @@ interface Integration {
   hooks: {
     'astro:config:setup': (params: {
       config: { root: { href: string } }
-      updateConfig: (config: { vite: { plugins: VitePlugin[] } }) => void
+      updateConfig: (config: { vite: { plugins: VitePlugin[], ssr: { noExternal: string[] } } }) => void
     }) => void
   }
 }
@@ -35,6 +35,8 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         const file = resolve(fileURLToPath(config.root.href), options.forms ?? 'src/forms.ts')
         updateConfig({
           vite: {
+            // `<Form>` is shipped as source: Vite must compile it (and resolve the virtual module).
+            ssr: { noExternal: ['sansolea'] },
             plugins: [{
               name: 'sansolea:forms',
               resolveId: id => id === VIRTUAL_FORMS ? RESOLVED : undefined,

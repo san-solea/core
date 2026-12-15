@@ -6,5 +6,5 @@
     "outDir": "dist",
     "declaration": true
   },
-  "exclude": ["src/**/test"]
+  "exclude": ["src/**/test", "src/astro/client"]
 }

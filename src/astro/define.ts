@@ -7,7 +7,15 @@ export interface FormField extends FieldSpec {
   label?: string
   required?: boolean
   placeholder?: string
+  // select / radio choices; a text is both value and label.
   options?: Array<string | { value: string, label: string }>
+  // hidden fields: fixed value; checkbox: label of the single box is `label`.
+  value?: string
+  // Show / require the field when other fields have a value: `{a} && {b} || {c}`.
+  showIf?: string
+  reqIf?: string
+  // Extra HTML attributes of the control (`min`, `step`, `autocomplete`, ...).
+  attrs?: Record<string, string>
 }
 
 export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | 'fields'> {

@@ -1,0 +1,97 @@
+---
+import { site } from 'virtual:sansolea/forms'
+import { messagesFor } from './client/messages.ts'
+import type { Messages } from './client/messages.ts'
+import type { FormField } from './define.ts'
+
+interface Props {
+  // Form id: the key in `src/forms.ts` and in the Worker manifest.
+  id: string
+  class?: string
+  // Overrides of the interface texts (default by the form language).
+  messages?: Partial<Messages>
+  // Browser limits; the Worker enforces its own (Drive on: 20 / 25 MB, off: 2 MB total).
+  fileMaxBytes?: number
+  filesMaxBytes?: number
+}
+
+const { id, class: className, messages: overrides, fileMaxBytes = 2 * 1024 * 1024, filesMaxBytes = 2 * 1024 * 1024 } = Astro.props
+const form = site.forms.find(item => item.id === id)
+if (!form) throw new Error(`sansolea: form "${id}" is not defined in src/forms.ts`)
+const labels = messagesFor(form.lang, overrides)
+const choice = (option: string | { value: string, label: string }) => typeof option === 'string' ? { value: option, label: option } : option
+const controlId = (field: FormField) => `${id}-${field.name}`
+---
+<form
+  id={id}
+  class:list={['sform', className]}
+  action="/api/forms/submit"
+  method="post"
+  novalidate
+  data-sansolea-form
+  data-state="idle"
+  data-messages={JSON.stringify(labels)}
+  data-file-max={fileMaxBytes}
+  data-files-max={filesMaxBytes}
+>
+  <input type="hidden" name="_form" value={id} />
+  <input type="hidden" name="_page" value={Astro.url.pathname} />
+  <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true">
+    <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" />
+  </div>
+  {form.fields.map(field => field.type === 'hidden'
+    ? <input type="hidden" name={field.name} value={field.value ?? ''} />
+    : (
+      <div class={`sform__item sform__item--${field.type}`} data-field={field.name} data-show-if={field.showIf} hidden={Boolean(field.showIf)}>
+        {field.type === 'checkbox' && (
+          <label class="sform__opt">
+            <input type="checkbox" name={field.name} value="✅" data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
+            <span>{field.label ?? field.name}{field.required && <span class="sform__req"> *</span>}</span>
+          </label>
+        )}
+        {field.type === 'radio' && (
+          <fieldset class="sform__group">
+            <legend>{field.label ?? field.name}{field.required && <span class="sform__req"> *</span>}</legend>
+            {(field.options ?? []).map((option, index) => (
+              <label class="sform__opt">
+                <input type="radio" name={field.name} value={choice(option).value} data-required={field.required && index === 0 ? '' : undefined} data-req-if={index === 0 ? field.reqIf : undefined} {...field.attrs} />
+                <span>{choice(option).label}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {field.type !== 'checkbox' && field.type !== 'radio' && (
+          <>
+            <label class="sform__label" for={controlId(field)}>{field.label ?? field.name}{field.required && <span class="sform__req"> *</span>}</label>
+            {field.type === 'area' && <textarea id={controlId(field)} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs}></textarea>}
+            {field.type === 'select' && (
+              <select id={controlId(field)} name={field.name} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs}>
+                <option value=""></option>
+                {(field.options ?? []).map(option => <option value={choice(option).value}>{choice(option).label}</option>)}
+              </select>
+            )}
+            {field.type === 'file' && (
+              <>
+                <input id={controlId(field)} type="file" name={field.name} accept={field.accept} multiple={(field.max ?? 1) > 1} data-max={field.max ?? 1} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
+                <ul class="sform__files" data-files></ul>
+              </>
+            )}
+            {field.type === 'range' && <div class="sform__range"><input id={controlId(field)} type="range" name={field.name} data-required={field.required ? '' : undefined} {...field.attrs} /><output></output></div>}
+            {!['area', 'select', 'file', 'range', 'geo'].includes(field.type) && (
+              <input id={controlId(field)} type={field.type} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
+            )}
+          </>
+        )}
+      </div>
+    ))}
+  <label class="sform__consent">
+    <input type="checkbox" data-consent />
+    <span><slot name="consent">{labels.consent}</slot></span>
+  </label>
+  <button type="submit" class="sform__submit"><slot>{labels.send}</slot></button>
+  <div class="sform__status" data-status role="status" aria-live="polite" hidden></div>
+</form>
+<script>
+  import { initForms } from './client/index.ts'
+  initForms()
+</script>
