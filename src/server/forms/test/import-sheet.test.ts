@@ -142,3 +142,9 @@ test('a row without Timestamp takes the previous row time and is marked', () => 
   assert.equal(first[0].createdAt, first[1].createdAt)
   assert.throws(() => convert({ rows: [rows[0], rows[2]], form: 'form-contact', timeZone: ZONE }), /bad_timestamp/)
 })
+
+test('an empty sheet says so; a sheet with only the header has no submissions', () => {
+  assert.throws(() => convert({ csv: '', form: 'form-contact', timeZone: ZONE }), /empty_sheet/)
+  assert.throws(() => convert({ csv: ' ,\n', form: 'form-contact', timeZone: ZONE }), /empty_sheet/)
+  assert.deepEqual(convert({ csv: 'Timestamp,Email\n', form: 'form-contact', timeZone: ZONE }), [])
+})

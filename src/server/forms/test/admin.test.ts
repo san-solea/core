@@ -191,6 +191,8 @@ describe('panel data', () => {
     assert.deepEqual((await call<SubmissionList>('submissions?view=attention')).body.items.map(item => item.id), [ambiguous])
     assert.deepEqual((await call<SubmissionList>('submissions?view=review')).body.items.map(item => item.id), [spam])
     assert.equal((await call<SubmissionList>('submissions?view=review')).body.items[0].preview, 'b@example.org · casino')
+    // An inherited property name is not a view: it falls back to all.
+    assert.equal((await call<SubmissionList>('submissions?view=constructor')).body.items.length, 3)
 
     const detail = (await call<SubmissionDetail>(`submissions/${spam}`)).body
     assert.deepEqual(detail.fields, [['Email', 'b@example.org'], ['Mensaje', 'casino']])

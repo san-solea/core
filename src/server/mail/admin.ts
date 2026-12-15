@@ -81,12 +81,12 @@ async function summary (db: D1Database, env: Env) {
   }
 }
 
-function testMessage (site: string, account: MailIdentity & { id?: string }, lang: unknown) {
+function testMessage (site: string, account: MailIdentity, lang: unknown) {
   const es = lang !== 'en'
   const subject = es ? `Prueba de correo de ${site}` : `Mail test from ${site}`
   const text = es
-    ? `Este es un correo de prueba de la cuenta «${account.id}» (${account.account}) de ${site}. Si lo recibes, la cuenta funciona.`
-    : `This is a test mail from the account "${account.id}" (${account.account}) of ${site}. If you receive it, the account works.`
+    ? `Este es un correo de prueba de la cuenta «${account.ref}» (${account.account}) de ${site}. Si lo recibes, la cuenta funciona.`
+    : `This is a test mail from the account "${account.ref}" (${account.account}) of ${site}. If you receive it, the account works.`
   return { subject, text: `${text}\n`, html: `<p>${text.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char as '&' | '<' | '>'])}</p>` }
 }
 

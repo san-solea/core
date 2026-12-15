@@ -82,6 +82,7 @@ interface ImportedSubmission {
 
 export function convert ({ csv, rows, form, timeZone, pageDefault = '/', fixedPage = false, dropValues = [] }: SheetInput): ImportedSubmission[] {
   const [header, ...body] = (rows || parseCsv(csv!)).filter(row => row.some(value => String(value ?? '').trim()))
+  if (!header) throw new Error('empty_sheet')
   const col = (name: string) => header.indexOf(name)
   const iTs = col('Timestamp')
   if (iTs < 0) throw new Error('missing_timestamp_column')
@@ -128,7 +129,7 @@ function main (argv: string[]) {
   const items = convert({ csv: readFileSync(args.csv, 'utf8'), form: args.form, timeZone: args.tz, pageDefault: args.page || '/', fixedPage: argv.includes('--fixed-page'), dropValues: args['drop-values'] ? args['drop-values'].split(',') : [] })
   writeFileSync(args.out, toSql(items), { mode: 0o600 })
   const times = items.map(i => i.createdAt)
-  console.log(JSON.stringify({ form: args.form, rows: items.length, legacyIds: items.filter(i => !i.id.startsWith('legacy-')).length, from: new Date(Math.min(...times)).toISOString(), to: new Date(Math.max(...times)).toISOString(), keys: [...new Set(items.map(i => i.key))] }))
+  console.log(JSON.stringify({ form: args.form, rows: items.length, legacyIds: items.filter(i => !i.id.startsWith('legacy-')).length, from: times.length ? new Date(Math.min(...times)).toISOString() : null, to: times.length ? new Date(Math.max(...times)).toISOString() : null, keys: [...new Set(items.map(i => i.key))] }))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2))

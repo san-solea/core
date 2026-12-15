@@ -58,7 +58,7 @@ interface BrevoMessage {
 interface FakeProvidersState {
   brevo: BrevoMessage[]
   smtp2go: { to: string[], sender: string }[]
-  resend: { body: { to: string[], from: string }, idempotency: string }[]
+  resend: { body: { to: string[], from: string, text?: string }, idempotency: string }[]
   brevoMode: string
   smtp2goMode: string
   resendMode: string
@@ -309,6 +309,14 @@ describe('mail panel API', () => {
     assert.equal((await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'nope' } } })).body.error, 'mail_account_missing')
     assert.equal((await call('accounts/brevo/delete', { method: 'POST', json: {} })).status, 200)
     assert.equal((await call('accounts/main/delete', { method: 'POST', json: {} })).body.error, 'account_in_secret')
+  })
+
+  test('a Resend account saved in the panel sends the test mail naming its account', async () => {
+    const saved = await call('accounts', { method: 'POST', json: { provider: 'resend', id: 'resend', sender: 'web@example.test', senderName: 'Web Resend', secret: RESEND_KEY } })
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    assert.equal((await call('accounts/resend/test', { method: 'POST', json: { to: 'achucore@example.test' } })).body.ok, true)
+    const mail = providers.state.resend.at(-1)!.body
+    assert.match(mail.text ?? '', /«resend» \(web@example\.test\)/)
   })
 
   test('test send reports provider errors and records them', async () => {

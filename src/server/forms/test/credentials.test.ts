@@ -19,4 +19,5 @@ test('rejects grants without the required scopes or fields', () => {
   assert.throws(() => composeCredentials(['main=/g'], { read: () => '{"refresh_token": "secret-value' }), error => /not JSON/.test((error as Error).message) && !/secret-value/.test((error as Error).message))
   assert.throws(() => composeCredentials(['main=/g'], { read: () => JSON.stringify({ account: 'a@b.test', scopes: full }) }), /client_id/)
   assert.throws(() => composeCredentials(['bad ref=/g'], { read: () => grant(full) }), /invalid argument/)
+  for (const value of ['null', '[]', '"text"']) assert.throws(() => composeCredentials(['main=/g'], { read: () => value }), /main: grant file is not a JSON object/)
 })
