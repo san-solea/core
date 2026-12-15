@@ -15,5 +15,32 @@
     "workers",
     "d1",
     "ai-agents"
-  ]
+  ],
+  "type": "module",
+  "exports": {
+    "./server": "./src/server/index.js"
+  },
+  "files": [
+    "src",
+    "migrations",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test src/server/forms/test/*.test.js src/server/mail/test/*.test.js"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@12.25.1",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.11.0",
+      "onFail": "download"
+    }
+  },
+  "devDependencies": {
+    "wrangler": "4.147.0"
+  }
 }
