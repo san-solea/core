@@ -14,10 +14,10 @@
 // shared accounts of the MAIL_SHARED secret (same shape as MAIL_ACCOUNTS) and
 // the MAIL_ACCOUNTS entries marked `"fallback": true`. With a chain,
 // FORMS_GMAIL_DEFAULT closes it; without one it stays the last default.
-import { FormsError, sha256Hex } from '../forms/http.js'
-import { validAddress } from '../forms/mime.js'
-import { decryptSecret, encryptSecret, googleConfigured, grantKeyConfigured, listGrants } from '../forms/grants.js'
-import { DEFAULT_ROUTE, DRIVE_KIND, isMailKind } from './kinds.js'
+import { FormsError, sha256Hex } from '../forms/http.ts'
+import { validAddress } from '../forms/mime.ts'
+import { decryptSecret, encryptSecret, googleConfigured, grantKeyConfigured, listGrants } from '../forms/grants.ts'
+import { DEFAULT_ROUTE, DRIVE_KIND, isMailKind } from './kinds.ts'
 
 export const ACCOUNT_ID = /^[A-Za-z0-9_.-]{1,64}$/
 export const MAIL_PROVIDERS = Object.freeze(['brevo', 'smtp2go', 'smtp', 'resend', 'cloudflare'])

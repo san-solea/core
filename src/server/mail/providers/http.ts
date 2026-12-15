@@ -4,9 +4,9 @@
 // nothing is `retry` (quota, rate, credits) or `fatal` (configuration, invalid
 // message); a network error or 5xx after the request left is `ambiguous` and is
 // never resent automatically.
-import { base64, validAddress } from '../../forms/mime.js'
-import { DeliveryError } from '../../forms/providers/errors.js'
-import { SECRETLESS, loadAccount } from '../accounts.js'
+import { base64, validAddress } from '../../forms/mime.ts'
+import { DeliveryError } from '../../forms/providers/errors.ts'
+import { SECRETLESS, loadAccount } from '../accounts.ts'
 
 // Brevo: 4 MB per attachment and 20 MB per message; SMTP2GO: 50 MB per message
 // (base64 included). Inline attachments are capped far lower by the forms

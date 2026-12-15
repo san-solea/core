@@ -1,12 +1,12 @@
 // Delivery plan of a form submission: the account of each channel (site mail
 // kinds `forms.owner` and `forms.visitor`) and where large files go. The plan
 // is frozen in each job's authority when the submission is accepted.
-import { FormsError, sha256Hex } from './http.js'
-import { LIMITS, driveEnabled } from './intake.js'
-import { findSpec } from './manifest.js'
-import { loadRoutes } from '../mail/accounts.js'
-import { DRIVE_KIND } from '../mail/kinds.js'
-import { brevoAcceptsFiles } from '../mail/providers/http.js'
+import { FormsError, sha256Hex } from './http.ts'
+import { LIMITS, driveEnabled } from './intake.ts'
+import { findSpec } from './manifest.ts'
+import { loadRoutes } from '../mail/accounts.ts'
+import { DRIVE_KIND } from '../mail/kinds.ts'
+import { brevoAcceptsFiles } from '../mail/providers/http.ts'
 
 export const OWNER_KIND = 'forms.owner'
 export const VISITOR_KIND = 'forms.visitor'

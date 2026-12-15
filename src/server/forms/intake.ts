@@ -1,7 +1,7 @@
-import { spamReasons } from './antispam.js'
-import { FormsError, sha256Hex } from './http.js'
-import { findSpec, formKey } from './manifest.js'
-import { validAddress } from './mime.js'
+import { spamReasons } from './antispam.ts'
+import { FormsError, sha256Hex } from './http.ts'
+import { findSpec, formKey } from './manifest.ts'
+import { validAddress } from './mime.ts'
 
 export const LIMITS = Object.freeze({
   // The submit body is text only: files arrive before it, one raw upload each.

@@ -1,14 +1,14 @@
 // Admin API of the forms module: the project panel (people, GitHub session of
 // the CMS) and automations (Bearer FORMS_ADMIN_TOKEN) use the same routes.
-import { hasPushAccess } from '../edge/github-access.js'
-import { LABEL_ID, LABELS_SQL, labels, readAnnotation, saveAnnotation, saveLabel } from './annotations.js'
-import { WAIT_UNTIL_MS, dispatch, purgeFiles } from './dispatch.js'
-import { FormsError, jsonResponse, jsonTextResponse, timingSafeEqual } from './http.js'
-import { connectRef, finishConnect, googleConfigured, listGrants, startConnect } from './grants.js'
-import { safeFileName } from './intake.js'
-import { loadSubmission, queueResend, replaceReleasedJob, requireDatabase, resolveHeld } from './store.js'
-import { UNCONFIGURED, resolveRelease } from './delivery.js'
-import { resolveAccountId } from '../mail/accounts.js'
+import { hasPushAccess } from '../edge/github-access.ts'
+import { LABEL_ID, LABELS_SQL, labels, readAnnotation, saveAnnotation, saveLabel } from './annotations.ts'
+import { WAIT_UNTIL_MS, dispatch, purgeFiles } from './dispatch.ts'
+import { FormsError, jsonResponse, jsonTextResponse, timingSafeEqual } from './http.ts'
+import { connectRef, finishConnect, googleConfigured, listGrants, startConnect } from './grants.ts'
+import { safeFileName } from './intake.ts'
+import { loadSubmission, queueResend, replaceReleasedJob, requireDatabase, resolveHeld } from './store.ts'
+import { UNCONFIGURED, resolveRelease } from './delivery.ts'
+import { resolveAccountId } from '../mail/accounts.ts'
 
 const DAY_MS = 24 * 3600 * 1000
 const PAGE_SIZE = 50

@@ -1,8 +1,8 @@
-import { FormsError, sha256Hex } from '../http.js'
-import { buildMime, validAddress } from '../mime.js'
-import { DRIVE_SCOPE, createDrive } from './drive.js'
-import { DeliveryError } from './errors.js'
-import { loadGrant } from '../grants.js'
+import { FormsError, sha256Hex } from '../http.ts'
+import { buildMime, validAddress } from '../mime.ts'
+import { DRIVE_SCOPE, createDrive } from './drive.ts'
+import { DeliveryError } from './errors.ts'
+import { loadGrant } from '../grants.ts'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo'

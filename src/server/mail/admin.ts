@@ -1,16 +1,16 @@
 // Admin API of the site mail («Correo» page): accounts, a test send per
 // account, the route of each kind of mail and the release of notices that
 // waited for an account. Same people as the forms panel (GitHub push access).
-import { authorize, releaseOrDiscard } from '../forms/admin.js'
-import { WAIT_UNTIL_MS, dispatch } from '../forms/dispatch.js'
-import { UNCONFIGURED } from '../forms/delivery.js'
-import { FormsError, jsonResponse } from '../forms/http.js'
-import { validAddress } from '../forms/mime.js'
-import { connectRef, googleConfigured, grantKeyConfigured, startConnect } from '../forms/grants.js'
-import { driveEnabled } from '../forms/intake.js'
-import { hitRate, requireDatabase } from '../forms/store.js'
-import { ACCOUNT_ID, accountProvider, deleteAccount, fallbackIds, listAccounts, loadRoutes, recordTest, renameGmail, resolveAccountChain, resolveAccountId, saveAccount, saveRoutes } from './accounts.js'
-import { DEFAULT_ROUTE, DRIVE_KIND, mailKinds } from './kinds.js'
+import { authorize, releaseOrDiscard } from '../forms/admin.ts'
+import { WAIT_UNTIL_MS, dispatch } from '../forms/dispatch.ts'
+import { UNCONFIGURED } from '../forms/delivery.ts'
+import { FormsError, jsonResponse } from '../forms/http.ts'
+import { validAddress } from '../forms/mime.ts'
+import { connectRef, googleConfigured, grantKeyConfigured, startConnect } from '../forms/grants.ts'
+import { driveEnabled } from '../forms/intake.ts'
+import { hitRate, requireDatabase } from '../forms/store.ts'
+import { ACCOUNT_ID, accountProvider, deleteAccount, fallbackIds, listAccounts, loadRoutes, recordTest, renameGmail, resolveAccountChain, resolveAccountId, saveAccount, saveRoutes } from './accounts.ts'
+import { DEFAULT_ROUTE, DRIVE_KIND, mailKinds } from './kinds.ts'
 
 const DAY_MS = 24 * 3600 * 1000
 const TESTS_PER_DAY = 20

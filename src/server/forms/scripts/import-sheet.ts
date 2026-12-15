@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { formKey } from '../manifest.js'
+import { formKey } from '../manifest.ts'
 
 export const IMPORT_REASON = 'imported:sheets'
 export const ESTIMATED_REASON = 'timestamp:estimated'

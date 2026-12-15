@@ -1,10 +1,10 @@
-import { UNCONFIGURED } from './delivery.js'
-import { renderConfirmation, renderOwner } from './render.js'
-import { brevoAcceptsFiles } from '../mail/providers/http.js'
+import { UNCONFIGURED } from './delivery.ts'
+import { renderConfirmation, renderOwner } from './render.ts'
+import { brevoAcceptsFiles } from '../mail/providers/http.ts'
 import {
   claimJob, driveFiles, dueJobs, loadSubmission, markDeferred, markFailed, markFilesPurged, markHeld,
   markRetry, markSending, markSent, pruneRate, recoverExpiredLeases, sweepOrphanUploads
-} from './store.js'
+} from './store.ts'
 
 const SEND_TIMEOUT_MS = 25000
 // With a deadline (waitUntil stops 30 s after the response), a send that could

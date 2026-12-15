@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import { createFormsWorker } from '../../forms/worker.js'
-import { relayCallback, startConnect } from '../../forms/grants.js'
-import { createMailer } from '../index.js'
-import { createBindings, createFakeGoogle, credentials, decodeMime, manifest, submitRequest, uploadRequest, withLength } from '../../forms/test/helpers.js'
+import { createFormsWorker } from '../../forms/worker.ts'
+import { relayCallback, startConnect } from '../../forms/grants.ts'
+import { createMailer } from '../index.ts'
+import { createBindings, createFakeGoogle, credentials, decodeMime, manifest, submitRequest, uploadRequest, withLength } from '../../forms/test/helpers.ts'
 
 const REPO = 'acme/web'
 const PUSH = 'gho_pushAccessToken0000000000000000000'

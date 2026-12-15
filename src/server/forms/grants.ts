@@ -1,7 +1,7 @@
 // Google grants connected from the panel (OAuth web flow). The refresh token is
 // stored encrypted; the OAuth `state` is signed and carries a PKCE verifier
 // derived from it, so the flow needs no server-side session.
-import { FormsError, sha256Hex, timingSafeEqual } from './http.js'
+import { FormsError, sha256Hex, timingSafeEqual } from './http.ts'
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'

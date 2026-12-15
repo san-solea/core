@@ -8,9 +8,9 @@
 // plan, limits) sent nothing: `retry` for limits and onboarding in progress,
 // `fatal` otherwise, so the job can move to the next account of its chain. An
 // internal error, an error without a code or a lost connection is `ambiguous`.
-import { validAddress } from '../../forms/mime.js'
-import { DeliveryError } from '../../forms/providers/errors.js'
-import { accountFor, checkSize, recipients } from './http.js'
+import { validAddress } from '../../forms/mime.ts'
+import { DeliveryError } from '../../forms/providers/errors.ts'
+import { accountFor, checkSize, recipients } from './http.ts'
 
 export const CLOUDFLARE_BINDING = 'MAIL_SEND'
 

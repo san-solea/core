@@ -7,16 +7,16 @@
 // accounts of its chain (mail/accounts.js). `send` moves to the next one when a
 // provider proves nothing was sent (`retry` or `fatal`); an ambiguous answer
 // never moves on, since the mail may already be out.
-import { FormsError } from '../forms/http.js'
-import { DeliveryError } from '../forms/providers/errors.js'
-import { createGmailProvider } from '../forms/providers/gmail.js'
-import { SECRETLESS, accountProvider, fallbackIds, loadAccount, loadRoutes, resolveAccountChain } from './accounts.js'
-import { DRIVE_KIND } from './kinds.js'
-import { CLOUDFLARE_BINDING, createCloudflareProvider } from './providers/cloudflare.js'
-import { brevoAcceptsFiles, createBrevoProvider, createResendProvider, createSmtp2goProvider } from './providers/http.js'
-import { createSmtpProvider } from './providers/smtp.js'
+import { FormsError } from '../forms/http.ts'
+import { DeliveryError } from '../forms/providers/errors.ts'
+import { createGmailProvider } from '../forms/providers/gmail.ts'
+import { SECRETLESS, accountProvider, fallbackIds, loadAccount, loadRoutes, resolveAccountChain } from './accounts.ts'
+import { DRIVE_KIND } from './kinds.ts'
+import { CLOUDFLARE_BINDING, createCloudflareProvider } from './providers/cloudflare.ts'
+import { brevoAcceptsFiles, createBrevoProvider, createResendProvider, createSmtp2goProvider } from './providers/http.ts'
+import { createSmtpProvider } from './providers/smtp.ts'
 
-export { DRIVE_KIND, mailKinds, registerMailKind } from './kinds.js'
+export { DRIVE_KIND, mailKinds, registerMailKind } from './kinds.ts'
 export { DeliveryError }
 
 // Keys of an authority that name the account; the rest is the job content.

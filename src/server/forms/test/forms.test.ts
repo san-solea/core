@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import { createFormsWorker } from '../worker.js'
-import { dispatch } from '../dispatch.js'
-import { createProviders } from '../providers/index.js'
-import { LEASE_MS, MAX_ATTEMPTS, recoverExpiredLeases, sweepOrphanUploads } from '../store.js'
-import { ADMIN_TOKEN, createBindings, createFakeGoogle, credentials, decodeMime, manifest, netlifySign, submitRequest, uploadRequest, withLength } from './helpers.js'
+import { createFormsWorker } from '../worker.ts'
+import { dispatch } from '../dispatch.ts'
+import { createProviders } from '../providers/index.ts'
+import { LEASE_MS, MAX_ATTEMPTS, recoverExpiredLeases, sweepOrphanUploads } from '../store.ts'
+import { ADMIN_TOKEN, createBindings, createFakeGoogle, credentials, decodeMime, manifest, netlifySign, submitRequest, uploadRequest, withLength } from './helpers.ts'
 
 let bindings
 let google

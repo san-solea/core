@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import zlib from 'node:zlib'
 import { unstable_splitSqlQuery as splitSql } from 'wrangler'
-import { convert, IMPORT_REASON, parseCsv, sheetTime, toSql } from '../scripts/import-sheet.js'
-import { readWorkbook } from '../scripts/xlsx.js'
-import { createBindings } from './helpers.js'
+import { convert, IMPORT_REASON, parseCsv, sheetTime, toSql } from '../scripts/import-sheet.ts'
+import { readWorkbook } from '../scripts/xlsx.ts'
+import { createBindings } from './helpers.ts'
 
 const ZONE = 'Europe/Madrid'
 const CSV = [

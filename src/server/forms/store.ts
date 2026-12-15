@@ -1,4 +1,4 @@
-import { FormsError } from './http.js'
+import { FormsError } from './http.ts'
 
 export const LEASE_MS = 90000
 export const MAX_ATTEMPTS = 6

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderOwner } from '../render.js'
+import { renderOwner } from '../render.ts'
 
 test('el aviso HTML conserva los saltos de línea con <br> (Gmail ignora white-space)', () => {
   const { html, text } = renderOwner({

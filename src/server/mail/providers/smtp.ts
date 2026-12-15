@@ -5,9 +5,9 @@
 // Outcomes: anything before the final "." of DATA sent nothing (4xx and
 // network errors retry, 5xx and failed AUTH are fatal); after it, only an
 // explicit reply counts: 250 sent, 4xx retry, 5xx fatal, silence ambiguous.
-import { buildMime, validAddress } from '../../forms/mime.js'
-import { DeliveryError } from '../../forms/providers/errors.js'
-import { accountFor, checkSize } from './http.js'
+import { buildMime, validAddress } from '../../forms/mime.ts'
+import { DeliveryError } from '../../forms/providers/errors.ts'
+import { accountFor, checkSize } from './http.ts'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()

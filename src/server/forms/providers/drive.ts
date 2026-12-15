@@ -1,6 +1,6 @@
 /* global FixedLengthStream */
-import { cacheFolder, cachedFolder, driveFiles, forgetFolders, markDriveFile, reserveDriveFiles } from '../store.js'
-import { DeliveryError } from './errors.js'
+import { cacheFolder, cachedFolder, driveFiles, forgetFolders, markDriveFile, reserveDriveFiles } from '../store.ts'
+import { DeliveryError } from './errors.ts'
 
 const API = 'https://www.googleapis.com/drive/v3/files'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'

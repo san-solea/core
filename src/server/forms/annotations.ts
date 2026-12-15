@@ -1,4 +1,4 @@
-import { FormsError } from './http.js'
+import { FormsError } from './http.ts'
 
 export const LABEL_ID = /^[a-f0-9-]{36}$/
 

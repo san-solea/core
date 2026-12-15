@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { decryptToken, encryptToken, finishConnect, googleConfigured, listGrants, loadGrant, startConnect } from '../grants.js'
-import { createBindings } from './helpers.js'
+import { decryptToken, encryptToken, finishConnect, googleConfigured, listGrants, loadGrant, startConnect } from '../grants.ts'
+import { createBindings } from './helpers.ts'
 
 let bindings
 before(async () => { bindings = await createBindings() })
@@ -108,7 +108,7 @@ test('callback rejects a forged, tampered or expired state and missing permissio
 })
 
 test('fallback: a dead main credential sends through the backup and records it; ambiguous never falls back', async () => {
-  const { createGmailProvider } = await import('../providers/gmail.js')
+  const { createGmailProvider } = await import('../providers/gmail.ts')
   const sends = []
   const fetch = async (url, init) => {
     const href = String(url)

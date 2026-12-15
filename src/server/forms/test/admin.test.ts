@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import { createFormsWorker } from '../worker.js'
-import { ADMIN_TOKEN, createBindings, createFakeGoogle, credentials, manifest, submitRequest, uploadRequest, withLength } from './helpers.js'
+import { createFormsWorker } from '../worker.ts'
+import { ADMIN_TOKEN, createBindings, createFakeGoogle, credentials, manifest, submitRequest, uploadRequest, withLength } from './helpers.ts'
 
 const REPO = 'acme/web'
 const PUSH = 'gho_pushAccessToken0000000000000000000'

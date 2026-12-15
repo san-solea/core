@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { composeCredentials } from '../scripts/gmail-credentials.js'
+import { composeCredentials } from '../scripts/gmail-credentials.ts'
 
 const grant = scopes => JSON.stringify({ account: 'sender@example.test', client_id: 'cid', client_secret: 'cs', refresh_token: 'rt', token: 'short-lived', scopes })
 const full = ['https://www.googleapis.com/auth/gmail.send', 'openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/drive.file']

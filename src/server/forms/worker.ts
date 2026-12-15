@@ -1,17 +1,17 @@
 /* global FixedLengthStream */
-import { admin, pruneSubmissions } from './admin.js'
-import { WAIT_UNTIL_MS, dispatch } from './dispatch.js'
-import { relayCallback } from './grants.js'
-import { FormsError, errorResponse, isSameOrigin, jsonResponse, sha256Hex } from './http.js'
-import { LIMITS, fileLimits, parseSubmission, parseUpload, readSubmission } from './intake.js'
-import { validateManifest } from './manifest.js'
-import { clientIp } from '../edge/proxy.js'
-import { planJobs } from './delivery.js'
-import { mailAdmin } from '../mail/admin.js'
-import { createMailer } from '../mail/index.js'
+import { admin, pruneSubmissions } from './admin.ts'
+import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
+import { relayCallback } from './grants.ts'
+import { FormsError, errorResponse, isSameOrigin, jsonResponse, sha256Hex } from './http.ts'
+import { LIMITS, fileLimits, parseSubmission, parseUpload, readSubmission } from './intake.ts'
+import { validateManifest } from './manifest.ts'
+import { clientIp } from '../edge/proxy.ts'
+import { planJobs } from './delivery.ts'
+import { mailAdmin } from '../mail/admin.ts'
+import { createMailer } from '../mail/index.ts'
 import {
   findSubmission, hitRate, insertSubmission, loadSubmission, requireDatabase, stageUpload, stagedUploads, sweepOrphanUploads, uploadKey
-} from './store.js'
+} from './store.ts'
 
 // Uploads: per IP and window, plus a site-wide daily cap that keeps KV Free
 // (1,000 writes a day per account) from being exhausted by one site.
