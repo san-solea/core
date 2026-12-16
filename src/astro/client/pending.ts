@@ -1,11 +1,13 @@
 // Text-only submissions keep a local copy until the Worker confirms a durable
-// receipt; the next page load retries the ones that never did.
+// receipt; the next page load retries the ones that never did, for a week at most.
 const PREFIX = 'sansolea.form.pending'
+const MAX_AGE = 7 * 24 * 60 * 60 * 1000
 
 export interface Pending {
   submissionId: string
   action: string
   body: string
+  createdAt: number
 }
 
 export interface Receipt {
@@ -20,6 +22,12 @@ export interface Receipt {
 export const isPersisted = (data: Receipt | null | undefined, submissionId: string) =>
   data?.result === 'success' && data.persisted === true && Boolean(data.submissionId) &&
   (data.submissionId === submissionId || data.status === 'review')
+
+// 4xx other than timeout / rate limit: the same request will be rejected again.
+export const isDefinitive = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429
+
+// Copies without a valid date (older format) count as expired.
+export const isExpired = (item: Pending, now: number) => !(item.createdAt > now - MAX_AGE)
 
 export function savePending (item: Pending): boolean {
   try {
@@ -55,6 +63,7 @@ export async function retryPending () {
   retrying = true
   try {
     for (const item of listPending()) {
+      if (isExpired(item, Date.now())) { removePending(item.submissionId); continue }
       try {
         const response = await fetch(item.action, {
           method: 'POST',
@@ -62,7 +71,7 @@ export async function retryPending () {
           body: item.body,
           signal: AbortSignal.timeout(30000)
         })
-        if (response.ok && isPersisted(await response.json(), item.submissionId)) removePending(item.submissionId)
+        if (response.ok ? isPersisted(await response.json(), item.submissionId) : isDefinitive(response.status)) removePending(item.submissionId)
       } catch {}
     }
   } finally {

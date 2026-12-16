@@ -1,8 +1,10 @@
 ---
 import { site } from 'virtual:sansolea/forms'
 
-// Pinned: the CMS and its configuration format change often.
+// Pinned: the CMS and its configuration format change often. The integrity hash
+// keeps a tampered CDN file out of a page that holds the GitHub token.
 const SVELTIA = 'https://unpkg.com/@sveltia/cms@0.245.1/dist/sveltia-cms.js'
+const SVELTIA_INTEGRITY = 'sha384-WtLM0kE6Istn0n75BQVe+QHHleDS926pjdktjJ16OITlVqpJFAiD69ErfPcwrBvB'
 const lang = site.forms[0]?.lang ?? 'es'
 ---
 <!doctype html>
@@ -13,7 +15,7 @@ const lang = site.forms[0]?.lang ?? 'es'
   <meta name="robots" content="noindex">
   <title>CMS · {site.project ?? site.site}</title>
   <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
-  <script is:inline src={SVELTIA}></script>
+  <script is:inline src={SVELTIA} integrity={SVELTIA_INTEGRITY} crossorigin="anonymous"></script>
   <script is:inline>
     // Adds the project's panels to the Sveltia CMS menu (Forms, Mail). The panels
     // live at /admin/forms/ and /admin/mail/ and share the CMS GitHub session.

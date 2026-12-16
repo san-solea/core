@@ -2,10 +2,11 @@
 import { site } from 'virtual:sansolea/forms'
 import { messagesFor } from './client/messages.ts'
 import type { Messages } from './client/messages.ts'
-import type { FormField } from './define.ts'
+import type { FormField } from 'sansolea/astro'
 
 interface Props {
-  // Form id: the key in `src/forms.ts` and in the Worker manifest.
+  // Form id: the key in `src/forms.ts` and in the Worker manifest. It is not the
+  // element id (`data-form`), so it never clashes with a section anchor (`#contacto`).
   id: string
   class?: string
   // Overrides of the interface texts (default by the form language).
@@ -23,7 +24,7 @@ const choice = (option: string | { value: string, label: string }) => typeof opt
 const controlId = (field: FormField) => `${id}-${field.name}`
 ---
 <form
-  id={id}
+  data-form={id}
   class:list={['sform', className]}
   action="/api/forms/submit"
   method="post"
@@ -77,7 +78,7 @@ const controlId = (field: FormField) => `${id}-${field.name}`
               </>
             )}
             {field.type === 'range' && <div class="sform__range"><input id={controlId(field)} type="range" name={field.name} data-required={field.required ? '' : undefined} {...field.attrs} /><output></output></div>}
-            {!['area', 'select', 'file', 'range', 'geo'].includes(field.type) && (
+            {!['area', 'select', 'file', 'range'].includes(field.type) && (
               <input id={controlId(field)} type={field.type} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
             )}
           </>

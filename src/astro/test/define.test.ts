@@ -33,5 +33,7 @@ describe('buildManifest', () => {
   test('duplicate ids and invalid forms break the build', () => {
     assert.throws(() => buildManifest({ site: 'example.com', forms: [contacto, contacto] }), /forms_duplicate_id:contacto/)
     assert.throws(() => buildManifest({ site: 'example.com', forms: [{ ...contacto, to: ['no-es-correo'] }] }), /forms_manifest_invalid_spec:\*#contacto/)
+    const geo = { ...contacto, fields: [{ name: 'lugar', type: 'geo' }] } as never
+    assert.throws(() => buildManifest({ site: 'example.com', forms: [geo] }), /forms_field_unsupported:contacto#lugar/)
   })
 })

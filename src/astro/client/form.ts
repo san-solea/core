@@ -1,7 +1,7 @@
 import { matchesCondition } from './conditions.ts'
 import { compressImage } from './images.ts'
 import type { Messages } from './messages.ts'
-import { isPersisted, removePending, retryPending, savePending } from './pending.ts'
+import { isDefinitive, isPersisted, removePending, retryPending, savePending } from './pending.ts'
 import type { Receipt } from './pending.ts'
 
 const SUBMISSION_FIELD = '_submission_id'
@@ -163,7 +163,7 @@ function setState (form: HTMLFormElement, state: 'idle' | 'sending' | 'ok' | 'er
 }
 
 function announce (form: HTMLFormElement, type: 'form-sent' | 'form-error', detail: object) {
-  form.dispatchEvent(new CustomEvent(`sansolea:${type}`, { bubbles: true, detail: { id: form.id, ...detail } }))
+  form.dispatchEvent(new CustomEvent(`sansolea:${type}`, { bubbles: true, detail: { id: form.dataset.form, ...detail } }))
 }
 
 async function submit (form: HTMLFormElement, labels: Messages) {
@@ -187,7 +187,7 @@ async function submit (form: HTMLFormElement, labels: Messages) {
   let submissionId = id.value
   const entries = collect(form)
   const fileBytes = entries.reduce((sum, [, value]) => sum + (value instanceof File ? value.size : 0), 0)
-  if (!fileBytes) savePending({ submissionId, action, body: new URLSearchParams(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString() })
+  if (!fileBytes) savePending({ submissionId, action, createdAt: Date.now(), body: new URLSearchParams(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString() })
 
   const controller = new AbortController()
   // Uploads get extra time: ~100 KB/s on a slow connection.
@@ -207,6 +207,8 @@ async function submit (form: HTMLFormElement, labels: Messages) {
     }
     const response = await post(false)
     const data: Receipt = await response.json().catch(() => ({}))
+    // A rejection that will not change (invalid field, unknown form) is not retried later.
+    if (!response.ok && isDefinitive(response.status)) removePending(submissionId)
     if (!response.ok || !isPersisted(data, submissionId)) throw new Error(data.error || data.message || `HTTP status ${response.status}`)
     removePending(submissionId)
     id.remove()

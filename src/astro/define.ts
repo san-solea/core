@@ -1,9 +1,11 @@
 import { MANIFEST_VERSION, ANY_PAGE, formKey, validateManifest } from '../server/forms/manifest.ts'
-import type { ConfirmSpec, FieldSpec, FormSpec, Manifest } from '../server/types.ts'
+import type { ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest } from '../server/types.ts'
 
 // A field as the project declares it: the first part is what the server
 // validates; the rest only feeds the `<Form>` component and never reaches the Worker.
-export interface FormField extends FieldSpec {
+// `geo` (SanSoul's map picker) has no `<Form>` control yet.
+export interface FormField extends Omit<FieldSpec, 'type'> {
+  type: Exclude<FieldType, 'geo'>
   label?: string
   required?: boolean
   placeholder?: string
@@ -50,6 +52,8 @@ export function buildManifest (definition: SiteDefinition): Manifest {
   for (const form of definition.forms) {
     if (Object.hasOwn(specs, form.id)) throw new Error(`forms_duplicate_id:${form.id}`)
     const { fields, account, confirm, ...rest } = form
+    const geo = fields.find(field => (field.type as FieldType) === 'geo')
+    if (geo) throw new Error(`forms_field_unsupported:${form.id}#${geo.name}`)
     specs[form.id] = {
       ...rest,
       account: account ?? '',

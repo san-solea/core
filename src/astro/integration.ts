@@ -27,7 +27,8 @@ interface Integration {
 }
 
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the
-// Worker enforces; `site` is the project's definition for `<Form>`.
+// Worker enforces; `site` is the project's definition for `<Form>`. It imports
+// `sansolea/astro/define` (no Node modules), never this file, into the Worker.
 export default function sansolea (options: SoleaOptions = {}): Integration {
   return {
     name: 'sansolea',
@@ -42,7 +43,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
               name: 'sansolea:forms',
               resolveId: id => id === VIRTUAL_FORMS ? RESOLVED : undefined,
               load: id => id === RESOLVED
-                ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro'\nexport { site }\nexport default buildManifest(site)\n`
+                ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport default buildManifest(site)\n`
                 : undefined
             }]
           }
