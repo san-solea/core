@@ -47,7 +47,9 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
             }]
           }
         })
-        // Admin panels (prerendered; the Worker authorizes every API call).
+        // CMS shell and admin panels (prerendered; the Worker authorizes every API call).
+        // The CMS configuration is the project's: public/admin/config.yml.
+        injectRoute({ pattern: '/admin', entrypoint: 'sansolea/astro/admin/index.astro', prerender: true })
         injectRoute({ pattern: '/admin/forms', entrypoint: 'sansolea/astro/admin/forms.astro', prerender: true })
         injectRoute({ pattern: '/admin/mail', entrypoint: 'sansolea/astro/admin/mail.astro', prerender: true })
       }

@@ -1,0 +1,37 @@
+---
+import { site } from 'virtual:sansolea/forms'
+
+// Pinned: the CMS and its configuration format change often.
+const SVELTIA = 'https://unpkg.com/@sveltia/cms@0.245.1/dist/sveltia-cms.js'
+const lang = site.forms[0]?.lang ?? 'es'
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>CMS · {site.project ?? site.site}</title>
+  <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
+  <script is:inline src={SVELTIA}></script>
+  <script is:inline>
+    // Adds the project's panels to the Sveltia CMS menu (Forms, Mail). The panels
+    // live at /admin/forms/ and /admin/mail/ and share the CMS GitHub session.
+    const lang = (window.navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+    const pages = [
+      { id: 'forms', label: { es: 'Formularios', en: 'Forms' }, icon: 'inbox' },
+      { id: 'mail', label: { es: 'Correo', en: 'Mail' }, icon: 'mail' }
+    ]
+
+    function register () {
+      const CMS = window.CMS
+      if (typeof CMS?.registerCustomPage !== 'function') return
+      for (const page of pages) CMS.registerCustomPage({ id: page.id, label: page.label[lang], icon: page.icon, url: `/admin/${page.id}/` })
+    }
+
+    if (window.CMS) register()
+    else window.addEventListener('load', register, { once: true })
+  </script>
+</head>
+<body></body>
+</html>
