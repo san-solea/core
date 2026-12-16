@@ -1,6 +1,6 @@
 {
   "name": "sansolea",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. En desarrollo.",
   "license": "MIT",
   "author": "Loren San Sol",
