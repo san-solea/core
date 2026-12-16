@@ -1,0 +1,69 @@
+// Reads the SEO-relevant parts of a built HTML page. Astro's output is regular, so
+// patterns are enough and the package stays free of an HTML parser.
+
+export interface PageInfo {
+  // Path of the page in the site (`/blog/hola/`).
+  path: string
+  lang: string | undefined
+  title: string | undefined
+  description: string | undefined
+  canonical: string | undefined
+  robots: string | undefined
+  ogTitle: string | undefined
+  ogDescription: string | undefined
+  ogImage: string | undefined
+  siteName: string | undefined
+  modified: string | undefined
+  alternates: Array<{ lang: string, href: string }>
+  h1: number
+  imagesWithoutAlt: number
+  links: string[]
+  ids: Set<string>
+  jsonLd: string[]
+}
+
+const unescape = (text: string): string => text
+  .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+
+function attrs (tag: string): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const match of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+    result[match[1]!.toLowerCase()] = unescape(match[2] ?? match[3] ?? match[4] ?? '')
+  }
+  return result
+}
+
+const tags = (html: string, name: string): Array<Record<string, string>> =>
+  [...html.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'gi'))].map(match => attrs(match[0]))
+
+export function parsePage (path: string, html: string): PageInfo {
+  const head = /<head\b[\s\S]*?<\/head>/i.exec(html)?.[0] ?? ''
+  const body = html.slice(head.length)
+  const metas = tags(head, 'meta')
+  const meta = (key: string, value: string): string | undefined =>
+    metas.find(item => item[key]?.toLowerCase() === value)?.content
+  const links = tags(head, 'link')
+  const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1]
+  const withoutScripts = body.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+  return {
+    path,
+    lang: attrs(/<html\b[^>]*>/i.exec(html)?.[0] ?? '').lang,
+    title: title === undefined ? undefined : unescape(title.trim()),
+    description: meta('name', 'description'),
+    canonical: links.find(item => item.rel?.toLowerCase() === 'canonical')?.href,
+    robots: meta('name', 'robots'),
+    ogTitle: meta('property', 'og:title'),
+    ogDescription: meta('property', 'og:description'),
+    ogImage: meta('property', 'og:image'),
+    siteName: meta('property', 'og:site_name'),
+    modified: meta('property', 'article:modified_time') ?? meta('property', 'article:published_time'),
+    alternates: links
+      .filter(item => item.rel?.toLowerCase() === 'alternate' && item.hreflang && item.href)
+      .map(item => ({ lang: item.hreflang!, href: item.href! })),
+    h1: tags(withoutScripts, 'h1').length,
+    imagesWithoutAlt: tags(withoutScripts, 'img').filter(item => item.alt === undefined).length,
+    links: tags(withoutScripts, 'a').map(item => item.href).filter((href): href is string => href !== undefined),
+    ids: new Set([...withoutScripts.matchAll(/\s(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi)].map(match => match[1] ?? match[2]!)),
+    jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!)
+  }
+}

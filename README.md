@@ -10,6 +10,8 @@ Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI 
 - `sansolea/astro/Form.astro`: formulario sin estilos impuestos, con validación, campos condicionales (`showIf`/`reqIf`), archivos (compresión WebP y subida a KV) y reintento local.
 - `sansolea/astro/worker`: `createSiteWorker({ forms })`, la entrada del Worker (`/api/forms/*`, `/api/mail/*` y el cron; el resto, a Astro).
 - Paneles de administración inyectados por la integración: `/admin/forms/`, `/admin/mail/` y `/admin/` (Sveltia CMS con los paneles en su menú).
+- `sansolea/astro/Seo.astro` y `schema`: `<head>` de SEO (title, description, canonical, Open Graph, hreflang, noindex, JSON-LD) y constructores de datos estructurados (`organization`, `webSite`, `breadcrumbs`, `article`, `faq`).
+- Tras cada compilación la integración audita el HTML prerenderizado (falla el build si hay errores) y genera `sitemap.xml`, `robots.txt` y `llms.txt`.
 - `sansolea/server`: el backend de formularios y correo (D1, KV, proveedores Cloudflare, Resend, SMTP y Gmail).
 
 ## Uso
@@ -61,6 +63,22 @@ Si la entrada del Worker tiene más rutas, anota su tipo (`const worker: Exporte
 `cloudflare.config.ts`: bindings `FORMS_DB` (D1), `FORMS_FILES` (KV), `MAIL_SEND` (`bindings.sendEmail()`), `MAIL_CLOUDFLARE` (`bindings.text('remitente@tu-dominio')`, dominio con Cloudflare Email Sending en la misma cuenta) y el secreto `FORMS_GRANT_KEY` (32 bytes en base64, para guardar cuentas de correo desde el panel). Migraciones: `cf d1 migrations apply <ID> --dir node_modules/sansolea/migrations`.
 
 En el plan Free de Cloudflare, el correo por `send_email` solo llega a direcciones de destino verificadas de la misma cuenta.
+
+## SEO y GEO
+
+`astro.config` necesita `site: 'https://tu-dominio'` (canonical, sitemap y Open Graph parten de ahí). En el `<head>` del layout:
+
+```astro
+---
+import Seo from 'sansolea/astro/Seo.astro'
+import { schema } from 'sansolea/astro'
+---
+<Seo title="Contacto" description="…" siteName="Mi marca" image="/og.png" jsonLd={schema.organization({ name: 'Mi marca', url: 'https://…' })} />
+```
+
+Idiomas: `alternates={[{ lang: 'es', href: '/' }, { lang: 'en', href: '/en/' }]}` (la propia página incluida) y `xDefault`. `noindex` para páginas que no deben indexarse. Las fechas `published`/`modified` de un artículo alimentan `lastmod` del sitemap (nunca se inventa una).
+
+La auditoría (`sansolea({ seo: { … } })`) lee el HTML compilado y **falla el build** si falta `lang`, `<title>`, description, canonical (o apunta fuera del sitio o a una página que no existe), `<h1>` o `alt` en una imagen, si un enlace interno o un ancla está roto, si el hreflang no se referencia a sí mismo o no es recíproco, o si un JSON-LD no es JSON. Avisos (no rompen): título o description largos o repetidos, varios `<h1>`, faltan Open Graph. Opciones: `audit: 'error' | 'warn' | false`, `ignoreLinks` (prefijos de rutas que no son páginas prerenderizadas), `sitemapExtra` (páginas dinámicas para el sitemap), `robots`, `llms` (`name`, `summary`, `sections: { blog: 'Artículos' }`). `robots.txt` deja entrar a todos los rastreadores, también los de IA, salvo `/admin/` y `/api/`. Si `public/` trae su propio `sitemap.xml`, `robots.txt` o `llms.txt`, se respeta. Con `seo: false` se desactiva todo.
 
 ## Desarrollo
 

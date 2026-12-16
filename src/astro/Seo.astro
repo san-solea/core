@@ -1,0 +1,58 @@
+---
+import { serializeJsonLd } from 'sansolea/astro/schema'
+import type { JsonLd } from 'sansolea/astro/schema'
+
+interface Props {
+  // Page title, without the site name.
+  title: string
+  description: string
+  // Appended to the title: `Title | Site name`. Also `og:site_name`.
+  siteName?: string
+  // Absolute URL or path of the share image (1200×630 recommended).
+  image?: string
+  imageAlt?: string
+  type?: 'website' | 'article'
+  // Overrides the canonical (default: this page on the site's `site`).
+  canonical?: string
+  noindex?: boolean
+  // Every language version of this page, this one included: `[{ lang: 'es', href: '/' }, { lang: 'en', href: '/en/' }]`.
+  alternates?: Array<{ lang: string, href: string }>
+  // Version for visitors in other languages (x-default); a path or URL.
+  xDefault?: string
+  // `og:locale` (`es_ES`).
+  locale?: string
+  // `@handle` for Twitter/X cards.
+  twitter?: string
+  // Article dates (ISO 8601); they also feed `lastmod` in the sitemap.
+  published?: string
+  modified?: string
+  // Structured data: see `schema` in 'sansolea/astro'.
+  jsonLd?: JsonLd | JsonLd[]
+}
+
+const { title, description, siteName, image, imageAlt, type = 'website', noindex, alternates, xDefault, locale, twitter, published, modified, jsonLd } = Astro.props
+if (!Astro.site) throw new Error("sansolea <Seo>: define `site: 'https://tu-dominio'` en astro.config")
+const absolute = (value: string): string => new URL(value, Astro.site).href
+const canonical = absolute(Astro.props.canonical ?? Astro.url.pathname)
+const fullTitle = siteName && siteName !== title ? `${title} | ${siteName}` : title
+const imageUrl = image ? absolute(image) : undefined
+---
+<title>{fullTitle}</title>
+<meta name="description" content={description}>
+<link rel="canonical" href={canonical}>
+{noindex && <meta name="robots" content="noindex">}
+{alternates?.map(alternate => <link rel="alternate" hreflang={alternate.lang} href={absolute(alternate.href)}>)}
+{xDefault && <link rel="alternate" hreflang="x-default" href={absolute(xDefault)}>}
+<meta property="og:type" content={type}>
+<meta property="og:title" content={title}>
+<meta property="og:description" content={description}>
+<meta property="og:url" content={canonical}>
+{siteName && <meta property="og:site_name" content={siteName}>}
+{locale && <meta property="og:locale" content={locale}>}
+{imageUrl && <meta property="og:image" content={imageUrl}>}
+{imageUrl && imageAlt && <meta property="og:image:alt" content={imageAlt}>}
+{published && <meta property="article:published_time" content={published}>}
+{modified && <meta property="article:modified_time" content={modified}>}
+<meta name="twitter:card" content={imageUrl ? 'summary_large_image' : 'summary'}>
+{twitter && <meta name="twitter:site" content={twitter}>}
+{jsonLd && <script type="application/ld+json" set:html={serializeJsonLd(jsonLd)}></script>}

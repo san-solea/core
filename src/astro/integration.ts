@@ -1,5 +1,7 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runSeoBuild } from './seo/build.ts'
+import type { Logger, SeoOptions } from './seo/build.ts'
 
 export const VIRTUAL_FORMS = 'virtual:sansolea/forms'
 const RESOLVED = `\0${VIRTUAL_FORMS}`
@@ -7,6 +9,8 @@ const RESOLVED = `\0${VIRTUAL_FORMS}`
 export interface SoleaOptions {
   // Project file with `export default defineSite({...})`, relative to the root.
   forms?: string
+  // SEO audit and generated files; `false` turns everything off.
+  seo?: SeoOptions | false
 }
 
 // Minimal structural types: `astro` stays an optional peer of the package.
@@ -18,6 +22,8 @@ interface VitePlugin {
 interface Integration {
   name: string
   hooks: {
+    'astro:config:done'?: (params: { config: { site?: string } }) => void
+    'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void
     'astro:config:setup': (params: {
       config: { root: { href: string } }
       updateConfig: (config: { vite: { plugins: VitePlugin[], ssr: { noExternal: string[] } } }) => void
@@ -30,9 +36,19 @@ interface Integration {
 // Worker enforces; `site` is the project's definition for `<Form>`. It imports
 // `sansolea/astro/define` (no Node modules), never this file, into the Worker.
 export default function sansolea (options: SoleaOptions = {}): Integration {
+  let origin = ''
   return {
     name: 'sansolea',
     hooks: {
+      'astro:config:done' ({ config }) {
+        if (options.seo === false) return
+        if (!config.site) throw new Error("sansolea: define `site: 'https://tu-dominio'` en astro.config (canonical, sitemap y Open Graph lo necesitan)")
+        origin = new URL(config.site).origin
+      },
+      'astro:build:done' ({ dir, logger }) {
+        if (options.seo === false) return
+        runSeoBuild(fileURLToPath(dir.href), origin, options.seo ?? {}, logger)
+      },
       'astro:config:setup' ({ config, updateConfig, injectRoute }) {
         const file = resolve(fileURLToPath(config.root.href), options.forms ?? 'src/forms.ts')
         updateConfig({
