@@ -1,7 +1,8 @@
 ---
+import Analytics from 'sansolea/astro/Analytics.astro'
 import Seo from 'sansolea/astro/Seo.astro'
 import type { JsonLd } from 'sansolea/astro'
-import { site, t } from '../site'
+import { analytics, site, t } from '../site'
 import '../styles/global.css'
 
 interface Props {
@@ -44,6 +45,7 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
       imageAlt={image ? site.name : undefined}
       jsonLd={jsonLd}
     />
+    <Analytics {...analytics} />
   </head>
   <body class="min-h-dvh flex flex-col">
     <a href="#contenido" class="sr-only focus:not-sr-only focus:absolute focus:p-2">{text.skip}</a>

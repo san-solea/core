@@ -11,9 +11,16 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
                [--no-install] [--no-git]
       Proyecto nuevo desde la plantilla (no toca ninguna cuenta).
 
-  solea provision [--apply] [--account ID]
-      Cuenta y workers.dev, D1, migraciones, repositorio de GitHub, token de CI y primer push.
-      Sin --apply solo muestra el plan. Repetir es seguro.
+  solea provision [--apply] [--account ID] [--domain dominio] [--alias host]… [--production]
+                  [--agency [--project "Nombre"] [--mails a,b] [--members u1,u2] [--analytics agency|client|none]]
+                  [--rotate] [--verify-mails] [--only paso,paso]
+      Cuenta y workers.dev, D1, migraciones, repositorio de GitHub, token de CI, dominio propio,
+      correo de Cloudflare y push. Sin --apply solo muestra el plan; repetir es seguro (busca antes
+      de crear). --production aplica el dominio (zona, Worker, 301 de www y de cada --alias): toca DNS.
+      --agency añade lo de la agencia (~/.config/solea/agency.json): equipos de GitHub, copia en
+      GitLab, GA4 (de la agencia, del cliente o ninguna), Search Console, Drive, Gmail y correo de
+      respaldo. Las opciones de dominio y agencia se guardan en provision.json con --apply.
+      --verify-mails manda la verificación de Cloudflare a los destinatarios (es un correo al cliente).
       Entorno: CLOUDFLARE_API_TOKEN; CLOUDFLARE_TOKEN_MANAGER si otro token crea los de CI. gh autenticado.
 
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
@@ -45,6 +52,17 @@ async function main (argv: string[]): Promise<number> {
       min: { type: 'string' },
       runs: { type: 'string' },
       check: { type: 'boolean' },
+      production: { type: 'boolean' },
+      agency: { type: 'boolean' },
+      rotate: { type: 'boolean' },
+      'verify-mails': { type: 'boolean' },
+      only: { type: 'string' },
+      domain: { type: 'string' },
+      alias: { type: 'string', multiple: true },
+      project: { type: 'string' },
+      mails: { type: 'string' },
+      members: { type: 'string' },
+      analytics: { type: 'string' },
       help: { type: 'boolean', short: 'h' }
     }
   })
@@ -75,7 +93,23 @@ async function main (argv: string[]): Promise<number> {
       return 0
     }
     case 'provision': {
-      const result = await provision(process.cwd(), { apply: values.apply, account: values.account, tokenManager: process.env.CLOUDFLARE_TOKEN_MANAGER })
+      const list = (value: string | undefined) => value === undefined ? undefined : value.split(',').map(item => item.trim()).filter(Boolean)
+      const result = await provision(process.cwd(), {
+        apply: values.apply,
+        account: values.account,
+        tokenManager: process.env.CLOUDFLARE_TOKEN_MANAGER,
+        production: values.production,
+        agency: values.agency,
+        rotate: values.rotate,
+        verifyMails: values['verify-mails'],
+        only: list(values.only),
+        domain: values.domain,
+        aliases: values.alias,
+        project: values.project,
+        mails: list(values.mails),
+        members: list(values.members),
+        analytics: values.analytics
+      })
       return values.apply && result.todos ? 1 : 0
     }
     case 'migrate':

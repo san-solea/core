@@ -1,6 +1,6 @@
 # sansolea
 
-Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.3: base, formularios, correo, SEO/GEO, CLI y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [sansolea/demo](https://github.com/sansolea/demo)).
+Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.4: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia) y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [sansolea/demo](https://github.com/sansolea/demo)).
 
 Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI `cf`.
 
@@ -10,6 +10,7 @@ Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI 
 - `sansolea/astro/Form.astro`: formulario sin estilos impuestos, con validación, campos condicionales (`showIf`/`reqIf`), archivos (compresión WebP y subida a KV) y reintento local.
 - `sansolea/astro/worker`: `createSiteWorker({ forms })`, la entrada del Worker (`/api/forms/*`, `/api/mail/*` y el cron; el resto, a Astro).
 - Paneles de administración inyectados por la integración: `/admin/forms/`, `/admin/mail/` y `/admin/` (Sveltia CMS con los paneles en su menú).
+- `sansolea/astro/Analytics.astro`: analítica abierta (ver «Analítica»).
 - `sansolea/astro/Seo.astro` y `schema`: `<head>` de SEO (title, description, canonical, Open Graph, hreflang, noindex, JSON-LD) y constructores de datos estructurados (`organization`, `webSite`, `breadcrumbs`, `article`, `faq`).
 - Tras cada compilación la integración audita el HTML prerenderizado (falla el build si hay errores) y genera `sitemap.xml`, `robots.txt` y `llms.txt`.
 - `sansolea/server`: el backend de formularios y correo (D1, KV, proveedores Cloudflare, Resend, SMTP y Gmail).
@@ -31,6 +32,21 @@ CLOUDFLARE_API_TOKEN=… pnpm exec solea provision --apply
 ```
 
 Comprueba la cuenta y el subdominio `workers.dev` (y ajusta `site`), crea la D1 y escribe su ID en `cloudflare.config.ts`, aplica las migraciones, crea el repositorio privado de GitHub (con `gh`), crea un token de Cloudflare solo para el CI y lo guarda como secreto `CLOUDFLARE_API_TOKEN`, y hace el primer push. El CI despliega: la KV se crea en el primer despliegue y el secreto `FORMS_GRANT_KEY` se genera en ese momento. Si el token que crea tokens es otro, va en `CLOUDFLARE_TOKEN_MANAGER`.
+
+Todos los pasos buscan antes de crear (por nombre o por ID), así que repetir nunca duplica. Lo que no se puede hacer solo queda en «A mano».
+
+**Dominio propio** (`--domain ejemplo.es`, y `--alias viejo.ejemplo.es` para otros hosts de la zona; se guardan en `provision.json`). Sin `--production` solo comprueba y lo pendiente queda en «A mano», porque toca DNS. Con `--production --apply`: crea la zona si falta (y dice qué DNS poner en el registrador), apunta el host canónico al Worker, responde 301 desde el otro (`www` o sin `www`) y desde cada alias (registro AAAA `100::` con proxy y una única regla de redirección que conserva ruta y query) y, cuando el Worker ya responde en el dominio, cambia `site`. Con la zona en la cuenta, activa Cloudflare Email Sending en el dominio y añade `MAIL_SEND` y `MAIL_CLOUDFLARE` (`forms@dominio`); con `--verify-mails` manda la verificación de Cloudflare a los destinatarios de los formularios (en Workers Free solo esos reciben por Cloudflare; es un correo al cliente).
+
+**Agencia** (`--agency`): lo que una agencia añade con sus propias cuentas, configurado fuera del proyecto en `~/.config/solea/agency.json` (o `SOLEA_AGENCY`). Las credenciales son nombres de archivo en `secretsDir`, nunca valores, y si falta una sección, sus pasos se saltan. Pasos:
+
+- `team`: owners de la organización de GitHub, miembros sin acceso por defecto, equipo de operación (admin) y del cliente (maintain; `--members`).
+- `gitlab`: copia privada en GitLab con clave de despliegue propia (secreto `GL_DEPLOY_KEY` y variable `GITLAB_REPO`); el workflow la actualiza en cada push.
+- `ga4`: con `--analytics agency` (por defecto) busca la propiedad del sitio en la cuenta de la agencia (por el ID de `src/site.ts` o por nombre) y solo la crea si no hay ninguna parecida; la deja con flujo web, retención de 14 meses, evento clave `contact`, dimensiones `id`/`label`/`type` y lectura para `--mails`, y escribe el ID en `src/site.ts`. Con `client` no crea nada (la propiedad es del cliente) y con `none` no hay analítica.
+- `gsc`: propiedad de dominio en Search Console; la verificación por DNS y el sitemap, en producción.
+- `drive`: notas y hoja de accesos del cliente (`--project "Nombre"`) desde las plantillas de la agencia, compartida con `--mails`.
+- `gmail` y `shared-mail`: secretos del Worker para «Conectar Gmail» (cliente OAuth compartido) y la cuenta de respaldo (`MAIL_SHARED`, clave de Resend solo de envío). Necesitan el Worker: tras el primer despliegue, repetir.
+
+`--only paso,paso` limita los pasos (`publish` incluido) y `--rotate` regenera el token de CI, la clave de GitLab y los secretos compartidos.
 
 Otras órdenes de `solea`:
 
@@ -107,6 +123,12 @@ import { schema } from 'sansolea/astro'
 Idiomas: `alternates={[{ lang: 'es', href: '/' }, { lang: 'en', href: '/en/' }]}` (la propia página incluida) y `xDefault`. `noindex` para páginas que no deben indexarse. Las fechas `published`/`modified` de un artículo alimentan `lastmod` del sitemap (nunca se inventa una).
 
 La auditoría (`sansolea({ seo: { … } })`) lee el HTML compilado y **falla el build** si falta `lang`, `<title>`, description, canonical (o apunta fuera del sitio o a una página que no existe), `<h1>` o `alt` en una imagen, si un enlace interno o un ancla está roto, si el hreflang no se referencia a sí mismo o no es recíproco, o si un JSON-LD no es JSON. Avisos (no rompen): título o description largos o repetidos, varios `<h1>`, faltan Open Graph. Opciones: `audit: 'error' | 'warn' | false`, `ignoreLinks` (prefijos de rutas que no son páginas prerenderizadas), `sitemapExtra` (páginas dinámicas para el sitemap), `robots`, `llms` (`name`, `summary`, `sections: { blog: 'Artículos' }`). `robots.txt` deja entrar a todos los rastreadores, también los de IA, salvo `/admin/` y `/api/`. Si `public/` trae su propio `sitemap.xml`, `robots.txt` o `llms.txt`, se respeta. Con `seo: false` se desactiva todo.
+
+## Analítica
+
+En el `<head>`, `<Analytics {...analytics} />` con `analytics` de `src/site.ts`: `ga4` (ID de medición `G-…`) y/o `custom` (el HTML de cualquier otro sistema). Vacío, sin analítica. Solo en producción; GA4 se carga cuando la página queda libre y no para bots.
+
+Eventos de contacto: clics en enlaces de teléfono, WhatsApp, correo y mapas, elementos con `data-track` (`data-track="cita"` cambia el nombre; `"none"` lo silencia) y formularios enviados. Cada uno llega a GA4 (`contact`, con `id` de la sección, `type` y `label`) y se emite como `sansolea:track` en `document`, de modo que cualquier otro sistema lo recoge con un `addEventListener`.
 
 ## Desarrollo
 

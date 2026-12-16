@@ -1,0 +1,37 @@
+---
+import type { AnalyticsOptions } from 'sansolea/astro'
+
+// Analytics in <head>: GA4 by measurement ID and/or any other system as HTML
+// (`custom`). Contact events (calls, WhatsApp, email, maps, `data-track`, sent
+// forms) go to GA4 and, as `sansolea:track` on document, to any other system.
+// Only in production builds. GA4 loads once the page is idle, not for bots.
+type Props = AnalyticsOptions
+
+const { ga4 = '', custom = '' } = Astro.props
+if (ga4 && !/^G-[A-Z0-9]+$/.test(ga4)) throw new Error(`sansolea <Analytics>: «${ga4}» no es un ID de medición de GA4 (G-…)`)
+const active = import.meta.env.PROD && Boolean(ga4 || custom)
+---
+{active && ga4 && (
+  <script is:inline define:vars={{ id: ga4 }}>
+    window.dataLayer = window.dataLayer || []
+    window.gtag = function () { window.dataLayer.push(arguments) }
+    if (!/bot|crawler|spider|slurp/i.test(navigator.userAgent)) {
+      window.gtag('js', new Date())
+      window.gtag('config', id)
+      const load = () => {
+        const script = document.createElement('script')
+        script.async = true
+        script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`
+        document.head.append(script)
+      }
+      addEventListener('load', () => ('requestIdleCallback' in window ? requestIdleCallback(load, { timeout: 3000 }) : setTimeout(load, 1)))
+    }
+  </script>
+)}
+{active && custom && <Fragment set:html={custom} />}
+{active && (
+  <script>
+    import { initTracking } from './client/track.ts'
+    initTracking()
+  </script>
+)}

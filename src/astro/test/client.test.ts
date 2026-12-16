@@ -30,3 +30,25 @@ describe('client helpers', () => {
     assert.equal(isExpired(item(undefined), now), true)
   })
 })
+
+describe('tracking', () => {
+  test('contact links and their labels', async () => {
+    const { contactLink } = await import('../client/contact.ts')
+    assert.deepEqual(contactLink('tel:+34600540974'), { type: 'phone', label: '34600540974' })
+    assert.deepEqual(contactLink('https://wa.me/34600540974?text=hola'), { type: 'whatsapp', label: '34600540974' })
+    assert.deepEqual(contactLink('mailto:a@b.es?subject=x'), { type: 'email_send', label: 'a@b.es' })
+    assert.equal(contactLink('https://www.google.com/maps/search/?api=1&query=x')?.type, 'address')
+    assert.equal(contactLink('https://maps.app.goo.gl/abc')?.type, 'address')
+    assert.equal(contactLink('/contacto/'), null)
+  })
+
+  test('event names follow Google rules; none silences', async () => {
+    const { eventName } = await import('../client/contact.ts')
+    assert.equal(eventName(undefined), 'contact')
+    assert.equal(eventName(''), 'contact')
+    assert.equal(eventName('cita'), 'cita')
+    assert.equal(eventName('none'), '')
+    assert.equal(eventName('ga_x'), '')
+    assert.equal(eventName('1bad'), '')
+  })
+})

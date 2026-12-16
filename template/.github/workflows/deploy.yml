@@ -51,3 +51,23 @@ jobs:
       - run: pnpm exec solea lighthouse
         env:
           CHROME_PATH: /usr/bin/google-chrome
+
+  # Copia del repositorio en GitLab en cada push, si el repositorio tiene la variable
+  # GITLAB_REPO (grupo/proyecto) y el secreto GL_DEPLOY_KEY (clave con escritura en él).
+  backup:
+    if: vars.GITLAB_REPO != ''
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GL_DEPLOY_KEY: ${{ secrets.GL_DEPLOY_KEY }}
+          GITLAB_REPO: ${{ vars.GITLAB_REPO }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir=$(mktemp -d)
+          printf '%s\n' "$GL_DEPLOY_KEY" > "$dir/key" && chmod 600 "$dir/key"
+          # Clave de host de gitlab.com fijada (SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8).
+          echo 'gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf' > "$dir/known_hosts"
+          git clone --quiet --mirror "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$dir/repo"
+          cd "$dir/repo"
+          GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/known_hosts" \
+            git push --mirror "git@gitlab.com:${GITLAB_REPO}.git"

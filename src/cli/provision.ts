@@ -3,6 +3,11 @@ import { join } from 'node:path'
 import { cloudflare, CliError, FILES, LOCAL_D1, readProject, run, setValue } from './project.ts'
 import type { Project } from './project.ts'
 import { migrate } from './commands.ts'
+import { drive, ga4, gitlab, gmail, gsc, sharedMail, team } from './agency.ts'
+import { mail } from './mail.ts'
+import { production } from './production.ts'
+import { readAgency, readSettings, secret, SETTINGS_FILE, writeSettings } from './settings.ts'
+import type { AgencyConfig, AnalyticsMode, Settings } from './settings.ts'
 
 // Permissions of the CI token (same base as SanSoul's `ci-token` step).
 export const CI_PERMISSIONS = [
@@ -17,15 +22,44 @@ export interface ProvisionOptions {
   account?: string
   // Token able to create account API tokens; defaults to CLOUDFLARE_API_TOKEN.
   tokenManager?: string
+  // Own domain on the Worker, 301s and DNS records (approval: it touches DNS).
+  production?: boolean
+  // Agency steps (~/.config/solea/agency.json).
+  agency?: boolean
+  rotate?: boolean
+  // Cloudflare verification mails to the form recipients (mail to the client).
+  verifyMails?: boolean
+  only?: string[]
+  // Saved in provision.json with --apply.
+  domain?: string
+  aliases?: string[]
+  project?: string
+  mails?: string[]
+  members?: string[]
+  analytics?: string
 }
 
-interface Context {
+export interface Context {
   project: Project
+  settings: Settings
+  agency: AgencyConfig | null
+  // Production host: provision.json `domain`, else the site's when it is not workers.dev.
+  domain: string
   apply: boolean
+  production: boolean
+  rotate: boolean
+  verifyMails: boolean
   todos: number
   manual: string[]
+  settingsChanged?: boolean
+  zoneId?: string
+  domainLive?: boolean
+  ga4Property?: string
   done: (item: string) => void
   todo: (item: string) => void
+  warn: (item: string) => void
+  // For a person: approval, a browser, a reply from the client.
+  need: (item: string) => void
 }
 
 const gh = (args: string[], input?: string) => run('gh', args, { capture: true, allowFail: true, input })
@@ -105,10 +139,12 @@ async function ciToken (ctx: Context, manager: string | undefined) {
   const { project } = ctx
   const listed = gh(['secret', 'list', '-R', project.repo, '--json', 'name'])
   const stored = listed.status === 0 && (JSON.parse(listed.stdout || '[]') as Array<{ name: string }>).some(s => s.name === 'CLOUDFLARE_API_TOKEN')
-  if (stored) return ctx.done('secreto CLOUDFLARE_API_TOKEN')
   const name = `CI ${project.repo}`
-  if (!ctx.apply) return ctx.todo(`crear el token de Cloudflare «${name}» y guardarlo como secreto CLOUDFLARE_API_TOKEN`)
+  if (stored && !ctx.rotate) return ctx.done('secreto CLOUDFLARE_API_TOKEN')
+  if (!ctx.apply) return ctx.todo(`${stored ? 'rotar' : 'crear'} el token de Cloudflare «${name}» y guardarlo como secreto CLOUDFLARE_API_TOKEN`)
   const base = `/accounts/${project.account}/tokens`
+  // With --rotate the old tokens go only after the new secret is stored.
+  const previous = stored ? (await cloudflare<Array<{ id: string, name: string }>>(`${base}?per_page=100`, { token: manager })).filter(t => t.name === name) : []
   const created = await cloudflare<{ id: string, value: string }>(base, {
     method: 'POST',
     token: manager,
@@ -123,7 +159,8 @@ async function ciToken (ctx: Context, manager: string | undefined) {
     await cloudflare(`${base}/${created.id}`, { method: 'DELETE', token: manager })
     throw new CliError(`gh secret set: ${set.stderr.trim().slice(0, 300)}; token borrado`)
   }
-  ctx.done(`token «${name}» guardado como CLOUDFLARE_API_TOKEN`)
+  for (const old of previous) await cloudflare(`${base}/${old.id}`, { method: 'DELETE', token: manager })
+  ctx.done(`token «${name}» guardado como CLOUDFLARE_API_TOKEN${previous.length ? ` (${previous.length} anterior(es) borrado(s))` : ''}`)
 }
 
 function publish (ctx: Context) {
@@ -137,42 +174,124 @@ function publish (ctx: Context) {
   if (!ctx.apply) return ctx.todo('commit y push a main (el CI despliega)')
   if (dirty) {
     git(project, ['add', '-A'])
-    git(project, ['commit', '--quiet', '-m', hasCommits ? 'solea provision: configuración de Cloudflare' : 'Proyecto nuevo con sansolea'])
+    git(project, ['commit', '--quiet', '-m', hasCommits ? 'solea provision: configuración del proyecto' : 'Proyecto nuevo con sansolea'])
   }
   git(project, ['push', '--quiet', '-u', 'origin', 'main'])
   ctx.done(`publicado en ${project.repo}: el CI despliega en ${project.site}`)
 }
 
+const MODES: AnalyticsMode[] = ['agency', 'client', 'none']
+
+// Flags given now (saved in provision.json with --apply) over the saved ones.
+export function mergeSettings (saved: Settings, options: ProvisionOptions): Settings {
+  const settings: Settings = structuredClone(saved)
+  if (options.domain) settings.domain = options.domain.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+  if (options.aliases?.length) settings.aliases = [...new Set([...(settings.aliases ?? []), ...options.aliases.map(a => a.toLowerCase())])]
+  const agency = { ...settings.agency }
+  if (options.project) agency.project = options.project.trim()
+  if (options.mails) agency.mails = options.mails
+  if (options.members) agency.members = options.members.map(m => m.replace(/^@/, ''))
+  if (options.analytics) {
+    if (!MODES.includes(options.analytics as AnalyticsMode)) throw new CliError(`--analytics: ${MODES.join(', ')}`)
+    agency.analytics = options.analytics as AnalyticsMode
+  }
+  if (Object.keys(agency).length) settings.agency = agency
+  return settings
+}
+
+export function productionHost (settings: Settings, site: string): string {
+  if (settings.domain) return settings.domain
+  try {
+    const host = new URL(site).host
+    return host.endsWith('.workers.dev') ? '' : host
+  } catch {
+    return ''
+  }
+}
+
 export async function provision (root: string, options: ProvisionOptions = {}): Promise<{ todos: number, manual: string[] }> {
   if (options.account) setValue(root, FILES.cloudflare, /\baccountId:\s*'([^']*)'/, options.account)
   const project = readProject(root)
+  const saved = readSettings(root)
+  const settings = mergeSettings(saved, options)
+  const agency = options.agency ? readAgency() : null
+  if (options.agency && !agency) throw new CliError('--agency necesita ~/.config/solea/agency.json (o SOLEA_AGENCY)')
+  // The agency's credentials stand in for the environment (read into memory only).
+  let manager = options.tokenManager
+  if (agency) {
+    if (!process.env.CLOUDFLARE_API_TOKEN && agency.secrets.cloudflare) process.env.CLOUDFLARE_API_TOKEN = secret(agency, 'cloudflare')
+    if (!manager && agency.secrets.cloudflareTokenManager) manager = secret(agency, 'cloudflareTokenManager')
+  }
   const ctx: Context = {
     project,
+    settings,
+    agency,
+    domain: productionHost(settings, project.site),
     apply: Boolean(options.apply),
+    production: Boolean(options.production),
+    rotate: Boolean(options.rotate),
+    verifyMails: Boolean(options.verifyMails),
     todos: 0,
     manual: [],
+    settingsChanged: JSON.stringify(saved) !== JSON.stringify(settings),
     done: item => console.log(`  ✓ ${item}`),
-    todo: item => { ctx.todos++; console.log(`  + ${item}`) }
+    todo: item => { ctx.todos++; console.log(`  + ${item}`) },
+    warn: item => console.log(`  ! ${item}`),
+    need: item => { ctx.manual.push(item) }
   }
-  console.log(`\nsolea provision · ${project.name} · ${options.apply ? 'EJECUCIÓN' : 'PLAN (sin cambios; --apply para ejecutar)'}`)
-  const steps: Array<[string, () => unknown]> = [
-    ['Cloudflare', () => account(ctx)],
-    ['workers.dev', () => subdomain(ctx)],
-    ['D1', () => database(ctx)],
-    ['Migraciones', () => migrations(ctx)],
-    ['GitHub', () => repository(ctx)],
-    ['Token de CI', () => ciToken(ctx, options.tokenManager)],
-    ['Publicación', () => publish(ctx)]
+  const mode = options.apply ? 'EJECUCIÓN' : 'PLAN (sin cambios; --apply para ejecutar)'
+  console.log(`\nsolea provision · ${project.name}${ctx.domain ? ` · ${ctx.domain}` : ''} · ${mode}${ctx.production ? ' · PRODUCCIÓN' : ''}${agency ? ` · agencia ${agency.name}` : ''}`)
+  const steps: Array<[string, string, () => unknown]> = [
+    ['cloudflare', 'Cloudflare', () => account(ctx)],
+    ['workers-dev', 'workers.dev', () => subdomain(ctx)],
+    ['d1', 'D1', () => database(ctx)],
+    ['migrations', 'Migraciones', () => migrations(ctx)],
+    ['github', 'GitHub', () => repository(ctx)],
+    ['ci-token', 'Token de CI', () => ciToken(ctx, manager)],
+    ['production', 'Dominio propio', () => production(ctx)],
+    ['mail', 'Correo de Cloudflare', () => mail(ctx, manager)]
   ]
-  for (const [title, step] of steps) {
+  if (agency) {
+    steps.push(
+      ['team', 'Permisos en la organización', () => team(ctx)],
+      ['gitlab', 'Copia en GitLab', () => gitlab(ctx)],
+      ['ga4', 'Analítica', () => ga4(ctx)],
+      ['gsc', 'Search Console', () => gsc(ctx)],
+      ['drive', 'Drive (notas y accesos)', () => drive(ctx)],
+      ['gmail', 'Conectar Gmail', () => gmail(ctx)],
+      ['shared-mail', 'Correo de respaldo', () => sharedMail(ctx)]
+    )
+  }
+  const only = options.only?.length ? options.only : null
+  const unknown = (only ?? []).filter(id => id !== 'publish' && !steps.some(([key]) => key === id))
+  if (unknown.length) throw new CliError(`pasos desconocidos: ${unknown.join(', ')} (hay: ${steps.map(([id]) => id).join(', ')}, publish)`)
+  const failed: string[] = []
+  for (const [id, title, step] of steps) {
+    if (only && !only.includes(id)) continue
     console.log(`\n▸ ${title}`)
-    await step()
+    try {
+      await step()
+    } catch (error) {
+      // Core steps depend on each other; an agency step failing leaves the rest.
+      if (!agency || steps.findIndex(([key]) => key === id) < steps.findIndex(([key]) => key === 'team')) throw error
+      failed.push(id)
+      console.log(`  ✗ ${(error as Error).message}`)
+    }
+  }
+  if (ctx.settingsChanged) {
+    if (ctx.apply) { writeSettings(root, ctx.settings); console.log(`\n  ✓ ${SETTINGS_FILE} guardado`) } else ctx.todo(`guardar ${SETTINGS_FILE}`)
+  }
+  if (!only || only.includes('publish')) {
+    console.log('\n▸ Publicación')
+    publish(ctx)
   }
   const owner = project.repo.split('/')[0]
-  ctx.manual.push(`Si la organización ${owner} restringe las aplicaciones OAuth de GitHub, aprobar la del relay de Sveltia (si no, /admin/ no puede guardar).`)
-  ctx.manual.push('Remitente de los formularios: Cloudflare Email Sending (dominio en esta cuenta) o una cuenta en /admin/mail/. Sin él, los envíos se guardan en D1 y se ven en /admin/forms/.')
+  ctx.need(`Si la organización ${owner} restringe las aplicaciones OAuth de GitHub, aprobar la del relay de Sveltia (si no, /admin/ no puede guardar).`)
+  if (!agency) ctx.need('Remitente de los formularios: Cloudflare Email Sending (dominio en esta cuenta) o una cuenta en /admin/mail/. Sin él, los envíos se guardan en D1 y se ven en /admin/forms/.')
   console.log('\nA mano:')
   for (const item of ctx.manual) console.log(`  [ ] ${item}`)
-  console.log(`\n${ctx.todos ? `${ctx.todos} acción(es) ${ctx.apply ? 'pendientes' : 'por ejecutar con --apply'}.` : 'Todo al día.'} Repetir es seguro.`)
+  const summary = ctx.todos ? `${ctx.todos} acción(es) ${ctx.apply ? 'pendientes' : 'por ejecutar con --apply'}.` : 'Todo al día.'
+  console.log(`\n${failed.length ? `Fallaron: ${failed.join(', ')}. ` : ''}${summary} Repetir es seguro.`)
+  if (failed.length) ctx.todos += failed.length
   return { todos: ctx.todos, manual: ctx.manual }
 }

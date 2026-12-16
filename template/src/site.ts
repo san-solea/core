@@ -1,3 +1,5 @@
+import type { AnalyticsOptions } from 'sansolea/astro'
+
 // Datos del sitio que usan el layout y el SEO.
 export const site = {
   name: '@@title@@',
@@ -7,6 +9,10 @@ export const site = {
   // Imagen para compartir (1200×630) en public/; vacía hasta que exista.
   image: ''
 }
+
+// Analítica (solo en producción): `ga4` con el ID de medición (G-…) y/o `custom` con el HTML
+// de otro sistema para <head>. Vacío: sin analítica. `solea provision --agency` rellena `ga4`.
+export const analytics: AnalyticsOptions = {}
 
 // Titular de la web (aviso legal y privacidad). Completar antes de pasar al dominio propio.
 export const legal = {

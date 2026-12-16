@@ -17,6 +17,7 @@ export const FILES = {
   cloudflare: 'cloudflare.config.ts',
   astro: 'astro.config.mjs',
   forms: 'src/forms.ts',
+  site: 'src/site.ts',
   cms: 'public/admin/config.yml'
 }
 
@@ -73,6 +74,40 @@ export function setValue (root: string, file: string, pattern: RegExp, value: st
   if (next === text) return false
   writeFileSync(path, next)
   return true
+}
+
+// Binding `name` in cloudflare.config.ts `env`: replaced if present, else added
+// first in the block with its indentation. Returns whether the file changed.
+export function setBinding (root: string, name: string, expression: string, comment = ''): boolean {
+  const path = join(root, FILES.cloudflare)
+  const text = readFileSync(path, 'utf8')
+  const existing = new RegExp(`^([ \\t]*)${name}:\\s*bindings\\.[^\\n]*?(,?)$`, 'm')
+  let next: string
+  if (existing.test(text)) next = text.replace(existing, (_, indent: string, comma: string) => `${indent}${name}: ${expression}${comma}`)
+  else {
+    const env = /^[ \t]*env:\s*\{\n([ \t]*)/m.exec(text)
+    if (!env) throw new CliError(`${FILES.cloudflare}: no encuentro worker.env`)
+    const indent = env[1]
+    const line = `${comment ? `${indent}// ${comment}\n` : ''}${indent}${name}: ${expression},\n`
+    next = text.slice(0, env.index + env[0].length - indent.length) + line + text.slice(env.index + env[0].length - indent.length)
+  }
+  if (next === text) return false
+  writeFileSync(path, next)
+  return true
+}
+
+export function hasBinding (root: string, name: string): boolean {
+  return new RegExp(`^[ \\t]*${name}:\\s*bindings\\.`, 'm').test(readFileSync(join(root, FILES.cloudflare), 'utf8'))
+}
+
+// Recipients of every form (`to: [...]` in src/forms.ts).
+export function formRecipients (root: string): string[] {
+  const text = readFileSync(join(root, FILES.forms), 'utf8')
+  const found = new Set<string>()
+  for (const list of text.matchAll(/\bto:\s*\[([^\]]*)\]/g)) {
+    for (const mail of list[1].matchAll(/['"]([^'"\s]+@[^'"\s]+)['"]/g)) found.add(mail[1].toLowerCase())
+  }
+  return [...found]
 }
 
 export interface RunOptions {
