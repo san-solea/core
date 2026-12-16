@@ -144,14 +144,28 @@ export function pickUrls (sitemap: string, max = 5): string[] {
 
 const median = (values: number[]): number => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 
+// A workers.dev subdomain registered in the same run takes a minute or two to resolve:
+// retry network errors (not HTTP errors) before giving up.
+export async function fetchWhenReady (url: URL, { attempts = 12, delay = 15_000 } = {}): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(url)
+    } catch (error) {
+      if (attempt >= attempts) throw new CliError(`${url.host} no responde: ${(error as Error).message}`)
+      console.log(`${url.host} aún no responde; reintento en ${delay / 1000} s (${attempt}/${attempts - 1})`)
+      await new Promise(resolve => setTimeout(resolve, delay))
+    }
+  }
+}
+
 export async function lighthouse (project: Project, { urls = [] as string[], minimum = 95, runs = 3, max = 5 } = {}): Promise<boolean> {
   let targets = urls
+  const response = await fetchWhenReady(new URL('/sitemap.xml', project.site))
   if (!targets.length) {
-    const response = await fetch(new URL('/sitemap.xml', project.site))
     if (!response.ok) throw new CliError(`sitemap.xml: HTTP ${response.status}`)
     targets = pickUrls(await response.text(), max)
   }
-  let ok = true
+  const failed: string[] = []
   for (const url of targets) {
     const results: Array<Record<string, number>> = []
     for (let i = 0; i < runs; i++) {
@@ -162,8 +176,8 @@ export async function lighthouse (project: Project, { urls = [] as string[], min
     }
     const scores = Object.keys(results[0]).map(id => [id, median(results.map(result => result[id]))] as const)
     console.log(new URL(url).pathname.padEnd(30), scores.map(([id, score]) => `${id} ${score}`).join(' · '))
-    if (scores.some(([, score]) => score < minimum)) ok = false
+    if (scores.some(([, score]) => score < minimum)) failed.push(new URL(url).pathname)
   }
-  if (!ok) console.error(`Alguna categoría baja de ${minimum}`)
-  return ok
+  if (failed.length) console.error(`Por debajo de ${minimum}: ${failed.join(', ')}`)
+  return !failed.length
 }

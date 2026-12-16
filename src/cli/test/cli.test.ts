@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
-import { create, pickUrls, slug, update } from '../commands.ts'
+import { create, fetchWhenReady, pickUrls, slug, update } from '../commands.ts'
 import { LOCAL_D1, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
 import { extractBlock, planUpdate, render, replaceBlock, templateFiles } from '../template.ts'
 
@@ -113,5 +113,25 @@ describe('create and update', () => {
     assert.equal(project.d1, 'real-id')
     assert.equal(project.site, 'https://mi-web.org.workers.dev/')
     assert.ok(existsSync(join(dir, '.gitignore')))
+  })
+})
+
+describe('fetchWhenReady', () => {
+  it('retries network errors and returns the first response', async () => {
+    const original = globalThis.fetch
+    let calls = 0
+    globalThis.fetch = (async () => {
+      if (++calls < 3) throw new TypeError('fetch failed')
+      return new Response('ok', { status: 404 })
+    }) as typeof fetch
+    try {
+      const response = await fetchWhenReady(new URL('https://x.example/'), { attempts: 5, delay: 1 })
+      assert.equal(calls, 3)
+      assert.equal(response.status, 404)
+      globalThis.fetch = (async () => { throw new TypeError('fetch failed') }) as typeof fetch
+      await assert.rejects(fetchWhenReady(new URL('https://x.example/'), { attempts: 2, delay: 1 }), /no responde/)
+    } finally {
+      globalThis.fetch = original
+    }
   })
 })
