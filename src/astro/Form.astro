@@ -1,5 +1,5 @@
 ---
-import { site } from 'virtual:sansolea/forms'
+import { mirror, site } from 'virtual:sansolea/forms'
 import { messagesFor } from './client/messages.ts'
 import type { Messages } from './client/messages.ts'
 import type { FormField } from 'sansolea/astro'
@@ -16,7 +16,9 @@ interface Props {
   filesMaxBytes?: number
 }
 
-const { id, class: className, messages: overrides, fileMaxBytes = 2 * 1024 * 1024, filesMaxBytes = 2 * 1024 * 1024 } = Astro.props
+const { id, class: className, messages: overrides, filesMaxBytes = 2 * 1024 * 1024 } = Astro.props
+// Behind the Netlify mirror no single request may exceed its limit (8 MiB).
+const fileMaxBytes = Math.min(Astro.props.fileMaxBytes ?? 2 * 1024 * 1024, mirror?.fileMax ?? Infinity)
 const form = site.forms.find(item => item.id === id)
 if (!form) throw new Error(`sansolea: form "${id}" is not defined in src/forms.ts`)
 const labels = messagesFor(form.lang, overrides)

@@ -1,21 +1,25 @@
 # Gestionado por sansolea: `solea update` lo reescribe. La lógica vive en el paquete.
-# Necesita el secreto CLOUDFLARE_API_TOKEN (lo crea `solea provision`).
+# Necesita el secreto CLOUDFLARE_API_TOKEN (lo crea `solea provision`); NETLIFY_AUTH_TOKEN
+# solo si provision.json tiene `netlify` (espejo).
 name: Deploy
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
+@@netlify_schedule@@
+# La recuperación del espejo va en otro grupo: nunca cancela un despliegue en espera.
 concurrency:
-  group: deploy
+  group: ${{ github.event_name == 'schedule' && 'mirror' || 'deploy' }}
   cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   deploy:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -32,6 +36,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Tipos, compilación (con auditoría SEO), migraciones D1 y despliegue.
       - run: pnpm exec solea deploy --message "${{ github.sha }}"
+      # Espejo de Netlify (si provision.json tiene `netlify`): lo ya compilado, /api/* al Worker.
+      - run: pnpm exec solea mirror
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+
+  # Publica en el espejo un commit que su límite por hora dejó sin publicar (solo con `netlify`).
+  mirror:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec solea mirror --catch-up
 
   # Lighthouse ≥ 95 en las cuatro categorías sobre lo recién desplegado.
   lighthouse:
@@ -55,7 +84,7 @@ jobs:
   # Copia del repositorio en GitLab en cada push, si el repositorio tiene la variable
   # GITLAB_REPO (grupo/proyecto) y el secreto GL_DEPLOY_KEY (clave con escritura en él).
   backup:
-    if: vars.GITLAB_REPO != ''
+    if: vars.GITLAB_REPO != '' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - env:

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runSeoBuild } from './seo/build.ts'
@@ -32,9 +33,21 @@ interface Integration {
   }
 }
 
+// Netlify mirror (provision.json `netlify`, see `solea mirror`): the Worker sees
+// its workers.dev URL while the browser sends the public origin, so the manifest
+// accepts the site's own origin and <site>.netlify.app. Netlify refuses proxied
+// requests over 8 MiB: <Form> caps each file there.
+export function mirrorOf (root: string): { origins: string[], fileMax: number } | null {
+  const file = resolve(root, 'provision.json')
+  if (!existsSync(file)) return null
+  const site = (JSON.parse(readFileSync(file, 'utf8')) as { netlify?: { site?: string } }).netlify?.site
+  return site ? { origins: [`https://${site}.netlify.app`], fileMax: 8 * 1024 * 1024 } : null
+}
+
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the
-// Worker enforces; `site` is the project's definition for `<Form>`. It imports
-// `sansolea/astro/define` (no Node modules), never this file, into the Worker.
+// Worker enforces; `site` is the project's definition for `<Form>`; `mirror`,
+// the Netlify mirror or null. It imports `sansolea/astro/define` (no Node
+// modules), never this file, into the Worker.
 export default function sansolea (options: SoleaOptions = {}): Integration {
   let origin = ''
   return {
@@ -50,7 +63,12 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         runSeoBuild(fileURLToPath(dir.href), origin, options.seo ?? {}, logger)
       },
       'astro:config:setup' ({ config, updateConfig, injectRoute }) {
-        const file = resolve(fileURLToPath(config.root.href), options.forms ?? 'src/forms.ts')
+        const root = fileURLToPath(config.root.href)
+        const file = resolve(root, options.forms ?? 'src/forms.ts')
+        const mirror = mirrorOf(root)
+        const manifest = mirror
+          ? `buildManifest({ ...site, origins: [...new Set([...(site.origins ?? []), 'https://' + site.site, ...${JSON.stringify(mirror.origins)}])] })`
+          : 'buildManifest(site)'
         updateConfig({
           vite: {
             // `<Form>` is shipped as source: Vite must compile it (and resolve the virtual module).
@@ -59,7 +77,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
               name: 'sansolea:forms',
               resolveId: id => id === VIRTUAL_FORMS ? RESOLVED : undefined,
               load: id => id === RESOLVED
-                ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport default buildManifest(site)\n`
+                ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport const mirror = ${JSON.stringify(mirror)}\nexport default ${manifest}\n`
                 : undefined
             }]
           }

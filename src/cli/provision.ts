@@ -5,6 +5,7 @@ import type { Project } from './project.ts'
 import { migrate } from './commands.ts'
 import { drive, ga4, gitlab, gmail, gsc, sharedMail, team } from './agency.ts'
 import { mail } from './mail.ts'
+import { netlify, validateNetlify } from './netlify.ts'
 import { production } from './production.ts'
 import { readAgency, readSettings, secret, SETTINGS_FILE, writeSettings } from './settings.ts'
 import type { AgencyConfig, AnalyticsMode, Settings } from './settings.ts'
@@ -37,6 +38,8 @@ export interface ProvisionOptions {
   mails?: string[]
   members?: string[]
   analytics?: string
+  // Netlify mirror site name.
+  netlify?: string
 }
 
 export interface Context {
@@ -196,6 +199,7 @@ export function mergeSettings (saved: Settings, options: ProvisionOptions): Sett
     agency.analytics = options.analytics as AnalyticsMode
   }
   if (Object.keys(agency).length) settings.agency = agency
+  if (options.netlify) settings.netlify = validateNetlify({ ...settings.netlify, site: options.netlify.trim().toLowerCase().replace(/\.netlify\.app$/, '') })
   return settings
 }
 
@@ -249,7 +253,8 @@ export async function provision (root: string, options: ProvisionOptions = {}): 
     ['github', 'GitHub', () => repository(ctx)],
     ['ci-token', 'Token de CI', () => ciToken(ctx, manager)],
     ['production', 'Dominio propio', () => production(ctx)],
-    ['mail', 'Correo de Cloudflare', () => mail(ctx, manager)]
+    ['mail', 'Correo de Cloudflare', () => mail(ctx, manager)],
+    ['netlify', 'Espejo de Netlify', () => netlify(ctx)]
   ]
   if (agency) {
     steps.push(

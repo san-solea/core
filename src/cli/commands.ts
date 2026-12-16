@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import { cloudflare, CliError, LOCAL_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run } from './project.ts'
 import type { Project } from './project.ts'
-import { copyTemplate, planUpdate } from './template.ts'
+import type { Settings } from './settings.ts'
+import { copyTemplate, planUpdate, workflowValues } from './template.ts'
 
 export const randomKey = (): string => randomBytes(32).toString('base64')
 
@@ -44,7 +45,8 @@ export function create (options: CreateOptions): Project {
     host: site.host,
     d1: LOCAL_D1,
     date: today,
-    version: PACKAGE_VERSION
+    version: PACKAGE_VERSION,
+    ...workflowValues({})
   })
   // Local secret for `astro dev`/`preview` (never committed; production gets its own).
   writeFileSync(join(root, '.dev.vars'), `FORMS_GRANT_KEY=${randomKey()}\n`, { mode: 0o600 })
@@ -108,8 +110,8 @@ export async function deploy (project: Project, { message = '', skipCheck = fals
   }
 }
 
-export function update (root: string, { check = false } = {}): string[] {
-  const plans = planUpdate(root)
+export function update (root: string, { check = false, settings }: { check?: boolean, settings?: Settings } = {}): string[] {
+  const plans = planUpdate(root, settings)
   if (!check) for (const plan of plans) writeFileSync(join(root, plan.file), plan.next)
   return plans.map(plan => plan.file)
 }

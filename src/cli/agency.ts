@@ -391,10 +391,17 @@ async function workerSecrets (ctx: Context): Promise<string[] | null> {
   }
 }
 
+// Comment written above each secret the first time it is declared.
+const SECRET_NOTES: Record<string, string> = {
+  FORMS_GOOGLE_CLIENT_ID: 'Cliente OAuth compartido para «Conectar Gmail» en /admin/mail/. Lo guarda `solea provision --agency`.',
+  FORMS_GOOGLE_CLIENT_SECRET: 'Secreto del cliente OAuth compartido. Lo guarda `solea provision --agency`.',
+  MAIL_SHARED: 'Cuenta de correo de respaldo de la agencia (Resend). La guarda `solea provision --agency`.'
+}
+
 async function putSecret (ctx: Context, name: string, text: string) {
   await cloudflare(`/accounts/${ctx.project.account}/workers/scripts/${ctx.project.name}/secrets`, { method: 'PUT', body: { name, text, type: 'secret_text' } })
   // Declared so the next deploy keeps and type-checks it.
-  setBinding(ctx.project.root, name, 'bindings.secret()')
+  setBinding(ctx.project.root, name, 'bindings.secret()', SECRET_NOTES[name])
 }
 
 export const GMAIL_SECRETS = ['FORMS_GOOGLE_CLIENT_ID', 'FORMS_GOOGLE_CLIENT_SECRET']

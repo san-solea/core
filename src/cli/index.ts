@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { create, deploy, eject, lighthouse, migrate, update } from './commands.ts'
 import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
+import { mirror } from './netlify.ts'
 import { provision } from './provision.ts'
 
 const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con sansolea
@@ -11,7 +12,7 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
                [--no-install] [--no-git]
       Proyecto nuevo desde la plantilla (no toca ninguna cuenta).
 
-  solea provision [--apply] [--account ID] [--domain dominio] [--alias host]… [--production]
+  solea provision [--apply] [--account ID] [--domain dominio] [--alias host]… [--production] [--netlify sitio]
                   [--agency [--project "Nombre"] [--mails a,b] [--members u1,u2] [--analytics agency|client|none]]
                   [--rotate] [--verify-mails] [--only paso,paso]
       Cuenta y workers.dev, D1, migraciones, repositorio de GitHub, token de CI, dominio propio,
@@ -20,11 +21,15 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       --agency añade lo de la agencia (~/.config/solea/agency.json): equipos de GitHub, copia en
       GitLab, GA4 (de la agencia, del cliente o ninguna), Search Console, Drive, Gmail y correo de
       respaldo. Las opciones de dominio y agencia se guardan en provision.json con --apply.
+      --netlify activa el espejo de Netlify (sitio <sitio>.netlify.app; token en NETLIFY_AUTH_TOKEN o
+      en agency.json netlify.secret): sitio, secreto del repositorio, firma del proxy y workflow.
       --verify-mails manda la verificación de Cloudflare a los destinatarios (es un correo al cliente).
       Entorno: CLOUDFLARE_API_TOKEN; CLOUDFLARE_TOKEN_MANAGER si otro token crea los de CI. gh autenticado.
 
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI).
+  solea mirror [--catch-up]         Espejo de Netlify de lo ya compilado (lo usa el CI); --catch-up
+      decide primero y solo compila si publica. Sin provision.json netlify o sin token, nada.
   solea lighthouse [URL…] [--min 95] [--runs 3]
       Lighthouse sobre el sitio desplegado (URLs del sitemap si no se indican).
   solea update [--check]            Archivos gestionados (workflow y bloque de AGENTS.md).
@@ -63,6 +68,8 @@ async function main (argv: string[]): Promise<number> {
       mails: { type: 'string' },
       members: { type: 'string' },
       analytics: { type: 'string' },
+      netlify: { type: 'string' },
+      'catch-up': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' }
     }
   })
@@ -108,7 +115,8 @@ async function main (argv: string[]): Promise<number> {
         project: values.project,
         mails: list(values.mails),
         members: list(values.members),
-        analytics: values.analytics
+        analytics: values.analytics,
+        netlify: values.netlify
       })
       return values.apply && result.todos ? 1 : 0
     }
@@ -117,6 +125,9 @@ async function main (argv: string[]): Promise<number> {
       return 0
     case 'deploy':
       await deploy(readProject(), { message: values.message, skipCheck: values['skip-check'] })
+      return 0
+    case 'mirror':
+      await mirror(readProject(), { catchUp: values['catch-up'] })
       return 0
     case 'lighthouse':
       return await lighthouse(readProject(), { urls: positionals, minimum: Number(values.min ?? 95), runs: Number(values.runs ?? 3) }) ? 0 : 1

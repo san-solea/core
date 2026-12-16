@@ -20,15 +20,15 @@ Web estática en Astro 7, desplegada en un Worker de Cloudflare (plan Free) con 
 - `src/forms.ts`: formularios (`defineForm`). En la página, `<Form id="…" />` de `sansolea/astro/Form.astro` (sin estilos: se los da la página).
 - `src/worker.ts`: entrada del Worker. Rutas propias en `/api/...`: envolver `site.fetch` ahí.
 - `cloudflare.config.ts`: cuenta, Worker, D1, KV, secretos y cron. `db/migrations/`: migraciones D1 propias (`cf d1 migrations create`).
-- `provision.json`: dominio propio, alias y datos de agencia que usa `solea provision`.
+- `provision.json`: dominio propio, alias, espejo de Netlify (`netlify`) y datos de agencia que usa `solea provision`.
 - `dna/`: negocio, marca, copy, SEO. `public/`: archivos servidos tal cual (`uploads/` = medios del CMS).
 
 ### Comandos
 
 - `pnpm dev` (servidor local), `pnpm check` (tipos y plantillas), `pnpm build` (compila y audita el SEO), `pnpm preview` (Worker local con D1 local).
 - `pnpm db:migrate:local` antes de probar formularios en local. En local, `.dev.vars` lleva `FORMS_GRANT_KEY` (no se sube).
-- Publicar: commit y push a `main`. El CI ejecuta `solea deploy` (check, build, migraciones y despliegue) y después Lighthouse (≥ 95 en las cuatro categorías).
-- `solea provision` (plan; `--apply` ejecuta, repetir es seguro): cuenta, D1, repositorio, CI, dominio propio (`--production`, toca DNS: con aprobación) y, con `--agency`, lo de la agencia (GitHub, GitLab, GA4, Search Console, Drive, correo).
+- Publicar: commit y push a `main`. El CI ejecuta `solea deploy` (check, build, migraciones y despliegue) el espejo de Netlify si lo hay (`solea mirror`) y después Lighthouse (≥ 95 en las cuatro categorías).
+- `solea provision` (plan; `--apply` ejecuta, repetir es seguro): cuenta, D1, repositorio, CI, dominio propio (`--production`, toca DNS: con aprobación), espejo de Netlify (`--netlify sitio`) y, con `--agency`, lo de la agencia (GitHub, GitLab, GA4, Search Console, Drive, correo).
 - `solea update`: trae los archivos gestionados de la versión instalada (este bloque y el workflow). `solea eject`: copia el paquete a `vendor/sansolea` para no depender de npm.
 
 ### Reglas

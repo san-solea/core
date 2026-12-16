@@ -1,6 +1,6 @@
 # sansolea
 
-Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.4: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia) y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [sansolea/demo](https://github.com/sansolea/demo)).
+Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.5: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia), espejo de Netlify y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [sansolea/demo](https://github.com/sansolea/demo)).
 
 Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI `cf`.
 
@@ -37,6 +37,14 @@ Todos los pasos buscan antes de crear (por nombre o por ID), así que repetir nu
 
 **Dominio propio** (`--domain ejemplo.es`, y `--alias viejo.ejemplo.es` para otros hosts de la zona; se guardan en `provision.json`). Sin `--production` solo comprueba y lo pendiente queda en «A mano», porque toca DNS. Con `--production --apply`: crea la zona si falta (y dice qué DNS poner en el registrador), apunta el host canónico al Worker, responde 301 desde el otro (`www` o sin `www`) y desde cada alias (registro AAAA `100::` con proxy y una única regla de redirección que conserva ruta y query) y, cuando el Worker ya responde en el dominio, cambia `site`. Con la zona en la cuenta, activa Cloudflare Email Sending en el dominio y añade `MAIL_SEND` y `MAIL_CLOUDFLARE` (`forms@dominio`); con `--verify-mails` manda la verificación de Cloudflare a los destinatarios de los formularios (en Workers Free solo esos reciben por Cloudflare; es un correo al cliente).
 
+**Espejo de Netlify** (`--netlify sitio`, se guarda en `provision.json` como `netlify.site`): el mismo sitio estático en `sitio.netlify.app` (o en el dominio, si el DNS apunta a Netlify, p. ej. para clientes afectados por los bloqueos de Cloudflare en España), con `/api/*` reenviado al Worker con firma: formularios y paneles siguen viviendo solo en el Worker, que valida la firma (`SANSOUL_PROXY_SECRET`) y usa la IP real del visitante. El paso crea el sitio sin Git, guarda el token de Netlify como secreto `NETLIFY_AUTH_TOKEN` (de `NETLIFY_AUTH_TOKEN` en el entorno o de `netlify.secret` en la configuración de agencia, con `{site}` como comodín), genera la firma una sola vez en los dos lados (no se rota: para rotarla, borrar la variable en Netlify y repetir), la declara en `cloudflare.config.ts` y añade al workflow la recuperación programada. Después, el CI publica en cada push con `solea mirror`. Límites de Netlify:
+
+- **Créditos**: el plan se lee de la API en cada ejecución. En el plan Free antiguo (sin créditos) se publica en cada push; en los planes con créditos (15 por publicación de 300 por equipo y ciclo), como mucho una vez por hora por sitio y 15 veces en 31 días sumando el equipo. Lo que se salta lo publica el siguiente push o la recuperación cada 6 horas, que solo publica un commit que el Worker ya ejecuta y espera si hay otro despliegue en marcha.
+- **Adjuntos**: Netlify no deja pasar peticiones de más de 8 MiB: con espejo, `<Form>` limita cada archivo a 8 MiB.
+- **Páginas bajo demanda** fuera de `/api/`: Netlify solo tiene lo prerenderizado. Añádelas a `netlify.proxy` (`"/ruta"` o `"/seccion/*"`) para que también vayan al Worker.
+- **Orígenes**: con espejo, el Worker acepta también `https://<site de src/forms.ts>` y `https://sitio.netlify.app`.
+- En Free la variable de la firma no se puede ocultar: la ve quien tenga acceso al sitio de Netlify. Netlify corta a los ~28 s si el Worker no responde.
+
 **Agencia** (`--agency`): lo que una agencia añade con sus propias cuentas, configurado fuera del proyecto en `~/.config/solea/agency.json` (o `SOLEA_AGENCY`). Las credenciales son nombres de archivo en `secretsDir`, nunca valores, y si falta una sección, sus pasos se saltan. Pasos:
 
 - `team`: owners de la organización de GitHub, miembros sin acceso por defecto, equipo de operación (admin) y del cliente (maintain; `--members`).
@@ -52,6 +60,7 @@ Otras órdenes de `solea`:
 
 - `migrate [--local]`: migraciones D1 del paquete (tabla `sansolea_migrations`) y del proyecto (`db/migrations`).
 - `deploy`: `check`, `build`, migraciones y `cf deploy` (lo ejecuta el CI).
+- `mirror [--catch-up]`: espejo de Netlify de lo ya compilado (lo ejecuta el CI tras `deploy`; `--catch-up`, desde la recuperación programada, decide antes de compilar). Sin `netlify` en `provision.json` o sin token, no hace nada.
 - `lighthouse [URL…]`: Lighthouse sobre el sitio desplegado (mediana de 3 ejecuciones, mínimo 95; sin URLs, las toma del sitemap).
 - `update [--check]`: reescribe los archivos que gestiona el paquete (el workflow y el bloque marcado de `AGENTS.md`).
 - `eject`: copia el paquete a `vendor/sansolea` para que el proyecto no dependa de npm.

@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { TEMPLATE_DIR } from './project.ts'
+import { readSettings } from './settings.ts'
+import type { Settings } from './settings.ts'
 
 export type Values = Record<string, string>
 
@@ -60,15 +62,28 @@ export function replaceBlock (text: string, block: string): string {
   return head ? `${head}\n\n${block}\n` : `${block}\n`
 }
 
+// Netlify mirror catch-up, only in projects with a mirror (every 6 h: a few
+// seconds of Actions when there is nothing to publish).
+export const CATCH_UP_CRON = '41 */6 * * *'
+
+// Values of the managed workflow, from provision.json.
+export function workflowValues (settings: Settings): Values {
+  return {
+    netlify_schedule: settings.netlify
+      ? `  # Recuperación del espejo de Netlify (solea mirror --catch-up).\n  schedule:\n    - cron: '${CATCH_UP_CRON}'\n`
+      : ''
+  }
+}
+
 export interface UpdatePlan {
   file: string
   next: string
 }
 
-export function planUpdate (root: string, dir = TEMPLATE_DIR): UpdatePlan[] {
+export function planUpdate (root: string, settings: Settings = readSettings(root), dir = TEMPLATE_DIR): UpdatePlan[] {
   const plans: UpdatePlan[] = []
   for (const file of MANAGED_FILES) {
-    const next = readFileSync(join(dir, file), 'utf8')
+    const next = render(readFileSync(join(dir, file), 'utf8'), workflowValues(settings))
     const path = join(root, file)
     if (!existsSync(path) || readFileSync(path, 'utf8') !== next) plans.push({ file, next })
   }

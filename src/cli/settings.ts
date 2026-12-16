@@ -8,6 +8,15 @@ export const SETTINGS_FILE = 'provision.json'
 
 export type AnalyticsMode = 'agency' | 'client' | 'none'
 
+export interface NetlifySettings {
+  // Netlify site name (<site>.netlify.app); created without Git if missing.
+  site: string
+  // Netlify team slug for a new site (default: the token's own team).
+  team?: string
+  // On-demand pages outside /api/ (exact path or ending in /*): also proxied to the Worker.
+  proxy?: string[]
+}
+
 export interface Settings {
   // Production host (apex or www): the canonical one; the other answers 301.
   domain?: string
@@ -25,6 +34,8 @@ export interface Settings {
     analytics?: AnalyticsMode
     driveUrl?: string
   }
+  // Optional Netlify mirror of the static site (`solea mirror`).
+  netlify?: NetlifySettings
 }
 
 export function readSettings (root: string): Settings {
@@ -53,6 +64,8 @@ export interface AgencyConfig {
   ga4?: { account: string, timeZone: string, currency: string }
   drive?: { templates: { md: string, tsv: string }, shareMessage?: string }
   mail?: { sharedId: string, sharedDomain: string }
+  // Token of each client's Netlify team: `{site}` is provision.json netlify.site.
+  netlify?: { secret: string }
 }
 
 const expand = (path: string) => path.replace(/^~(?=\/|$)/, homedir())
@@ -77,6 +90,11 @@ export function hasSecret (agency: AgencyConfig, key: keyof AgencyConfig['secret
 export function secret (agency: AgencyConfig, key: keyof AgencyConfig['secrets']): string {
   const ref = agency.secrets[key]
   if (!ref) throw new CliError(`agencia: falta secrets.${key} en ${agencyFile()}`)
+  return readSecretRef(agency, ref)
+}
+
+// `file` (whole file) or `file#KEY` (a KEY=value line) in the agency's secretsDir.
+export function readSecretRef (agency: AgencyConfig, ref: string): string {
   const [file, name] = ref.split('#')
   const full = join(agency.secretsDir, file)
   if (!existsSync(full)) throw new CliError(`agencia: falta el archivo de credenciales ${full}`)
