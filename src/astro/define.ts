@@ -7,15 +7,11 @@ import type { ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest } from '../s
 export interface FormField extends Omit<FieldSpec, 'type'> {
   type: Exclude<FieldType, 'geo'>
   label?: string
-  required?: boolean
   placeholder?: string
   // select / radio choices; a text is both value and label.
   options?: Array<string | { value: string, label: string }>
   // hidden fields: fixed value; checkbox: label of the single box is `label`.
   value?: string
-  // Show / require the field when other fields have a value: `{a} && {b} || {c}`.
-  showIf?: string
-  reqIf?: string
   // Extra HTML attributes of the control (`min`, `step`, `autocomplete`, ...).
   attrs?: Record<string, string>
 }
@@ -58,7 +54,9 @@ export function buildManifest (definition: SiteDefinition): Manifest {
       ...rest,
       account: account ?? '',
       confirm: confirm ?? null,
-      fields: fields.map(({ name, type, max, accept }) => ({ name, type, ...(max === undefined ? {} : { max }), ...(accept === undefined ? {} : { accept }) }))
+      // Server-side rules only; labels, options and attributes stay in the component.
+      fields: fields.map(({ name, type, max, accept, required, showIf, reqIf }) =>
+        Object.fromEntries(Object.entries({ name, type, max, accept, required, showIf, reqIf }).filter(([, value]) => value !== undefined)) as unknown as FieldSpec)
     }
     forms[formKey(ANY_PAGE, form.id)] = form.id
   }

@@ -47,6 +47,12 @@ export interface FieldSpec {
   // File fields: max files and the input's `accept`.
   max?: number
   accept?: string
+  // The browser rules, checked again by the server: a submission that misses a
+  // required visible field is kept for review (`required_missing`), not lost.
+  // Conditions: `{a} && {b} || {c}` over fields with a value.
+  required?: boolean
+  showIf?: string
+  reqIf?: string
 }
 
 export interface ConfirmSpec {

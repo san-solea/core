@@ -29,7 +29,9 @@ function validSpec (spec: any): spec is FormSpec {
   // field it reads must be one of the form's own fields.
   if (spec.enrich !== undefined && (typeof spec.enrich !== 'object' || spec.enrich === null || typeof spec.enrich.type !== 'string' ||
     !/^[a-z_]{1,40}$/.test(spec.enrich.type) || !spec.fields.some((field: any) => field?.name === spec.enrich.cart && field.type === 'hidden'))) return false
-  return spec.fields.every((field: any) => field && typeof field.name === 'string' && field.name && FIELD_TYPES.includes(field.type))
+  const condition = (value: unknown) => value === undefined || (typeof value === 'string' && value.length <= 500)
+  return spec.fields.every((field: any) => field && typeof field.name === 'string' && field.name && FIELD_TYPES.includes(field.type) &&
+    (field.required === undefined || typeof field.required === 'boolean') && condition(field.showIf) && condition(field.reqIf))
 }
 
 export function validateManifest (manifest: any): Manifest {

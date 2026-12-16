@@ -316,8 +316,8 @@ const REASONS = {
   }
 }[lang]
 const SPAM = {
-  es: { honeypot: 'campo trampa relleno (bot)', too_many_urls: 'demasiados enlaces', unexpected_script: 'código en el texto', spam_words: 'palabras de spam', invalid_email: 'email no válido', blocked_email_domain: 'dominio de email bloqueado', unknown_field: 'campos que el formulario no tiene' },
-  en: { honeypot: 'trap field filled (bot)', too_many_urls: 'too many links', unexpected_script: 'code in the text', spam_words: 'spam words', invalid_email: 'invalid email', blocked_email_domain: 'blocked email domain', unknown_field: 'fields the form does not have' }
+  es: { honeypot: 'campo trampa relleno (bot)', too_many_urls: 'demasiados enlaces', unexpected_script: 'código en el texto', spam_words: 'palabras de spam', invalid_email: 'email no válido', blocked_email_domain: 'dominio de email bloqueado', unknown_field: 'campos que el formulario no tiene', required_missing: 'faltan campos obligatorios' },
+  en: { honeypot: 'trap field filled (bot)', too_many_urls: 'too many links', unexpected_script: 'code in the text', spam_words: 'spam words', invalid_email: 'invalid email', blocked_email_domain: 'blocked email domain', unknown_field: 'fields the form does not have', required_missing: 'required fields are missing' }
 }[lang]
 const spamText = code => {
   const [name, detail] = code.split(/:(.*)/)

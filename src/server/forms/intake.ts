@@ -1,4 +1,6 @@
-import type { Env, Manifest, ParsedSubmission, StagedUploadRow, StoredFile, Upload } from '../types.ts'
+import type { Env, FieldSpec, Manifest, ParsedSubmission, StagedUploadRow, StoredFile, Upload } from '../types.ts'
+// One condition syntax for the browser and the server (the client ships as source).
+import { matchesCondition } from '../../astro/client/conditions.ts'
 import { spamReasons } from './antispam.ts'
 import { FormsError, sha256Hex } from './http.ts'
 import { findSpec, formKey } from './manifest.ts'
@@ -166,6 +168,7 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
     fields.push([name, value])
   }
 
+  if (missesRequired(spec.fields, fields, files)) reasons.push('required_missing')
   const emailField = spec.fields.find(field => field.type === 'email')
   const email = emailField ? (fields.find(([name]) => name === emailField.name)?.[1] || '') : ''
   reasons.push(...spamReasons({ honeypot: single('_gotcha'), values: fields.map(([, value]) => value), email, validEmail: validAddress }))
@@ -188,4 +191,25 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
     email: validAddress(email) ? email : '',
     status: reasons.length ? 'review' : 'accepted'
   }
+}
+
+// A field counts when it has a value and its own `showIf` holds (SanSoul sends
+// hidden fields too, so absence alone does not mean hidden). Checkboxes travel
+// as ✅ / ❌.
+export function missesRequired (specs: FieldSpec[], fields: Array<[string, string]>, files: StoredFile[]): boolean {
+  const byName = new Map(specs.map(field => [field.name, field]))
+  const visiting = new Set<string>()
+  const visible = (field: FieldSpec): boolean => {
+    if (!field.showIf) return true
+    if (visiting.has(field.name)) return false
+    visiting.add(field.name)
+    try { return matchesCondition(field.showIf, hasValue) } finally { visiting.delete(field.name) }
+  }
+  const hasValue = (name: string): boolean => {
+    const field = byName.get(name)
+    if (!field || !visible(field)) return false
+    if (field.type === 'file') return files.some(file => file.field === name)
+    return fields.some(([key, value]) => key === name && value !== '' && !(field.type === 'checkbox' && value === '❌'))
+  }
+  return specs.some(field => visible(field) && (field.required || matchesCondition(field.reqIf, hasValue)) && !hasValue(field.name))
 }

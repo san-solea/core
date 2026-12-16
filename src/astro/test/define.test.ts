@@ -21,7 +21,7 @@ describe('buildManifest', () => {
     assert.deepEqual(spec?.to, ['info@example.com'])
     assert.equal(spec?.account, '')
     assert.equal(spec?.confirm, null)
-    assert.deepEqual(spec?.fields, [{ name: 'nombre', type: 'text' }, { name: 'adjunto', type: 'file', max: 2, accept: 'image/*' }])
+    assert.deepEqual(spec?.fields, [{ name: 'nombre', type: 'text', required: true }, { name: 'adjunto', type: 'file', max: 2, accept: 'image/*' }])
     assert.equal(findSpec(manifest, '/', 'otro'), null)
   })
 
