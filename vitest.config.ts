@@ -14,5 +14,6 @@ export default defineConfig({
       }
     }))
   ],
-  test: { include: ['src/**/*.test.ts'], testTimeout: 30_000 }
+  // CLI tests touch the file system: they run in Node (`pnpm test:cli`).
+  test: { include: ['src/**/*.test.ts'], exclude: ['src/cli/**'], testTimeout: 30_000 }
 })

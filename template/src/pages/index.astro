@@ -1,0 +1,20 @@
+---
+import { schema } from 'sansolea/astro'
+import Base from '../layouts/Base.astro'
+import { site } from '../site'
+
+const origin = Astro.site!.origin
+---
+<Base
+  title={site.name}
+  description={site.description}
+  jsonLd={[schema.webSite({ name: site.name, url: origin, lang: 'es' }), schema.organization({ name: site.name, url: origin })]}
+>
+  <section class="py-16">
+    <h1 class="font-display text-4xl font-bold">{site.name}</h1>
+    <p class="mt-4 max-w-prose text-lg text-muted">{site.description}</p>
+    <p class="mt-8">
+      <a href="/contacto/" class="inline-block rounded bg-brand px-5 py-3 text-brand-contrast no-underline">Escríbenos</a>
+    </p>
+  </section>
+</Base>

@@ -1,0 +1,8 @@
+# @@title@@
+
+Web en [Astro](https://astro.build) sobre Cloudflare Workers con [sansolea](https://github.com/sansolea/core): formularios, correo, CMS y SEO.
+
+- Desarrollo: `pnpm install`, `pnpm db:migrate:local` y `pnpm dev`.
+- Publicación: cada push a `main` compila, comprueba y despliega (`.github/workflows/deploy.yml`).
+- Edición de contenidos: `/admin/` (blog e imágenes); formularios recibidos en `/admin/forms/`.
+- Instrucciones para agentes: [AGENTS.md](AGENTS.md). Contexto de negocio y marca: [dna/](dna/index.md).

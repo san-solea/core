@@ -1,0 +1,47 @@
+# Instrucciones para agentes
+
+## Este proyecto
+
+@@title@@. Lee `dna/index.md` antes de escribir textos o diseñar.
+
+Añade aquí lo propio del proyecto (decisiones, excepciones, pendientes). `solea update` no toca esta parte.
+
+<!-- sansolea:inicio — gestionado por `solea update`; no editar a mano -->
+## Sistema (sansolea)
+
+Web estática en Astro 7, desplegada en un Worker de Cloudflare (plan Free) con D1. El paquete `sansolea` aporta formularios, correo, paneles de administración, CMS y SEO. Documentación del paquete: `node_modules/sansolea/README.md`.
+
+### Mapa
+
+- `src/pages/`: una página = un archivo `.astro`. Sin page builder ni YAML de secciones: el diseño se escribe en código.
+- `src/layouts/Base.astro`: `<head>` con `<Seo>`, cabecera, pie. `src/site.ts`: nombre, descripción por defecto, imagen para compartir y textos de la interfaz por idioma.
+- `src/styles/global.css`: tokens del sistema de diseño en `@theme` (Tailwind 4). Colores, fuentes y espacios se cambian ahí, no en cada página.
+- `src/content/` + `src/content.config.ts`: colecciones en Markdown (blog). Lo editable desde `/admin/` está en `public/admin/config.yml`: mantener ambos en sincronía.
+- `src/forms.ts`: formularios (`defineForm`). En la página, `<Form id="…" />` de `sansolea/astro/Form.astro` (sin estilos: se los da la página).
+- `src/worker.ts`: entrada del Worker. Rutas propias en `/api/...`: envolver `site.fetch` ahí.
+- `cloudflare.config.ts`: cuenta, Worker, D1, KV, secretos y cron. `db/migrations/`: migraciones D1 propias (`cf d1 migrations create`).
+- `dna/`: negocio, marca, copy, SEO. `public/`: archivos servidos tal cual (`uploads/` = medios del CMS).
+
+### Comandos
+
+- `pnpm dev` (servidor local), `pnpm check` (tipos y plantillas), `pnpm build` (compila y audita el SEO), `pnpm preview` (Worker local con D1 local).
+- `pnpm db:migrate:local` antes de probar formularios en local. En local, `.dev.vars` lleva `FORMS_GRANT_KEY` (no se sube).
+- Publicar: commit y push a `main`. El CI ejecuta `solea deploy` (check, build, migraciones y despliegue) y después Lighthouse (≥ 95 en las cuatro categorías).
+- `solea update`: trae los archivos gestionados de la versión instalada (este bloque y el workflow). `solea eject`: copia el paquete a `vendor/sansolea` para no depender de npm.
+
+### Reglas
+
+- La compilación **falla** si una página no tiene `lang`, `<title>`, description, canonical, `<h1>` o `alt` en las imágenes, si hay enlaces o anclas internos rotos o hreflang mal formado. Arreglar la causa; `ignoreLinks` solo para rutas que no son páginas prerenderizadas.
+- Cada página pasa por `Base` con un `title` (sin el nombre del sitio, se añade solo) y una `description` propia de 70 a 160 caracteres. Datos estructurados con `schema` de `sansolea/astro` (`organization`, `webSite`, `article`, `breadcrumbs`, `faq`).
+- Imágenes: en `src/assets/` con `<Image>`/`<Picture>` de `astro:assets` (genera AVIF/WebP y `srcset`); en `public/` solo lo que deba servirse tal cual. Subir originales razonables (≤ 2.500 px de lado largo).
+- Iconos: SVG como componente (`import Icono from '@material-symbols/svg-400/outlined/menu.svg'` → `<Icono width={24} height={24} aria-hidden="true" />`), nunca fuentes de iconos.
+- Fuentes: `fonts` de `astro.config.mjs` (las descarga y las sirve el propio sitio) + `<Font>` de `astro:assets` en el `<head>`; enlazar su variable en `--font-sans`/`--font-display`.
+- JavaScript: solo el imprescindible (`<script>` de Astro). Preact solo para piezas con estado complejo.
+- Idiomas: español sin prefijo. Para otro idioma, añadirlo a `i18n.locales`, crear `src/pages/<idioma>/`, sus textos en `src/site.ts` y `alternates` en `<Seo>` (cada versión enlaza a todas, ella incluida).
+- Formularios: el servidor aplica `required`, `showIf` y `reqIf`; un envío que no cumple queda en revisión en `/admin/forms/`. Los envíos se guardan en D1 aunque no haya remitente de correo configurado.
+- Correo de los formularios: Cloudflare Email Sending si el dominio está en la misma cuenta (`MAIL_SEND: bindings.sendEmail()` y `MAIL_CLOUDFLARE: bindings.text('web@dominio')`), o una cuenta SMTP, Resend o Gmail desde `/admin/mail/`.
+- Textos legales: `src/pages/aviso-legal.astro` y `privacidad.astro` toman al titular de `legal` en `src/site.ts`. Completarlos (y revisarlos si el sitio usa analítica, cookies o pagos) antes de pasar al dominio propio; mientras falten datos muestran «[pendiente]».
+- Secretos: nunca en el repositorio. En producción, `cf workers secrets update`; en local, `.dev.vars`.
+- Plan Free: Worker ≤ 3 MiB comprimido, KV 1.000 escrituras al día, D1 5 GB. No añadir dependencias pesadas al Worker.
+- `/admin/`: si la organización de GitHub restringe las aplicaciones OAuth, hay que aprobar la del relay de inicio de sesión de Sveltia para poder guardar.
+<!-- sansolea:fin -->

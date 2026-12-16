@@ -1,0 +1,7 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+# sansolea se publica con procedencia desde su propio CI: sus versiones nuevas no esperan.
+minimumReleaseAgeExclude:
+  - sansolea

@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro'
+import { legal, site } from '../site'
+
+const missing = (value: string) => value || '[pendiente]'
+---
+<Base title="Aviso legal" description={`Aviso legal de ${site.name}: titular de la web, condiciones de uso y propiedad intelectual de sus contenidos.`}>
+  <article class="content max-w-prose">
+    <h1 class="font-display text-3xl font-bold">Aviso legal</h1>
+    <h2>Titular</h2>
+    <p>En cumplimiento de la Ley 34/2002 de servicios de la sociedad de la información, esta web es de {missing(legal.owner)}, con NIF {missing(legal.taxId)} y domicilio en {missing(legal.address)}. Contacto: <a href={`mailto:${legal.email}`}>{legal.email}</a>.</p>
+    <h2>Uso de la web</h2>
+    <p>El acceso a esta web implica aceptar estas condiciones. Quien la visita se compromete a hacer un uso adecuado de sus contenidos y a no emplearlos para actividades ilícitas.</p>
+    <h2>Propiedad intelectual</h2>
+    <p>Los textos, imágenes, logotipos y diseño de esta web pertenecen a su titular o se usan con autorización. No se permite su reproducción sin permiso expreso.</p>
+    <h2>Responsabilidad</h2>
+    <p>El titular no se hace responsable de los daños derivados del uso de la web ni de los contenidos de sitios externos enlazados.</p>
+  </article>
+</Base>

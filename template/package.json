@@ -1,0 +1,39 @@
+{
+  "name": "@@name@@",
+  "type": "module",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "cf workers types && astro check",
+    "db:migrate": "solea migrate",
+    "db:migrate:local": "solea migrate --local",
+    "deploy": "solea deploy"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^15.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "cf": "^1.1.0",
+    "sansolea": "^@@version@@",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "lighthouse": "^13.8.0",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.11.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.25.1"
+}

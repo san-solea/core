@@ -1,0 +1,31 @@
+---
+import Form from 'sansolea/astro/Form.astro'
+import Base from '../layouts/Base.astro'
+import { site } from '../site'
+---
+<Base title="Contacto" description={`Escribe a ${site.name} desde el formulario de contacto y te responderemos lo antes posible.`}>
+  <h1 class="font-display text-3xl font-bold">Contacto</h1>
+  <div class="form mt-8 max-w-xl">
+    <Form id="contacto">
+      <Fragment slot="consent">Acepto la <a href="/privacidad/">política de privacidad</a></Fragment>
+    </Form>
+  </div>
+</Base>
+
+<style>
+  /* <Form> no trae estilos: estos siguen los tokens de global.css. */
+  .form :global(form) { display: grid; gap: 1.25rem; }
+  .form :global(.sform__item) { display: grid; gap: 0.375rem; }
+  .form :global(.sform__req) { color: var(--color-brand); }
+  .form :global(input:not([type='checkbox'], [type='radio'])), .form :global(textarea), .form :global(select) {
+    width: 100%; border: 1px solid var(--color-line); border-radius: 0.25rem; padding: 0.625rem 0.75rem; font: inherit; background: var(--color-surface);
+  }
+  .form :global(textarea) { min-height: 8rem; }
+  .form :global(.sform__consent) { display: flex; gap: 0.5rem; align-items: start; }
+  .form :global(.sform__consent input) { margin-top: 0.3rem; accent-color: var(--color-brand); }
+  .form :global(button[type='submit']) {
+    justify-self: start; border-radius: 0.25rem; padding: 0.75rem 1.25rem;
+    background: var(--color-brand); color: var(--color-brand-contrast); font: inherit; cursor: pointer;
+  }
+  .form :global([data-status]) { color: var(--color-muted); }
+</style>

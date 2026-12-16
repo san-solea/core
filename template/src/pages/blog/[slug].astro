@@ -1,0 +1,33 @@
+---
+import { getCollection, render } from 'astro:content'
+import { schema } from 'sansolea/astro'
+import Base from '../../layouts/Base.astro'
+import { site } from '../../site'
+
+export async function getStaticPaths () {
+  const posts = await getCollection('blog')
+  return posts.map(post => ({ params: { slug: post.id }, props: { post } }))
+}
+
+const { post } = Astro.props
+const { Content } = await render(post)
+const url = new URL(Astro.url.pathname, Astro.site).href
+const published = post.data.date.toISOString()
+const home = new URL('/', Astro.site).href
+---
+<Base
+  title={post.data.title}
+  description={post.data.description}
+  type="article"
+  published={published}
+  image={post.data.image}
+  jsonLd={[
+    schema.article({ headline: post.data.title, url, datePublished: published, publisher: site.name, lang: 'es', description: post.data.description }),
+    schema.breadcrumbs([{ name: 'Inicio', url: home }, { name: 'Blog', url: new URL('/blog/', home).href }, { name: post.data.title, url }])
+  ]}
+>
+  <article class="content max-w-prose">
+    <h1 class="font-display text-3xl font-bold">{post.data.title}</h1>
+    <Content />
+  </article>
+</Base>

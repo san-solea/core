@@ -25,3 +25,32 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # The template, from the packed package: a new project installs, type-checks, builds and migrates.
+  template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP"
+      - name: Proyecto nuevo desde la plantilla
+        working-directory: ${{ runner.temp }}
+        run: |
+          node "$GITHUB_WORKSPACE/dist/cli/index.js" create web --email ci@example.com --title "Plantilla CI" --repo sansolea/ci --no-install --no-git
+          cd web
+          node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json')); p.dependencies.sansolea = 'file:' + require('path').resolve('..', fs.readdirSync('..').find(f => /^sansolea-.*\.tgz$/.test(f))); fs.writeFileSync('package.json', JSON.stringify(p, null, 2))"
+          pnpm install --no-frozen-lockfile
+          pnpm check
+          pnpm build
+          pnpm db:migrate:local
+          test -f .cloudflare/output/v1/workers/default/worker.config.json
+          test -d .cloudflare/output/v1/workers/default/bundle

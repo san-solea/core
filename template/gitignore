@@ -1,0 +1,16 @@
+# Compilación, tipos generados y estado local de Cloudflare
+dist/
+.astro/
+.cloudflare/
+.wrangler/
+
+node_modules/
+*.log
+
+# Secretos locales
+.env
+.env.production
+.dev.vars
+
+.DS_Store
+.idea/

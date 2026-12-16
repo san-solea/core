@@ -14,13 +14,24 @@ test('the virtual module builds the manifest from the Node-free entry', () => {
   assert.match(code, /import site from "\/project\/src\/forms\.ts"/)
 })
 
-test('injects the prerendered CMS shell and admin panels', () => {
+test('injects the admin panels and an on-demand route that keeps the Worker', () => {
   const routes: { pattern: string, entrypoint: string, prerender: boolean }[] = []
   sansolea().hooks['astro:config:setup']({
     config: { root: { href: 'file:///project/' } },
     updateConfig: () => {},
     injectRoute: route => routes.push(route)
   })
-  assert.deepEqual(routes.map(route => route.pattern), ['/admin', '/admin/forms', '/admin/mail'])
-  assert.ok(routes.every(route => route.prerender && route.entrypoint.startsWith('sansolea/astro/admin/')))
+  assert.deepEqual(routes.map(route => route.pattern), ['/api/forms/[...path]', '/admin', '/admin/forms', '/admin/mail'])
+  const [api, ...admin] = routes
+  // Without one on-demand route, a fully prerendered site builds no Worker.
+  assert.deepEqual(api, { pattern: '/api/forms/[...path]', entrypoint: 'sansolea/astro/endpoint', prerender: false })
+  assert.ok(admin.every(route => route.prerender && route.entrypoint.startsWith('sansolea/astro/admin/')))
+})
+
+test('the fallback route tells the Worker entry is missing', async () => {
+  const { ALL, prerender } = await import('../endpoint.ts')
+  assert.equal(prerender, false)
+  const response = ALL()
+  assert.equal(response.status, 501)
+  assert.deepEqual(await response.json(), { result: 'error', error: 'site_worker_missing' })
 })

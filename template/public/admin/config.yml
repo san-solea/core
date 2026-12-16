@@ -1,0 +1,35 @@
+# Sveltia CMS (/admin/): colecciones editables y medios. Mantener en sincronía con src/content.config.ts.
+backend:
+  name: github
+  repo: @@repo@@
+  branch: main
+  base_url: https://sveltia-cms-auth.sansoul.workers.dev
+site_url: @@site@@
+media_folder: public/uploads
+public_folder: /uploads
+media_libraries:
+  default:
+    config:
+      max_file_size: 25000000
+      slugify_filename: true
+      transformations:
+        raster_image:
+          format: webp
+          quality: 85
+          width: 2048
+          height: 2048
+collections:
+  - name: blog
+    label: Blog
+    label_singular: Entrada
+    folder: src/content/blog
+    extension: md
+    format: yaml-frontmatter
+    create: true
+    slug: '{{slug}}'
+    fields:
+      - { name: title, label: Título, widget: string }
+      - { name: date, label: Fecha, widget: datetime, date_format: YYYY-MM-DD, time_format: false, format: YYYY-MM-DD }
+      - { name: description, label: Descripción, widget: text, hint: 'Entre 70 y 160 caracteres: sale en Google.' }
+      - { name: image, label: Imagen, widget: image, required: false }
+      - { name: body, label: Contenido, widget: markdown }

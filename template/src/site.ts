@@ -1,0 +1,25 @@
+// Datos del sitio que usan el layout y el SEO.
+export const site = {
+  name: '@@title@@',
+  // Descripción por defecto (la de cada página manda).
+  description: '@@title@@: descripción breve del negocio para buscadores y redes.',
+  locale: 'es_ES',
+  // Imagen para compartir (1200×630) en public/; vacía hasta que exista.
+  image: ''
+}
+
+// Titular de la web (aviso legal y privacidad). Completar antes de pasar al dominio propio.
+export const legal = {
+  owner: '',
+  taxId: '',
+  address: '',
+  email: '@@email@@'
+}
+
+// Textos de la interfaz por idioma. Al añadir un idioma, añadir aquí su bloque.
+export const ui = {
+  es: { home: 'Inicio', blog: 'Blog', contact: 'Contacto', menu: 'Principal', skip: 'Saltar al contenido', legal: 'Aviso legal', privacy: 'Privacidad' }
+} as const
+
+export type Lang = keyof typeof ui
+export const t = (lang: string | undefined) => ui[(lang ?? 'es') as Lang] ?? ui.es
