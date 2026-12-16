@@ -42,8 +42,10 @@ async function subdomain (ctx: Context) {
   const { project } = ctx
   let sub = (await cloudflare<{ subdomain?: string }>(`/accounts/${project.account}/workers/subdomain`).catch(() => null))?.subdomain
   if (!sub) {
-    if (!ctx.apply) return ctx.todo(`registrar el subdominio workers.dev «${project.name}»`)
-    sub = (await cloudflare<{ subdomain: string }>(`/accounts/${project.account}/workers/subdomain`, { method: 'PUT', body: { subdomain: project.name } })).subdomain
+    // The account's subdomain is the brand (the GitHub organization), like `<worker>.<brand>.workers.dev`.
+    const wanted = project.repo.split('/')[0]?.toLowerCase() || project.name
+    if (!ctx.apply) return ctx.todo(`registrar el subdominio workers.dev «${wanted}»`)
+    sub = (await cloudflare<{ subdomain: string }>(`/accounts/${project.account}/workers/subdomain`, { method: 'PUT', body: { subdomain: wanted } })).subdomain
   }
   const url = `https://${project.name}.${sub}.workers.dev/`
   // Only a workers.dev site follows the account; a custom domain is the project's decision.

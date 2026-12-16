@@ -66,6 +66,10 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
     logger.info(`SEO: ${pages.length} páginas, sin errores${result.warnings.length ? `, ${result.warnings.length} avisos` : ''}`)
     return
   }
-  for (const error of result.errors) (options.audit === 'warn' ? logger.warn : logger.error)(error)
+  // Called as methods: Astro's logger needs its `this`.
+  for (const error of result.errors) {
+    if (options.audit === 'warn') logger.warn(error)
+    else logger.error(error)
+  }
   if (options.audit !== 'warn') throw new Error(`sansolea: ${result.errors.length} errores de SEO (ver arriba; seo.audit: 'warn' los deja como aviso)`)
 }

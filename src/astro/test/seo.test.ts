@@ -44,6 +44,11 @@ test('parsePage reads the head, links, ids and structured data', () => {
   assert.deepEqual(page.jsonLd, ['{"a":1}'])
 })
 
+test('a bare attribute counts as present (Astro writes alt="" as alt)', () => {
+  const page = parsePage('/', html('/', { body: '<h1>x</h1><img src="a.png" alt><img src=b.png alt="Foto"><img src="c.png" data-x="1">' }))
+  assert.equal(page.imagesWithoutAlt, 1)
+})
+
 test('a complete page passes the audit', () => {
   assert.deepEqual(run([parse('/'), parse('/blog/', { title: 'Blog', description: 'Las entradas del blog con todas las novedades, guías y consejos del sitio.', body: '<h1>Blog</h1><a href="/">inicio</a><a href="https://otro.com/">fuera</a><a href="mailto:a@b.c">m</a>' })]), { errors: [], warnings: [] })
 })
@@ -141,6 +146,19 @@ test('runSeoBuild writes the files, keeps the project\'s own and fails on errors
   writeFileSync(join(dir, 'blog', 'index.html'), html('/blog/', { title: null }))
   assert.throws(() => runSeoBuild(dir, ORIGIN, {}, logger), /1 errores de SEO/)
   assert.doesNotThrow(() => runSeoBuild(dir, ORIGIN, { audit: 'warn' }, logger))
+
+  // Astro's logger is a class: its methods need `this`, so errors must be reported as method calls.
+  class StrictLogger {
+    lines: string[] = []
+    info (m: string) { this.lines.push(m) }
+    warn (m: string) { this.lines.push(`warn ${m}`) }
+    error (m: string) { this.lines.push(`error ${m}`) }
+  }
+  const strict = new StrictLogger()
+  assert.throws(() => runSeoBuild(dir, ORIGIN, {}, strict), /1 errores de SEO/)
+  assert.ok(strict.lines.some(line => line.startsWith('error /blog/')))
+  runSeoBuild(dir, ORIGIN, { audit: 'warn' }, strict)
+  assert.ok(strict.lines.some(line => line.startsWith('warn /blog/')))
 })
 
 test('schema builders drop empty fields and serialization cannot close the script tag', () => {

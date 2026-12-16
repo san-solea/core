@@ -25,9 +25,10 @@ export interface PageInfo {
 const unescape = (text: string): string => text
   .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 
+// Attributes may have no value: Astro writes `alt=""` as a bare `alt`, which is valid HTML.
 function attrs (tag: string): Record<string, string> {
   const result: Record<string, string> = {}
-  for (const match of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+  for (const match of tag.replace(/^<[\w:-]+/, '').matchAll(/([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
     result[match[1]!.toLowerCase()] = unescape(match[2] ?? match[3] ?? match[4] ?? '')
   }
   return result
