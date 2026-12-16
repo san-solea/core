@@ -1,0 +1,23 @@
+---
+import { site } from 'virtual:sansolea/forms'
+import css from './panel.css?url'
+import js from './mail-panel.js?url'
+
+const lang = site.forms[0]?.lang ?? 'es'
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
+  <title>{lang === 'es' ? 'Correo' : 'Mail'} · {site.project ?? site.site}</title>
+  <link rel="stylesheet" href={css}>
+  <script src={js} defer></script>
+</head>
+<body>
+  <main id="app" aria-live="polite" aria-busy="true"><div class="loader" role="status"><span class="spinner" aria-hidden="true"></span><span class="sr-only">{lang === 'es' ? 'Cargando…' : 'Loading…'}</span></div></main>
+</body>
+</html>

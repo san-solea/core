@@ -21,6 +21,7 @@ interface Integration {
     'astro:config:setup': (params: {
       config: { root: { href: string } }
       updateConfig: (config: { vite: { plugins: VitePlugin[], ssr: { noExternal: string[] } } }) => void
+      injectRoute: (route: { pattern: string, entrypoint: string, prerender: boolean }) => void
     }) => void
   }
 }
@@ -31,7 +32,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
   return {
     name: 'sansolea',
     hooks: {
-      'astro:config:setup' ({ config, updateConfig }) {
+      'astro:config:setup' ({ config, updateConfig, injectRoute }) {
         const file = resolve(fileURLToPath(config.root.href), options.forms ?? 'src/forms.ts')
         updateConfig({
           vite: {
@@ -46,6 +47,9 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
             }]
           }
         })
+        // Admin panels (prerendered; the Worker authorizes every API call).
+        injectRoute({ pattern: '/admin/forms', entrypoint: 'sansolea/astro/admin/forms.astro', prerender: true })
+        injectRoute({ pattern: '/admin/mail', entrypoint: 'sansolea/astro/admin/mail.astro', prerender: true })
       }
     }
   }

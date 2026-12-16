@@ -37,12 +37,15 @@
       "types": "./dist/astro/worker.d.ts",
       "default": "./dist/astro/worker.js"
     },
-    "./astro/Form.astro": "./src/astro/Form.astro"
+    "./astro/Form.astro": "./src/astro/Form.astro",
+    "./astro/admin/forms.astro": "./src/astro/admin/forms.astro",
+    "./astro/admin/mail.astro": "./src/astro/admin/mail.astro"
   },
   "files": [
     "dist",
     "src/astro/Form.astro",
     "src/astro/client",
+    "src/astro/admin",
     "migrations",
     "LICENSE",
     "README.md"
