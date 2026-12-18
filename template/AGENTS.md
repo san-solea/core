@@ -52,12 +52,15 @@ Web estática en Astro 7, desplegada en un Worker de Cloudflare (plan Free) con 
 
 Mínimos de cualquier web del sistema, sea cual sea su diseño. Un proyecto puede apartarse de una si su `dna/` lo justifica.
 
-- Iconos en SVG, nunca caracteres como ↗ ★ × ‹ › + ← → (cada sistema y fuente los dibuja distinto, a veces como emoji). Enlace externo: nueva pestaña, icono de salida y texto oculto «(se abre en otra pestaña)».
+- Iconos en SVG, nunca caracteres como ↗ ★ × ‹ › + ← → (cada sistema y fuente los dibuja distinto, a veces como emoji). Cada icono se define una vez por página (`<symbol>` en un `<svg>` oculto al final de `<body>`) y se usa con `<svg><use href="#icon-…"/></svg>`. Enlace externo: nueva pestaña, icono de salida y texto oculto «(se abre en otra pestaña)».
 - Ventanas emergentes contiguas (fichas de una lista, fotos de una galería): flechas de anterior y siguiente y teclas ← →, además de Escape y clic fuera para cerrar.
 - Nada fijo o flotante tapa contenido: al final de la página se aparta (si el pie o un formulario ya ofrecen lo mismo) o se reserva su espacio.
 - Toda página lleva su contenido dentro del contenedor del sitio; si `<main>` es de ancho completo, cada página pone el suyo (también legales, 404 y blog).
 - URLs cortas y sin repetir palabras que ya están en el dominio o la marca si se entienden sin ellas (`/service/`, no `/marca-service/`).
-- Formularios: campos cortos por parejas cuando su columna lo permite (container query sobre el formulario, no media query de pantalla); mensaje, adjuntos, casillas y botón a todo el ancho; una columna en móvil.
+- Formularios: columnas automáticas según el ancho del propio formulario, no de la pantalla (`grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr))`): 1 en móvil y 2, 3 o más según quepan; mensaje, adjuntos, casillas y botón a todo el ancho.
+- Correos: nunca en claro en el HTML, en `mailto:` ni en JSON-LD (los recolectores de spam leen el HTML sin JavaScript). Van codificados en un atributo y se escriben con JavaScript; sin JavaScript se leen bien porque el texto va al revés y CSS lo pinta al derecho. Al pasar, enfocar o tocar, un menú con «Copiar» y «Abrir en el correo».
+- Teléfono, WhatsApp y mapas: enlaces normales, sin ocultar ni `nofollow`. `tel:` y `mailto:` no transmiten autoridad y los de WhatsApp o Maps son pocos; ocultarlos a los rastreadores no gana nada medible y quita a buscadores y asistentes de IA los datos de contacto del negocio.
+- Aviso legal y privacidad: indexables y en el sitemap (identifican a la empresa responsable: razón social, NIF, domicilio). `noindex` no aporta nada en una web pequeña.
 - Ficha de Google del negocio: enlazar siempre la ficha exacta, nunca una búsqueda por nombre (mezcla negocios parecidos). Ficha: `https://g.page/r/<id>`; escribir reseña: `https://g.page/r/<id>/review` (enlace «Pedir reseñas» de Business Profile); ver reseñas: `https://www.google.com/maps/place//data=!4m4!3m3!1s<id de ficha 0x…:0x…>!9m1!1b1`; cómo llegar: `https://www.google.com/maps/dir/?api=1&destination=<nombre>&destination_place_id=<place_id>`.
 - Animaciones solo con `transform`/`translate`/`scale` y `opacity` (no repintan ni mueven el diseño), y quietas con «Reducir movimiento» (`prefers-reduced-motion`).
 <!-- sansolea:fin -->
