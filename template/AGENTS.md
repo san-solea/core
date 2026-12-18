@@ -53,6 +53,7 @@ Web estática en Astro 7, desplegada en un Worker de Cloudflare (plan Free) con 
 Mínimos de cualquier web del sistema, sea cual sea su diseño. Un proyecto puede apartarse de una si su `dna/` lo justifica.
 
 - Iconos en SVG, nunca caracteres como ↗ ★ × ‹ › + ← → (cada sistema y fuente los dibuja distinto, a veces como emoji). Cada icono se define una vez por página (`<symbol>` en un `<svg>` oculto al final de `<body>`) y se usa con `<svg><use href="#icon-…"/></svg>`. Enlace externo: nueva pestaña, icono de salida y texto oculto «(se abre en otra pestaña)».
+- Carruseles y tiras que no son infinitos: pasado el último, la flecha (o el avance automático) vuelve al primero, y antes del primero va al último.
 - Ventanas emergentes contiguas (fichas de una lista, fotos de una galería): flechas de anterior y siguiente y teclas ← →, además de Escape y clic fuera para cerrar.
 - Nada fijo o flotante tapa contenido: al final de la página se aparta (si el pie o un formulario ya ofrecen lo mismo) o se reserva su espacio.
 - Toda página lleva su contenido dentro del contenedor del sitio; si `<main>` es de ancho completo, cada página pone el suyo (también legales, 404 y blog).
