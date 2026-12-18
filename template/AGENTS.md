@@ -50,7 +50,7 @@ Web estática en Astro 7, desplegada en un Worker de Cloudflare (plan Free) con 
 
 ### Pautas de interfaz
 
-Mínimos de cualquier web del sistema, sea cual sea su diseño. Un proyecto puede apartarse de una si su `dna/` lo justifica.
+Mínimos de cualquier web del sistema, sea cual sea su diseño. Un proyecto puede apartarse de una si su `dna/` lo justifica. Soluciones ya probadas (profundidad con giroscopio, correos protegidos, sprite de iconos, subrayados animados, contadores) y sus trampas: `node_modules/sansolea/RECETAS.md`.
 
 - Iconos en SVG, nunca caracteres como ↗ ★ × ‹ › + ← → (cada sistema y fuente los dibuja distinto, a veces como emoji). Cada icono se define una vez por página (`<symbol>` en un `<svg>` oculto al final de `<body>`) y se usa con `<svg><use href="#icon-…"/></svg>`. Enlace externo: nueva pestaña, icono de salida y texto oculto «(se abre en otra pestaña)».
 - Carruseles y tiras que no son infinitos: pasado el último, la flecha (o el avance automático) vuelve al primero, y antes del primero va al último.
