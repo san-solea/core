@@ -1,0 +1,32 @@
+# Copia cada cambio de ramas y etiquetas en GitLab (gitlab.com/seacomoseo/sansolea-core).
+# GitLab gratis no tiene espejo de entrada: se empuja desde aquí con una clave de despliegue
+# del proyecto de GitLab (secreto GITLAB_DEPLOY_KEY), que solo puede escribir en ese proyecto.
+name: GitLab
+
+on:
+  push:
+  delete:
+  workflow_dispatch:
+
+concurrency:
+  group: gitlab
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Espejo en GitLab
+        env:
+          KEY: ${{ secrets.GITLAB_DEPLOY_KEY }}
+          DEST: git@gitlab.com:seacomoseo/sansolea-core.git
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo 'gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf' > ~/.ssh/known_hosts
+          git clone --bare "https://github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+          git push --prune "$DEST" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'

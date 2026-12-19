@@ -1,6 +1,6 @@
 # sansolea
 
-Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.5: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia), espejo de Netlify y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [sansolea/demo](https://github.com/sansolea/demo)).
+Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.5: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia), espejo de Netlify y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [san-solea/demo](https://github.com/san-solea/demo)).
 
 Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI `cf`.
 
