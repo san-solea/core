@@ -16,8 +16,8 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
                   [--agency [--project "Nombre"] [--mails a,b] [--members u1,u2] [--analytics agency|client|none]]
                   [--rotate] [--verify-mails] [--only paso,paso]
       Cuenta y workers.dev, D1, migraciones, repositorio de GitHub, token de CI, dominio propio,
-      correo de Cloudflare y push. Sin --apply solo muestra el plan; repetir es seguro (busca antes
-      de crear). --production aplica el dominio (zona, Worker, 301 de www y de cada --alias): toca DNS.
+      correo de Cloudflare. No publica. Sin --apply solo muestra el plan; repetir es seguro (busca antes
+      de crear). --production permite registrar workers.dev y cambiar DNS (dominio, alias, correo y TXT de Search Console).
       --agency añade lo de la agencia (~/.config/solea/agency.json): equipos de GitHub, copia en
       GitLab, GA4 (de la agencia, del cliente o ninguna), Search Console, Drive, Gmail y correo de
       respaldo. Las opciones de dominio y agencia se guardan en provision.json con --apply.
@@ -96,7 +96,7 @@ async function main (argv: string[]): Promise<number> {
         git: !values['no-git']
       })
       console.log(`Proyecto «${project.name}» creado en ${project.root}.`)
-      console.log('Siguiente: pnpm db:migrate:local && pnpm dev; para publicarlo, solea provision (plan) y solea provision --apply.')
+      console.log('Siguiente: pnpm db:migrate:local && pnpm dev; revisa y confirma los archivos antes de provision --apply. Publicación separada en docs/despliegue.md.')
       return 0
     }
     case 'provision': {

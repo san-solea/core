@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { cloudflare, CliError, FILES, LOCAL_D1, readProject, run, setValue } from './project.ts'
 import type { Project } from './project.ts'
 import { migrate } from './commands.ts'
@@ -81,6 +79,7 @@ async function subdomain (ctx: Context) {
   if (!sub) {
     // The account's subdomain is the brand (the GitHub organization), like `<worker>.<brand>.workers.dev`.
     const wanted = project.repo.split('/')[0]?.toLowerCase() || project.name
+    if (!ctx.production) return ctx.need(`Registrar workers.dev «${wanted}» con --production --apply`)
     if (!ctx.apply) return ctx.todo(`registrar el subdominio workers.dev «${wanted}»`)
     sub = (await cloudflare<{ subdomain: string }>(`/accounts/${project.account}/workers/subdomain`, { method: 'PUT', body: { subdomain: wanted } })).subdomain
   }
@@ -166,23 +165,6 @@ async function ciToken (ctx: Context, manager: string | undefined) {
   ctx.done(`token «${name}» guardado como CLOUDFLARE_API_TOKEN${previous.length ? ` (${previous.length} anterior(es) borrado(s))` : ''}`)
 }
 
-function publish (ctx: Context) {
-  const { project } = ctx
-  // The CI installs with --frozen-lockfile.
-  if (!existsSync(join(project.root, 'pnpm-lock.yaml'))) throw new CliError('falta pnpm-lock.yaml: ejecuta pnpm install antes de publicar')
-  const dirty = git(project, ['status', '--porcelain']).stdout.trim()
-  const hasCommits = git(project, ['rev-parse', '--verify', 'HEAD'], true).status === 0
-  const unpushed = !hasCommits || git(project, ['rev-list', '--count', '@{u}..'], true).stdout.trim() !== '0'
-  if (!dirty && !unpushed) return ctx.done('nada que publicar')
-  if (!ctx.apply) return ctx.todo('commit y push a main (el CI despliega)')
-  if (dirty) {
-    git(project, ['add', '-A'])
-    git(project, ['commit', '--quiet', '-m', hasCommits ? 'solea provision: configuración del proyecto' : 'Proyecto nuevo con sansolea'])
-  }
-  git(project, ['push', '--quiet', '-u', 'origin', 'main'])
-  ctx.done(`publicado en ${project.repo}: el CI despliega en ${project.site}`)
-}
-
 const MODES: AnalyticsMode[] = ['agency', 'client', 'none']
 
 // Flags given now (saved in provision.json with --apply) over the saved ones.
@@ -214,8 +196,12 @@ export function productionHost (settings: Settings, site: string): string {
 }
 
 export async function provision (root: string, options: ProvisionOptions = {}): Promise<{ todos: number, manual: string[] }> {
-  if (options.account) setValue(root, FILES.cloudflare, /\baccountId:\s*'([^']*)'/, options.account)
+  if (options.apply) {
+    const status = run('git', ['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'], { cwd: root, capture: true })
+    if (status.stdout.trim()) throw new CliError('árbol de trabajo sucio: revisa y guarda los cambios antes de ejecutar --apply')
+  }
   const project = readProject(root)
+  if (options.account) project.account = options.account
   const saved = readSettings(root)
   const settings = mergeSettings(saved, options)
   const agency = options.agency ? readAgency() : null
@@ -268,8 +254,9 @@ export async function provision (root: string, options: ProvisionOptions = {}): 
     )
   }
   const only = options.only?.length ? options.only : null
-  const unknown = (only ?? []).filter(id => id !== 'publish' && !steps.some(([key]) => key === id))
-  if (unknown.length) throw new CliError(`pasos desconocidos: ${unknown.join(', ')} (hay: ${steps.map(([id]) => id).join(', ')}, publish)`)
+  const unknown = (only ?? []).filter(id => !steps.some(([key]) => key === id))
+  if (unknown.length) throw new CliError(`pasos desconocidos: ${unknown.join(', ')} (hay: ${steps.map(([id]) => id).join(', ')})`)
+  if (options.apply && options.account) setValue(root, FILES.cloudflare, /\baccountId:\s*'([^']*)'/, options.account)
   const failed: string[] = []
   for (const [id, title, step] of steps) {
     if (only && !only.includes(id)) continue
@@ -285,10 +272,6 @@ export async function provision (root: string, options: ProvisionOptions = {}): 
   }
   if (ctx.settingsChanged) {
     if (ctx.apply) { writeSettings(root, ctx.settings); console.log(`\n  ✓ ${SETTINGS_FILE} guardado`) } else ctx.todo(`guardar ${SETTINGS_FILE}`)
-  }
-  if (!only || only.includes('publish')) {
-    console.log('\n▸ Publicación')
-    publish(ctx)
   }
   const owner = project.repo.split('/')[0]
   ctx.need(`Si la organización ${owner} restringe las aplicaciones OAuth de GitHub, aprobar la del relay de Sveltia (si no, /admin/ no puede guardar).`)

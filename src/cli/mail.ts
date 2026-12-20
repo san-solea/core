@@ -55,10 +55,11 @@ async function temporaryToken (ctx: Context, zoneId: string, manager: string | u
 export async function mail (ctx: Context, manager: string | undefined) {
   const { project } = ctx
   if (!ctx.domain) return ctx.done('correo de Cloudflare: sin dominio propio todavía (avisos por la cuenta de /admin/mail/ o la compartida)')
+  if (!ctx.production) return ctx.need('Correo del dominio: --production --apply puede añadir MX, TXT y DKIM')
   const zone = ctx.domain.replace(/^www\./, '')
   const [found] = await cloudflare<Array<{ id: string }>>(`/zones?name=${zone}&account.id=${project.account}`)
   if (!found) return ctx.warn(`correo de Cloudflare: la zona ${zone} aún no está en la cuenta del proyecto (paso de producción)`)
-  const temporary = await temporaryToken(ctx, found.id, manager)
+  const temporary = await temporaryToken(ctx, found.id, ctx.apply ? manager : undefined)
   const token = temporary.token
   try {
     const subdomains = await cloudflare<Array<{ name: string, enabled: boolean }>>(`/zones/${found.id}/email/sending/subdomains`, { token })

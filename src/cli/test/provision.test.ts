@@ -1,3 +1,5 @@
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +9,8 @@ import { clientName, fill, readMeasurementId, writeMeasurementId } from '../agen
 import { recipientsReport } from '../mail.ts'
 import { hosts, redirectRule, sameRedirect } from '../production.ts'
 import { formRecipients, hasBinding, setBinding } from '../project.ts'
-import { mergeSettings, productionHost } from '../provision.ts'
+import { create } from '../commands.ts'
+import { mergeSettings, productionHost, provision } from '../provision.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'solea-provision-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
@@ -101,4 +104,45 @@ describe('agency helpers', () => {
     const report = recipientsReport(['a@x.es', 'b@x.es', 'c@x.es'], [{ email: 'A@x.es', verified: '2026-01-01' }, { email: 'b@x.es', verified: null }])
     assert.deepEqual(report, { verified: ['a@x.es'], waiting: ['b@x.es'], missing: ['c@x.es'] })
   })
+})
+
+it('stops before writes on dirty trees and never publishes or changes DNS by default', async t => {
+  const root = join(temp, 'safe')
+  create({ dir: root, email: 'test@example.org', repo: 'org/web', account: 'original', git: false, install: false })
+  let dirty = true
+  const commands: string[] = []
+  const spawn = t.mock.method(childProcess, 'spawnSync', (command: string, args: string[]) => {
+    commands.push([command, ...args].join(' '))
+    const stdout = args[0] === 'status' && dirty ? '?? private'
+      : args[0] === 'secret' ? '[{"name":"CLOUDFLARE_API_TOKEN"}]' : ''
+    return { status: 0, stdout, stderr: '' }
+  })
+  syncBuiltinESMExports()
+  const token = process.env.CLOUDFLARE_API_TOKEN
+  process.env.CLOUDFLARE_API_TOKEN = 'fake'
+  t.after(() => {
+    spawn.mock.restore()
+    syncBuiltinESMExports()
+    if (token === undefined) delete process.env.CLOUDFLARE_API_TOKEN
+    else process.env.CLOUDFLARE_API_TOKEN = token
+  })
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push(`${init.method} ${url}`)
+    const result = url.includes('/zones?') ? [{ id: 'zone', status: 'pending' }]
+      : url.includes('/d1/database?') ? [{ name: 'safe', uuid: 'local' }] : {}
+    return Response.json({ success: true, result })
+  })
+  const options = { apply: true, account: 'new', domain: 'example.org' }
+  await assert.rejects(provision(root, options), /sucio/)
+  assert.match(readFileSync(join(root, 'cloudflare.config.ts'), 'utf8'), /'original'/)
+  assert.equal(calls.length, 0)
+  assert.equal(commands.length, 1)
+  dirty = false
+  await assert.rejects(provision(root, { ...options, only: ['publish'] }), /desconocidos/)
+  await provision(root, options)
+  assert.ok(calls.some(call => call.includes('/zones?')))
+  assert.ok(calls.every(call => call.startsWith('GET ')), calls.join('\n'))
+  assert.match(commands.join('\n'), /gh repo view/)
+  assert.doesNotMatch(commands.join('\n'), /^git (?!status |remote get-url )/m)
 })

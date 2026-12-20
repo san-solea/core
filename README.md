@@ -25,17 +25,19 @@ pnpm db:migrate:local && pnpm dev
 
 La plantilla trae Tailwind 4 con los tokens del sistema de diseño en `src/styles/global.css`, layout con `<Seo>`, inicio, contacto, blog editable desde `/admin/`, aviso legal y privacidad, 404, i18n de Astro preparado (español sin prefijo), `AGENTS.md` y `dna/` para el contexto de negocio y marca, y el workflow de despliegue.
 
-Publicarlo (crea lo que falte y se puede repetir; sin `--apply` solo enseña el plan):
+Preparar recursos con el árbol Git limpio, tras revisar y confirmar los archivos del proyecto. Sin `--apply` solo se muestra el plan.
 
 ```sh
 CLOUDFLARE_API_TOKEN=… pnpm exec solea provision --apply
 ```
 
-Comprueba la cuenta y el subdominio `workers.dev` (y ajusta `site`), crea la D1 y escribe su ID en `cloudflare.config.ts`, aplica las migraciones, crea el repositorio privado de GitHub (con `gh`), crea un token de Cloudflare solo para el CI y lo guarda como secreto `CLOUDFLARE_API_TOKEN`, y hace el primer push. El CI despliega: la KV se crea en el primer despliegue y el secreto `FORMS_GRANT_KEY` se genera en ese momento. Si el token que crea tokens es otro, va en `CLOUDFLARE_TOKEN_MANAGER`.
+Comprueba la cuenta y el subdominio `workers.dev` (y ajusta `site`), crea la D1 y escribe su ID en `cloudflare.config.ts`, aplica las migraciones, crea el repositorio privado de GitHub (con `gh`), crea un token de Cloudflare solo para el CI y lo guarda como secreto `CLOUDFLARE_API_TOKEN`. Registrar workers.dev requiere `--production --apply`.
+
+**Publicación explícita.** Revisa el diff, confirma solo los archivos aprobados y comprueba el remoto. Con autorización, un push a `main` activa el workflow si Actions está habilitado. El CI despliega: la KV se crea en el primer despliegue y el secreto `FORMS_GRANT_KEY` se genera en ese momento. Si el token que crea tokens es otro, va en `CLOUDFLARE_TOKEN_MANAGER`.
 
 Todos los pasos buscan antes de crear (por nombre o por ID), así que repetir nunca duplica. Lo que no se puede hacer solo queda en «A mano».
 
-**Dominio propio** (`--domain ejemplo.es`, y `--alias viejo.ejemplo.es` para otros hosts de la zona; se guardan en `provision.json`). Sin `--production` solo comprueba y lo pendiente queda en «A mano», porque toca DNS. Con `--production --apply`: crea la zona si falta (y dice qué DNS poner en el registrador), apunta el host canónico al Worker, responde 301 desde el otro (`www` o sin `www`) y desde cada alias (registro AAAA `100::` con proxy y una única regla de redirección que conserva ruta y query) y, cuando el Worker ya responde en el dominio, cambia `site`. Con la zona en la cuenta, activa Cloudflare Email Sending en el dominio y añade `MAIL_SEND` y `MAIL_CLOUDFLARE` (`forms@dominio`); con `--verify-mails` manda la verificación de Cloudflare a los destinatarios de los formularios (en Workers Free solo esos reciben por Cloudflare; es un correo al cliente).
+**Dominio propio** (`--domain ejemplo.es`, y `--alias viejo.ejemplo.es` para otros hosts de la zona; se guardan en `provision.json`). Sin `--production` solo comprueba y lo pendiente queda en «A mano», porque toca DNS. Con `--production --apply`: crea la zona si falta (y dice qué DNS poner en el registrador), apunta el host canónico al Worker, responde 301 desde el otro (`www` o sin `www`) y desde cada alias (registro AAAA `100::` con proxy y una única regla de redirección que conserva ruta y query) y, cuando el Worker ya responde en el dominio, cambia `site`. Solo con `--production --apply` y la zona en la cuenta, activa Cloudflare Email Sending en el dominio y añade `MAIL_SEND` y `MAIL_CLOUDFLARE` (`forms@dominio`); con `--verify-mails` manda la verificación de Cloudflare a los destinatarios de los formularios (en Workers Free solo esos reciben por Cloudflare; es un correo al cliente).
 
 **Espejo de Netlify** (`--netlify sitio`, se guarda en `provision.json` como `netlify.site`): el mismo sitio estático en `sitio.netlify.app` (o en el dominio, si el DNS apunta a Netlify, p. ej. para clientes afectados por los bloqueos de Cloudflare en España), con `/api/*` reenviado al Worker con firma: formularios y paneles siguen viviendo solo en el Worker, que valida la firma (`SANSOUL_PROXY_SECRET`) y usa la IP real del visitante. El paso crea el sitio sin Git, guarda el token de Netlify como secreto `NETLIFY_AUTH_TOKEN` (de `NETLIFY_AUTH_TOKEN` en el entorno o de `netlify.secret` en la configuración de agencia, con `{site}` como comodín), genera la firma una sola vez en los dos lados (no se rota: para rotarla, borrar la variable en Netlify y repetir), la declara en `cloudflare.config.ts` y añade al workflow la recuperación programada. Después, el CI publica en cada push con `solea mirror`. Límites de Netlify:
 
@@ -54,7 +56,7 @@ Todos los pasos buscan antes de crear (por nombre o por ID), así que repetir nu
 - `drive`: notas y hoja de accesos del cliente (`--project "Nombre"`) desde las plantillas de la agencia, compartida con `--mails`.
 - `gmail` y `shared-mail`: secretos del Worker para «Conectar Gmail» (cliente OAuth compartido) y la cuenta de respaldo (`MAIL_SHARED`, clave de Resend solo de envío). Necesitan el Worker: tras el primer despliegue, repetir.
 
-`--only paso,paso` limita los pasos (`publish` incluido) y `--rotate` regenera el token de CI, la clave de GitLab y los secretos compartidos.
+`--only paso,paso` limita los pasos (ya no existe `publish`) y `--rotate` regenera el token de CI, la clave de GitLab y los secretos compartidos.
 
 Otras órdenes de `solea`:
 
