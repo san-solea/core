@@ -1,6 +1,8 @@
 // Run from the newly installed project, before any changes to the template.
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 const pkg = process.argv[2] ?? 'node_modules/sansolea'
@@ -21,4 +23,17 @@ for (const base of ['.', pkg]) {
       if (!/^[a-z]+:/i.test(href)) assert.ok(existsSync(resolve(dirname(path), href)), path + ' → ' + href)
     }
   }
+}
+
+// An old site may have local edits even inside the former managed section.
+const legacy = mkdtempSync(join(tmpdir(), 'solea-legacy-'))
+try {
+  const file = join(legacy, 'AGENTS.md')
+  writeFileSync(file, 'Inicio\r\n<!-- sansolea:inicio — gestionado -->\r\nLocal\r\n<!-- sansolea:fin -->\r\nFin')
+  for (let pass = 0; pass < 2; pass++) {
+    execFileSync(process.execPath, [resolve(pkg, 'docs/migrar-agentes.mjs')], { cwd: legacy, stdio: 'inherit' })
+    assert.equal(read(file), 'Inicio\r\nLocal\r\nFin')
+  }
+} finally {
+  rmSync(legacy, { recursive: true, force: true })
 }
