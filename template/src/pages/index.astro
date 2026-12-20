@@ -10,11 +10,11 @@ const origin = Astro.site!.origin
   description={site.description}
   jsonLd={[schema.webSite({ name: site.name, url: origin, lang: 'es' }), schema.organization({ name: site.name, url: origin })]}
 >
-  <section class="py-16">
-    <h1 class="font-display text-4xl font-bold">{site.name}</h1>
-    <p class="mt-4 max-w-prose text-lg text-muted">{site.description}</p>
+  <section>
+    <h1>{site.name}</h1>
+    <p class="max-w-prose">{site.description}</p>
     <p class="mt-8">
-      <a href="/contacto/" class="inline-block rounded bg-brand px-5 py-3 text-brand-contrast no-underline">Escríbenos</a>
+      <a href="/contacto/">Escríbenos</a>
     </p>
   </section>
 </Base>

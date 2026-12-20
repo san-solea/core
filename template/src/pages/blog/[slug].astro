@@ -26,8 +26,8 @@ const home = new URL('/', Astro.site).href
     schema.breadcrumbs([{ name: 'Inicio', url: home }, { name: 'Blog', url: new URL('/blog/', home).href }, { name: post.data.title, url }])
   ]}
 >
-  <article class="content max-w-prose">
-    <h1 class="font-display text-3xl font-bold">{post.data.title}</h1>
+  <article class="max-w-prose">
+    <h1>{post.data.title}</h1>
     <Content />
   </article>
 </Base>

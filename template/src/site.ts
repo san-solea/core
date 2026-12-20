@@ -19,7 +19,8 @@ export const legal = {
   owner: '',
   taxId: '',
   address: '',
-  email: '@@email@@'
+  // Dirección pública aprobada, independiente del destinatario del formulario.
+  email: ''
 }
 
 // Textos de la interfaz por idioma. Al añadir un idioma, añadir aquí su bloque.

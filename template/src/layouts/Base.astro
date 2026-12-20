@@ -32,7 +32,6 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <Seo
       title={title}
       description={description}
@@ -49,9 +48,9 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
   </head>
   <body class="min-h-dvh flex flex-col">
     <a href="#contenido" class="sr-only focus:not-sr-only focus:absolute focus:p-2">{text.skip}</a>
-    <header class="border-b border-line">
+    <header>
       <nav aria-label={text.menu} class="mx-auto flex max-w-5xl flex-wrap items-center gap-6 p-4">
-        <a href="/" class="mr-auto font-display text-lg font-semibold text-ink no-underline">{site.name}</a>
+        <a href="/" class="mr-auto">{site.name}</a>
         {nav.slice(1).map(item => (
           <a href={item.href} aria-current={current(item.href) ? 'page' : undefined}>{item.label}</a>
         ))}
@@ -60,8 +59,8 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
     <main id="contenido" class="mx-auto w-full max-w-5xl flex-1 p-4">
       <slot />
     </main>
-    <footer class="border-t border-line">
-      <div class="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 p-4 text-sm text-muted">
+    <footer>
+      <div class="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 p-4">
         <p class="mr-auto">© {new Date().getFullYear()} {site.name}</p>
         <a href="/aviso-legal/">{text.legal}</a>
         <a href="/privacidad/">{text.privacy}</a>
