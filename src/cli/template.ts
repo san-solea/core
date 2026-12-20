@@ -46,21 +46,7 @@ export function copyTemplate (destination: string, values: Values, dir = TEMPLAT
   return written
 }
 
-// Files `solea update` owns: whole files, or a marked block inside a file the project also edits.
 export const MANAGED_FILES = ['.github/workflows/deploy.yml']
-export const MANAGED_BLOCKS = ['AGENTS.md']
-const BLOCK = /<!-- sansolea:inicio[\s\S]*?<!-- sansolea:fin -->/
-
-export function extractBlock (text: string): string | null {
-  return BLOCK.exec(text)?.[0] ?? null
-}
-
-// Replace the managed block, or append it when the file has none.
-export function replaceBlock (text: string, block: string): string {
-  if (BLOCK.test(text)) return text.replace(BLOCK, () => block)
-  const head = text.replace(/\s*$/, '')
-  return head ? `${head}\n\n${block}\n` : `${block}\n`
-}
 
 // Netlify mirror catch-up, only in projects with a mirror (every 6 h: a few
 // seconds of Actions when there is nothing to publish).
@@ -86,14 +72,6 @@ export function planUpdate (root: string, settings: Settings = readSettings(root
     const next = render(readFileSync(join(dir, file), 'utf8'), workflowValues(settings))
     const path = join(root, file)
     if (!existsSync(path) || readFileSync(path, 'utf8') !== next) plans.push({ file, next })
-  }
-  for (const file of MANAGED_BLOCKS) {
-    const block = extractBlock(readFileSync(join(dir, file), 'utf8'))
-    if (!block) throw new Error(`plantilla: ${file} sin bloque gestionado`)
-    const path = join(root, file)
-    const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
-    const next = replaceBlock(current, block)
-    if (next !== current) plans.push({ file, next })
   }
   return plans
 }

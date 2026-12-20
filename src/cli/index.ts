@@ -32,7 +32,7 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       decide primero y solo compila si publica. Sin provision.json netlify o sin token, nada.
   solea lighthouse [URL…] [--min 95] [--runs 3]
       Lighthouse sobre el sitio desplegado (URLs del sitemap si no se indican).
-  solea update [--check]            Archivos gestionados (workflow y bloque de AGENTS.md).
+  solea update [--check]            Actualiza solo el workflow. --check informa sin escribir.
   solea eject                       Copia el paquete a vendor/sansolea y deja de depender de npm.
 `
 

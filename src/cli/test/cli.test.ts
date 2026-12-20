@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { create, fetchWhenReady, pickUrls, slug, update } from '../commands.ts'
 import { LOCAL_D1, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
-import { extractBlock, planUpdate, render, replaceBlock, templateFiles } from '../template.ts'
+import { planUpdate, render, templateFiles } from '../template.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'solea-test-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
@@ -21,17 +21,6 @@ describe('template', () => {
     const files = templateFiles()
     for (const file of ['AGENTS.md', '.github/workflows/deploy.yml', 'gitignore', 'cloudflare.config.ts', 'src/worker.ts']) assert.ok(files.includes(file), file)
     assert.ok(!files.includes('.gitignore'))
-  })
-
-  it('replaces or appends the managed block', () => {
-    const block = '<!-- sansolea:inicio x -->\nnuevo\n<!-- sansolea:fin -->'
-    const text = '# Mío\n\n<!-- sansolea:inicio y -->\nviejo\n<!-- sansolea:fin -->\n\nMás mío\n'
-    assert.equal(replaceBlock(text, block), '# Mío\n\n<!-- sansolea:inicio x -->\nnuevo\n<!-- sansolea:fin -->\n\nMás mío\n')
-    assert.equal(replaceBlock('# Mío\n', block), `# Mío\n\n${block}\n`)
-    assert.equal(replaceBlock('', block), `${block}\n`)
-    assert.equal(extractBlock(text)?.includes('viejo'), true)
-    // `$` in the block must not be read as a replacement pattern.
-    assert.equal(replaceBlock(text, '<!-- sansolea:inicio -->$&<!-- sansolea:fin -->').includes('$&'), true)
   })
 })
 
@@ -94,16 +83,21 @@ describe('create and update', () => {
     assert.throws(() => create({ dir: join(temp, 'otra'), install: false, git: false }), /--email/)
   })
 
-  it('updates only the managed files and keeps the project part of AGENTS.md', () => {
+  it('leaves legacy blocks, local instructions and absent files alone', () => {
     assert.deepEqual(planUpdate(dir), [])
     const agents = join(dir, 'AGENTS.md')
-    writeFileSync(agents, readFileSync(agents, 'utf8').replace('Añade aquí', 'Nota propia. Añade aquí').replace('## Sistema (sansolea)', '## Sistema viejo'))
+    const legacy = '# Propio\n<!-- sansolea:inicio -->\nLocal\n<!-- sansolea:fin -->\nFinal'
+    writeFileSync(agents, legacy)
     writeFileSync(join(dir, '.github/workflows/deploy.yml'), 'viejo')
-    assert.deepEqual(update(dir, { check: true }).sort(), ['.github/workflows/deploy.yml', 'AGENTS.md'])
+    assert.deepEqual(update(dir, { check: true }), ['.github/workflows/deploy.yml'])
     update(dir)
-    const text = readFileSync(agents, 'utf8')
-    assert.ok(text.includes('Nota propia.') && text.includes('## Sistema (sansolea)') && !text.includes('Sistema viejo'))
-    assert.deepEqual(update(dir, { check: true }), [])
+    assert.equal(readFileSync(agents, 'utf8'), legacy)
+    writeFileSync(agents, '# Solo proyecto')
+    assert.deepEqual(update(dir), [])
+    assert.equal(readFileSync(agents, 'utf8'), '# Solo proyecto')
+    rmSync(agents)
+    assert.deepEqual(update(dir), [])
+    assert.ok(!existsSync(agents))
   })
 
   it('writes provisioned values back into the sources', () => {

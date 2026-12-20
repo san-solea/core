@@ -49,6 +49,7 @@ jobs:
           cd web
           node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json')); p.dependencies.sansolea = 'file:' + require('path').resolve('..', fs.readdirSync('..').find(f => /^sansolea-.*\.tgz$/.test(f))); fs.writeFileSync('package.json', JSON.stringify(p, null, 2))"
           pnpm install --no-frozen-lockfile
+          node "$GITHUB_WORKSPACE/src/cli/test/packed-docs.mjs"
           pnpm check
           pnpm build
           pnpm db:migrate:local

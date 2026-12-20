@@ -1,5 +1,7 @@
 # sansolea
 
+Para agentes en el proyecto, contenido, marca o diseño → `dna/index.md`. Formularios, correo, CMS, SEO y despliegue → [índice técnico](docs/index.md) en `node_modules/sansolea/docs/index.md` o, tras eject, `vendor/sansolea/docs/index.md`.
+
 Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.5: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia), espejo de Netlify y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [san-solea/demo](https://github.com/san-solea/demo)).
 
 Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI `cf`.
@@ -23,7 +25,7 @@ cd mi-web
 pnpm db:migrate:local && pnpm dev
 ```
 
-La plantilla trae Tailwind 4 con los tokens del sistema de diseño en `src/styles/global.css`, layout con `<Seo>`, inicio, contacto, blog editable desde `/admin/`, aviso legal y privacidad, 404, i18n de Astro preparado (español sin prefijo), `AGENTS.md` y `dna/` para el contexto de negocio y marca, y el workflow de despliegue.
+La plantilla trae Tailwind 4 con estilos de partida en `src/styles/global.css`, layout con `<Seo>`, inicio, contacto, blog editable desde `/admin/`, aviso legal y privacidad, 404, i18n de Astro preparado (español sin prefijo), `AGENTS.md` y `dna/` para el contexto de negocio y marca, y el workflow de despliegue.
 
 Preparar recursos con el árbol Git limpio, tras revisar y confirmar los archivos del proyecto. Sin `--apply` solo se muestra el plan.
 
@@ -64,7 +66,7 @@ Otras órdenes de `solea`:
 - `deploy`: `check`, `build`, migraciones y `cf deploy` (lo ejecuta el CI).
 - `mirror [--catch-up]`: espejo de Netlify de lo ya compilado (lo ejecuta el CI tras `deploy`; `--catch-up`, desde la recuperación programada, decide antes de compilar). Sin `netlify` en `provision.json` o sin token, no hace nada.
 - `lighthouse [URL…]`: Lighthouse sobre el sitio desplegado (mediana de 3 ejecuciones, mínimo 95; sin URLs, las toma del sitemap).
-- `update [--check]`: reescribe los archivos que gestiona el paquete (el workflow y el bloque marcado de `AGENTS.md`).
+- `update [--check]`: gestiona solo el workflow. Para sitios anteriores sigue la [migración](docs/migracion.md).
 - `eject`: copia el paquete a `vendor/sansolea` para que el proyecto no dependa de npm.
 
 ## Uso
@@ -143,6 +145,6 @@ Eventos de contacto: clics en enlaces de teléfono, WhatsApp, correo y mapas, el
 
 ## Desarrollo
 
-`pnpm typecheck`, `pnpm test` (Vitest dentro de workerd y, para la CLI, `node --test`) y `pnpm build`. El CI crea además un proyecto desde la plantilla empaquetada y lo compila. Los README de [formularios](src/server/forms/README.md) y [correo](src/server/mail/README.md) conservan referencias al contexto original de SanSoul, de donde procede el backend.
+`pnpm typecheck`, `pnpm test` (Vitest dentro de workerd y, para la CLI, `node --test`) y `pnpm build`. El CI crea además un proyecto desde la plantilla empaquetada y lo compila. Consulta [formularios](docs/formularios.md) y [correo](docs/correo.md).
 
 Licencia MIT.
