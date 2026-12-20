@@ -421,17 +421,22 @@ describe('delivery failures and leases', () => {
     assert.equal(google.state.sent.length, 0)
   })
 
-  test('rate-limited sends retry with backoff', async () => {
+  test('a client replay during backoff and repeated dispatch deliver just once', async () => {
     google.state.sendMode = '429'
-    const { id } = await send([['Email', 'a@example.org']], footer)
+    const { id, body } = await send([['Email', 'a@example.org']], footer)
     assert.deepEqual([(await job(id, 'owner')).state, (await job(id, 'owner')).attempts], ['pending', 1])
+    const replay = await send([['Email', 'a@example.org']], { ...footer, id, urlencoded: true })
+    assert.deepEqual(replay.body, body)
+    assert.equal((await jobs(id)).length, 1)
     google.state.sendMode = 'ok'
     await worker.fetch(adminRequest('dispatch'), env)
     assert.equal(google.state.sent.length, 0, 'not due yet')
     clock += 61000
     await worker.fetch(adminRequest('dispatch'), env)
     assert.equal((await job(id, 'owner')).state, 'sent')
+    await worker.fetch(adminRequest('dispatch'), env)
     assert.equal(google.state.sent.length, 1)
+    assert.equal((await job(id, 'owner')).attempts, 2)
   })
 
   test('a lease that expires during the provider call is held, and the late result cannot overwrite it', async () => {
