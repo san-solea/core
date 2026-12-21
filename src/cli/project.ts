@@ -70,7 +70,11 @@ export function setValue (root: string, file: string, pattern: RegExp, value: st
   const path = join(root, file)
   if (!existsSync(path)) return false
   const text = readFileSync(path, 'utf8')
-  const next = text.replace(pattern, (whole, current: string) => whole.replace(current, value))
+  // By the group's own position: an empty value ('') would match at the start of the whole match.
+  const match = new RegExp(pattern.source, pattern.flags.replace('g', '') + 'd').exec(text)
+  const span = match?.indices?.[1]
+  if (!span) return false
+  const next = text.slice(0, span[0]) + value + text.slice(span[1])
   if (next === text) return false
   writeFileSync(path, next)
   return true

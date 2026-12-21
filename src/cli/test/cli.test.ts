@@ -107,6 +107,12 @@ describe('create and update', () => {
     assert.equal(project.d1, 'real-id')
     assert.equal(project.site, 'https://mi-web.org.workers.dev/')
     assert.ok(existsSync(join(dir, '.gitignore')))
+    // An empty value is replaced in place, and `$` in the new value is literal.
+    const config = join(dir, 'cloudflare.config.ts')
+    writeFileSync(config, readFileSync(config, 'utf8').replace(/\baccountId:\s*'[^']*'/, "accountId: ''"))
+    assert.ok(setValue(dir, 'cloudflare.config.ts', /\baccountId:\s*'([^']*)'/, 'abc$&123'))
+    assert.match(readFileSync(config, 'utf8'), /^ {2}accountId: 'abc\$&123',$/m)
+    assert.equal(readProject(dir).account, 'abc$&123')
   })
 })
 
