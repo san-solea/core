@@ -96,7 +96,7 @@ async function main (argv: string[]): Promise<number> {
         git: !values['no-git']
       })
       console.log(`Proyecto «${project.name}» creado en ${project.root}.`)
-      console.log('Siguiente: pnpm db:migrate:local && pnpm dev; revisa y confirma los archivos antes de provision --apply. Publicación separada en docs/despliegue.md.')
+      console.log('Siguiente: pnpm db:migrate:local && pnpm dev; revisa y confirma los archivos antes de provision --apply. Publicación separada: node_modules/sansolea/docs/despliegue.md.')
       return 0
     }
     case 'provision': {
