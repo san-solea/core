@@ -162,6 +162,7 @@ test('runSeoBuild writes the files, keeps the project\'s own and fails on errors
 })
 
 test('schema builders drop empty fields and serialization cannot close the script tag', () => {
+  assert.equal('email' in schema.organization({ name: 'X', url: ORIGIN, email: 'a@b.es' } as never), false)
   const org = schema.organization({ type: 'Dentist', name: 'Clínica', url: ORIGIN, address: { locality: 'Zaragoza' }, geo: { latitude: 41.6, longitude: -0.9 } })
   assert.deepEqual(org, { '@context': 'https://schema.org', '@type': 'Dentist', name: 'Clínica', url: ORIGIN, address: { '@type': 'PostalAddress', addressLocality: 'Zaragoza' }, geo: { '@type': 'GeoCoordinates', latitude: 41.6, longitude: -0.9 } })
   assert.equal(schema.breadcrumbs([{ name: 'Inicio', url: ORIGIN }, { name: 'Blog', url: `${ORIGIN}/blog/` }])['itemListElement' as never] !== undefined, true)

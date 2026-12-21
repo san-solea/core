@@ -17,3 +17,8 @@ export function decodeEmail (encoded: string): string {
 }
 
 export const reversedEmail = reverse
+
+// `mailto:` with the reserved characters of the address encoded (RFC 6068).
+export function mailtoHref (address: string): string {
+  return 'mailto:' + encodeURIComponent(address).replace(/%40/g, '@')
+}

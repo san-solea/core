@@ -4,7 +4,7 @@ Separa la dirección pública de `legal.email` en `src/site.ts` de los destinos 
 
 ## Dirección visible
 
-Pinta cualquier correo visible con `<Email address="…" />` (`sansolea/astro/Email.astro`), también en el aviso legal y la privacidad. El HTML la lleva al revés y en base64; sin JavaScript se lee al derecho, y con JavaScript queda escrita bien y con su `mailto:` (abre la aplicación de correo y la analítica la cuenta como `email_send`). Nunca la pongas en claro, en un `href="mailto:"`, en JSON-LD (`organization({ email })`) ni en otro atributo. El componente no impone estilo: pasa `class` o un texto propio (`<Email address="…">Escríbenos</Email>`). Un menú de copiar y abrir se monta encima con el mismo `data-email` (`encodeEmail` y `decodeEmail` en `sansolea/astro/client/email`). Al verificar, busca la dirección y su dominio en `dist/`: no debe aparecer.
+Pinta cualquier correo visible con `<Email address="…" />` (`sansolea/astro/Email.astro`), también en el aviso legal y la privacidad. El HTML la lleva al revés y en base64; sin JavaScript se lee al derecho, y con JavaScript queda escrita bien y con su `mailto:` (abre la aplicación de correo y la analítica la cuenta como `email_send`). Nunca la pongas en claro, en un `href="mailto:"`, en JSON-LD (`organization()` descarta `email`) ni en otro atributo. El componente no impone estilo: pasa `class` o un texto propio (`<Email address="…">Escríbenos</Email>`). Un menú de copiar y abrir se monta encima con el mismo `data-email` (`encodeEmail`, `decodeEmail` y `mailtoHref` en `sansolea/astro/client/email`). Sin JavaScript, un texto propio no muestra la dirección: úsalo solo donde la dirección ya esté visible. Al verificar, busca la dirección y su dominio en `dist/`: no debe aparecer.
 
 ## Remitente
 

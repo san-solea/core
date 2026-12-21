@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
 import { matchesCondition } from '../client/conditions.ts'
-import { decodeEmail, encodeEmail } from '../client/email.ts'
+import { decodeEmail, encodeEmail, mailtoHref } from '../client/email.ts'
 import { messagesFor } from '../client/messages.ts'
 import { isDefinitive, isExpired } from '../client/pending.ts'
 
@@ -12,6 +12,8 @@ describe('client helpers', () => {
       assert.equal(decodeEmail(encoded), address)
       assert.ok(!encoded.includes('@') && !encoded.includes(address.split('@')[1]))
     }
+    assert.equal(mailtoHref('hola@ejemplo.com'), 'mailto:hola@ejemplo.com')
+    assert.equal(mailtoHref('a?b#c%d@x.es'), 'mailto:a%3Fb%23c%25d@x.es')
   })
 
   test('conditions: OR of AND groups, braces optional, empty never matches', () => {

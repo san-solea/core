@@ -18,7 +18,7 @@ export interface OrganizationInput {
   logo?: string
   description?: string
   telephone?: string
-  email?: string
+  // No `email`: the markup would publish it in clear (use `<Email>` on the page).
   // Profiles: Instagram, LinkedIn, Google Business Profile...
   sameAs?: string[]
   address?: { street?: string, locality?: string, region?: string, postalCode?: string, country?: string }
@@ -29,7 +29,8 @@ export interface OrganizationInput {
 }
 
 export function organization (input: OrganizationInput): JsonLd {
-  const { type = 'Organization', address, geo, ...rest } = input
+  // Dropped even if an untyped caller passes it.
+  const { type = 'Organization', address, geo, email: _email, ...rest } = input as OrganizationInput & { email?: unknown }
   return clean({
     '@context': 'https://schema.org',
     '@type': type,

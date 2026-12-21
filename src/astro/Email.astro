@@ -13,13 +13,15 @@ const own = Astro.slots.has('default')
 ---
 <a {...attrs} data-email={encodeEmail(address)} data-email-text={own ? 'own' : undefined}>{own ? <slot /> : reversedEmail(address)}</a>
 <script>
-  import { decodeEmail } from './client/email.ts'
+  import { decodeEmail, mailtoHref } from './client/email.ts'
   // Elements with their own text (`data-email-text="own"`) keep it and only get the link.
   const reveal = () => {
     for (const element of document.querySelectorAll<HTMLAnchorElement>('a[data-email]:not([data-email-ready])')) {
-      const address = decodeEmail(element.dataset.email!)
+      let address
+      // A broken value must not stop the rest of the page.
+      try { address = decodeEmail(element.dataset.email!) } catch { continue }
       if (element.dataset.emailText !== 'own') element.textContent = address
-      element.href = `mailto:${address}`
+      element.href = mailtoHref(address)
       element.dataset.emailReady = ''
     }
   }
