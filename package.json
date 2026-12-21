@@ -46,6 +46,8 @@
       "default": "./dist/astro/endpoint.js"
     },
     "./astro/Form.astro": "./src/astro/Form.astro",
+    "./astro/Email.astro": "./src/astro/Email.astro",
+    "./astro/client/email": "./src/astro/client/email.ts",
     "./astro/admin/index.astro": "./src/astro/admin/index.astro",
     "./astro/admin/forms.astro": "./src/astro/admin/forms.astro",
     "./astro/admin/mail.astro": "./src/astro/admin/mail.astro",
@@ -63,6 +65,7 @@
     "dist",
     "template",
     "src/astro/Form.astro",
+    "src/astro/Email.astro",
     "src/astro/Seo.astro",
     "src/astro/Analytics.astro",
     "src/astro/client",

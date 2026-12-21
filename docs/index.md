@@ -3,7 +3,7 @@
 Abre solo el tema que afecta a tu cambio. Las rutas de código parten de la raíz del proyecto.
 
 - [Formularios](formularios.md) · campos, validación, persistencia y reintentos.
-- [Correo](correo.md) · remitentes, entregas pendientes y dirección pública.
+- [Correo](correo.md) · remitentes, entregas pendientes y dirección pública protegida (`<Email>`).
 - [CMS](cms.md) · colecciones, medios y permisos de los paneles.
 - [SEO](seo.md) · metadatos, indexación y auditoría del HTML.
 - [Interfaz](interfaz.md) · accesibilidad, movimiento y pruebas.

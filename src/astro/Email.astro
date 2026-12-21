@@ -1,0 +1,33 @@
+---
+// Email address protected from harvesters, which read the HTML without running
+// JavaScript (see `client/email.ts`). A link without imposed style: each site
+// dresses it with `class`; a copy/open menu, if wanted, is built on top with
+// the same `data-email`. With a default slot, that text is shown instead of
+// the address (e.g. «Escríbenos»).
+import type { HTMLAttributes } from 'astro/types'
+import { encodeEmail, reversedEmail } from './client/email.ts'
+
+interface Props extends Omit<HTMLAttributes<'a'>, 'href'> { address: string }
+const { address, ...attrs } = Astro.props
+const own = Astro.slots.has('default')
+---
+<a {...attrs} data-email={encodeEmail(address)} data-email-text={own ? 'own' : undefined}>{own ? <slot /> : reversedEmail(address)}</a>
+<script>
+  import { decodeEmail } from './client/email.ts'
+  // Elements with their own text (`data-email-text="own"`) keep it and only get the link.
+  const reveal = () => {
+    for (const element of document.querySelectorAll<HTMLAnchorElement>('a[data-email]:not([data-email-ready])')) {
+      const address = decodeEmail(element.dataset.email!)
+      if (element.dataset.emailText !== 'own') element.textContent = address
+      element.href = `mailto:${address}`
+      element.dataset.emailReady = ''
+    }
+  }
+  reveal()
+  document.addEventListener('astro:page-load', reveal)
+</script>
+<style is:global>
+  /* Without JavaScript the reversed text reads the right way round; in one
+     box, because a line break would swap the order of the pieces. */
+  :where(a[data-email]:not([data-email-ready]):not([data-email-text])) { unicode-bidi: bidi-override; direction: rtl; display: inline-block; white-space: nowrap; }
+</style>

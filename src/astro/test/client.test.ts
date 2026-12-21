@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
 import { matchesCondition } from '../client/conditions.ts'
+import { decodeEmail, encodeEmail } from '../client/email.ts'
 import { messagesFor } from '../client/messages.ts'
 import { isDefinitive, isExpired } from '../client/pending.ts'
 
 describe('client helpers', () => {
+  test('protected email: round trip, international addresses, never in clear', () => {
+    for (const address of ['hola@ejemplo.com', 'juan.pérez@ñandú.es']) {
+      const encoded = encodeEmail(address)
+      assert.equal(decodeEmail(encoded), address)
+      assert.ok(!encoded.includes('@') && !encoded.includes(address.split('@')[1]))
+    }
+  })
+
   test('conditions: OR of AND groups, braces optional, empty never matches', () => {
     const has = (...names: string[]) => (name: string) => names.includes(name)
     assert.equal(matchesCondition('{a} && {b}', has('a', 'b')), true)
