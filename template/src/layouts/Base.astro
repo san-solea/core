@@ -60,7 +60,7 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
       <slot />
     </main>
     <footer>
-      <div class="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 p-4">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-baseline gap-x-6 gap-y-2 p-4">
         <p class="mr-auto">© {new Date().getFullYear()} {site.name}</p>
         <a href="/aviso-legal/">{text.legal}</a>
         <a href="/privacidad/">{text.privacy}</a>
