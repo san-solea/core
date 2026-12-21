@@ -273,6 +273,10 @@ export async function provision (root: string, options: ProvisionOptions = {}): 
   if (ctx.settingsChanged) {
     if (ctx.apply) { writeSettings(root, ctx.settings); console.log(`\n  ✓ ${SETTINGS_FILE} guardado`) } else ctx.todo(`guardar ${SETTINGS_FILE}`)
   }
+  // Applying may write IDs and URLs into the sources; the next --apply needs them committed.
+  if (ctx.apply && run('git', ['status', '--porcelain'], { cwd: root, capture: true, allowFail: true }).stdout.trim()) {
+    ctx.need('Revisar y confirmar en Git los archivos que acaba de cambiar provision antes de repetir --apply')
+  }
   const owner = project.repo.split('/')[0]
   ctx.need(`Si la organización ${owner} restringe las aplicaciones OAuth de GitHub, aprobar la del relay de Sveltia (si no, /admin/ no puede guardar).`)
   if (!agency) ctx.need('Remitente de los formularios: Cloudflare Email Sending (dominio en esta cuenta) o una cuenta en /admin/mail/. Sin él, los envíos se guardan en D1 y se ven en /admin/forms/.')

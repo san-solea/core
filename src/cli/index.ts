@@ -16,7 +16,7 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
                   [--agency [--project "Nombre"] [--mails a,b] [--members u1,u2] [--analytics agency|client|none]]
                   [--rotate] [--verify-mails] [--only paso,paso]
       Cuenta y workers.dev, D1, migraciones, repositorio de GitHub, token de CI, dominio propio,
-      correo de Cloudflare. No publica. Sin --apply solo muestra el plan; repetir es seguro (busca antes
+      correo de Cloudflare. Sin commits ni push. Sin --apply solo muestra el plan; repetir es seguro (busca antes
       de crear). --production permite registrar workers.dev y cambiar DNS (dominio, alias, correo y TXT de Search Console).
       --agency añade lo de la agencia (~/.config/solea/agency.json): equipos de GitHub, copia en
       GitLab, GA4 (de la agencia, del cliente o ninguna), Search Console, Drive, Gmail y correo de
