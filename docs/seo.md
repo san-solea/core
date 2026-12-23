@@ -34,7 +34,7 @@ La clave es la que muestra el aviso (`Tipo.campo`). `schemaOmit` solo calla avis
 | Página cuyo contenido principal es un vídeo | `video` | Miniatura, fecha con hora y zona, `embedUrl` o `contentUrl`. |
 | Preguntas frecuentes | `faq` | Opcional: Google ya no las muestra. |
 
-Para enlazar elementos de la misma página, `schema.graph(…)`, `id` y `schema.ref(id)`. Las páginas generadas en el servidor no pasan por la auditoría: compruébalas con las herramientas de abajo.
+Para enlazar elementos de la misma página, `schema.graph(…)`, `id` y `schema.ref(id)`. La auditoría solo ve el HTML compilado: no añadas datos estructurados con JavaScript, y comprueba con las herramientas de abajo las páginas generadas en el servidor.
 
 ### Qué pide Google
 
