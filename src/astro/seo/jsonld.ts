@@ -98,9 +98,10 @@ export function organization (input: OrganizationInput): JsonLd {
       validThrough: item.through
     })),
     hasMerchantReturnPolicy: returns && returnPolicy(returns),
-    hasShippingService: shipping && {
+    hasShippingService: shipping && byHandling(shipping).map(group => clean({
       '@type': 'ShippingService',
-      shippingConditions: shipping.map(item => clean({
+      handlingTime: group[0]!.handlingDays && { '@type': 'ServicePeriod', duration: days(group[0]!.handlingDays) },
+      shippingConditions: group.map(item => clean({
         '@type': 'ShippingConditions',
         shippingDestination: region(item),
         shippingRate: money(item.price, item.currency),
@@ -108,9 +109,8 @@ export function organization (input: OrganizationInput): JsonLd {
           ? undefined
           : clean({ '@type': 'MonetaryAmount', minValue: item.minOrder, maxValue: item.maxOrder, currency: item.currency }),
         transitTime: item.transitDays && { '@type': 'ServicePeriod', duration: days(item.transitDays) }
-      })),
-      ...(shipping[0]?.handlingDays && { handlingTime: { '@type': 'ServicePeriod', duration: days(shipping[0].handlingDays) } })
-    }
+      }))
+    }))
   })
 }
 
@@ -223,6 +223,13 @@ export interface ShippingInput {
 function region (input: ShippingInput): JsonLd | JsonLd[] {
   const one = (country: string): JsonLd => ({ '@type': 'DefinedRegion', addressCountry: country })
   return Array.isArray(input.country) ? input.country.map(one) : one(input.country)
+}
+
+// The handling time belongs to the service, not to each destination: one service per time.
+function byHandling (shipping: ShippingInput[]): ShippingInput[][] {
+  const groups = new Map<string, ShippingInput[]>()
+  for (const item of shipping) groups.set(String(item.handlingDays), [...(groups.get(String(item.handlingDays)) ?? []), item])
+  return [...groups.values()]
 }
 
 // Shipping of one offer: Google needs both times here.

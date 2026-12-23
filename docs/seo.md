@@ -8,7 +8,7 @@ Decide la indexación de legales por sitio. Conserva rutas existentes o rediríg
 
 ## Datos estructurados
 
-Usa los constructores de `schema` (`import { schema } from 'sansolea/astro'`) y pásalos a `<Seo jsonLd={…}>`. Sus campos obligatorios son los que Google exige. Al compilar, la auditoría revisa cada página indexable:
+Usa los constructores de `schema` (`import { schema } from 'sansolea/astro'`) y pásalos a `<Seo jsonLd={…}>`. Sus campos obligatorios son los que Google exige, más `availability` en las ofertas, que Google solo recomienda pero es el aviso más habitual. Al compilar, la auditoría revisa cada página indexable:
 
 - **Error, rompe la compilación:** falta algo que Google exige, un valor o una fecha no valen, una URL es relativa o no existe en el sitio, un `@id` no lo define nadie, el tipo no existe en schema.org.
 - **Aviso, con página y campo:** falta algo recomendado, una propiedad no corresponde al tipo, un `@id` solo se define en otra página (Google no une páginas) o algo marcado no se lee en la página.
@@ -49,13 +49,13 @@ Comprobado el 23/12/2026 en su documentación. Si un requisito cambia, actualiza
 | [Devoluciones](https://developers.google.com/search/docs/appearance/structured-data/return-policy) | país y categoría (y días, si hay plazo), o un enlace a la política de la tienda | `returnPolicyCountry`, `returnFees`, `returnMethod` |
 | [Negocio local](https://developers.google.com/search/docs/appearance/structured-data/local-business) | `name`, `address` | `telephone`, `url`, `geo` (5 decimales), horario, `priceRange`, `image` |
 | [Organización](https://developers.google.com/search/docs/appearance/structured-data/organization) | nada | `name`, `url`, `logo` |
-| [Migas](https://developers.google.com/search/docs/appearance/structured-data/breadcrumb) | dos niveles o más con `position`, `name` e `item` (el último puede ir sin `item`) | – |
+| [Migas](https://developers.google.com/search/docs/appearance/structured-data/breadcrumb) | `position`, `name` e `item` en cada nivel (el último puede ir sin `item`) | dos niveles o más |
 | [Artículo](https://developers.google.com/search/docs/appearance/structured-data/article) | nada | `headline`, `image`, `datePublished`, `author` con `url` |
 | [Evento](https://developers.google.com/search/docs/appearance/structured-data/event) | `name`, `startDate`, `location` física con `address` | fin, descripción, imagen, estado, entradas, organizador, artista |
 | [Vídeo](https://developers.google.com/search/docs/appearance/structured-data/video) | `name`, `thumbnailUrl`, `uploadDate` | `description`, `duration`, `contentUrl` o `embedUrl` |
 | [Reseñas](https://developers.google.com/search/docs/appearance/structured-data/review-snippet) | autor (≤ 100 caracteres), nota; en la media, número de reseñas | – |
 
-También se comprueban los requisitos de `ProfilePage`, `QAPage`, `Course`, `SoftwareApplication` y `Recipe`. `aggregateRating` y `review` son recomendables en un producto, pero no se avisa si faltan: solo se marcan si hay reseñas reales de compradores a la vista. Search Console puede seguir sugiriéndolas; es una omisión correcta.
+También se comprueban los requisitos de `ProfilePage`, `QAPage`, `Course`, `SoftwareApplication` y `Recipe`. `aggregateRating` y `review` son recomendables en un producto, pero no se avisa si faltan: solo se marcan si hay reseñas reales de compradores a la vista. Search Console seguirá mostrando esos dos avisos en productos sin reseñas: es una omisión correcta y no impide que el producto aparezca.
 
 **Lo que Google ya no muestra** ([cambios](https://developers.google.com/search/updates)): preguntas frecuentes (desde el 7/5/2026), información de curso, vídeo educativo, salario estimado, anuncio especial y ficha de vehículo (2025), ejercicios prácticos (enero de 2026) y eventos solo en línea (junio de 2025). El marcado sigue siendo válido, pero no da resultado enriquecido.
 

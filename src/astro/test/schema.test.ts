@@ -191,6 +191,38 @@ test('markup Google tolerates or half reads is a warning', () => {
   has(one({ ...schema.product(kit), offers: { price: 1, priceCurrency: 'EUR' } }, KIT).errors, /Product\.offers .*sin @type/)
 })
 
+// Cases of the independent review: correct sites that must build.
+test('valid variants of the markup are not errors', () => {
+  const none = (data: JsonLd | JsonLd[], body = '') => assert.deepEqual(one(data, body).errors, [])
+  const base = schema.product(kit)
+  none({ '@context': 'https://schema.org', '@type': 'ProductGroup', name: 'Kit', productGroupID: 'K', variesBy: 'https://schema.org/size', hasVariant: [{ '@type': 'Product', url: `${ORIGIN}/` }, { ...base, sku: undefined, mpn: undefined, gtin14: '00012345678905' }] })
+  none({ '@context': 'https://schema.org', '@type': 'Review', itemReviewed: { '@type': 'Product', name: 'Kit' }, author: { '@type': 'Person', name: 'Ana' }, reviewRating: { '@type': 'Rating', ratingValue: '9 / 10' } })
+  none(schema.graph({ ...base, review: schema.ref(`${ORIGIN}/#r`) }, { '@id': `${ORIGIN}/#r`, '@type': 'Review', author: { '@type': 'Person', name: 'Ana' }, reviewRating: { '@type': 'Rating', ratingValue: 5 } }))
+  none(schema.event({ ...concert, endDate: '2027-03-01' }))
+  none({ ...schema.service({ name: 'S', url: `${ORIGIN}/` }), image: schema.ref(IMG), mainEntityOfPage: schema.ref(`${ORIGIN}/api/x`) })
+  none({ '@context': 'https://schema.org', '@type': 'QAPage', mainEntity: { '@type': 'Question', name: '¿?', answerCount: 0 } })
+})
+
+test('odd markup is reported, never thrown', () => {
+  const loop = { '@context': 'https://schema.org', '@id': `${ORIGIN}/#g`, '@type': 'ProductGroup', name: 'G', hasVariant: schema.ref(`${ORIGIN}/#g`) }
+  for (const data of [loop, { ...loop, isPartOf: { '@id': `${ORIGIN}/%ZZ` } }, { ...loop, '@type': { toString: null } }, { ...loop, name: { toString: null }, url: { toString: null } }, [null, 3, [loop]], { '@graph': null }] as unknown as JsonLd[]) assert.doesNotThrow(() => one(data))
+})
+
+test('impossible amounts and times are errors', () => {
+  const offers = kit.offers as schema.OfferInput
+  has(one(schema.product({ ...kit, offers: { ...offers, price: -5 } }), KIT).errors, /negativo/)
+  has(one(schema.product({ ...kit, offers: { ...offers, currency: 'ZZZ' } }), KIT).errors, /ISO 4217/)
+  has(one(schema.product({ ...kit, offers: { ...offers, shipping: { price: 0, currency: 'EUR', country: 'ES', handlingDays: [3, 1], transitDays: [1, 2] } } }), KIT).errors, /de 3 a 1 no es posible/)
+  has(one(schema.product({ ...kit, offers: { ...offers, returns: { country: 'ES', accepted: -1 } } }), KIT).errors, /merchantReturnDays .*número de días/)
+  has(one({ ...schema.product(kit), review: 'Muy bueno' }, KIT).errors, /Product\.review .*no un texto/)
+  has(one({ '@context': 'https://schema.org', '@type': 'AggregateRating', itemReviewed: { '@type': 'Book', name: 'L' } }).errors, /ratingValue .*exige/)
+})
+
+test('each handling time is its own shipping service', () => {
+  const store = schema.organization({ name: 'T', url: ORIGIN, shipping: [{ price: 5, currency: 'EUR', country: 'ES', handlingDays: [1, 1] }, { price: 9, currency: 'EUR', country: 'PT', handlingDays: [5, 7] }] })
+  assert.deepEqual((store.hasShippingService as Array<{ handlingTime: { duration: { maxValue: number } } }>).map(item => item.handlingTime.duration.maxValue), [1, 7])
+})
+
 test('noindex pages and markup without context', () => {
   assert.deepEqual(run([page('/', { '@context': 'https://schema.org', '@type': 'Product' }, '', '<meta name="robots" content="noindex">')]).errors, [])
   has(one({ '@type': 'Service', name: 'S' }).errors, /@context/)

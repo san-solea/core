@@ -9,6 +9,7 @@ import { PROPERTIES, TYPES } from './vocabulary.ts'
 type Node = Record<string, unknown>
 
 const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && !Array.isArray(value)
+const decode = (path: string): string => { try { return decodeURI(path) } catch { return path } }
 const list = (value: unknown): unknown[] => value === undefined || value === null ? [] : Array.isArray(value) ? value : [value]
 const filled = (value: unknown): boolean => list(value).some(item => typeof item === 'string' ? item.trim() !== '' : isNode(item) ? Object.keys(item).length > 0 : item !== null && item !== undefined)
 
@@ -31,7 +32,9 @@ function lineage (type: string): Set<string> {
   return all
 }
 
-const bare = (value: unknown): string => String(value).replace(/^(https?:\/\/schema\.org\/|schema:)/, '')
+// Any JSON as text: `String()` throws on `{ "toString": null }`.
+const show = (value: unknown): string => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)
+const bare = (value: unknown): string => show(value).replace(/^(https?:\/\/schema\.org\/|schema:)/, '')
 const typesOf = (node: Node): string[] => list(node['@type']).map(bare)
 const is = (node: Node, ...types: string[]): boolean => typesOf(node).some(type => types.some(wanted => lineage(type).has(wanted)))
 
@@ -51,14 +54,26 @@ function isDate (value: unknown): boolean {
   return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
 }
 
+// A date without an hour is the whole day: it is not before an hour of that day.
+function isBefore (end: unknown, start: unknown): boolean {
+  if (!isDate(end) || !isDate(start)) return false
+  const [to, from] = [end as string, start as string]
+  return to.includes('T') && from.includes('T') ? Date.parse(to) < Date.parse(from) : to.slice(0, 10) < from.slice(0, 10)
+}
+
 // Numbers with a dot for decimals and nothing else: no symbols, no comma.
 function number (value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
   return typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : undefined
 }
 
+const CURRENCIES = new Set(Intl.supportedValuesOf('currency'))
+const CODES = ['gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'isbn']
+// A product mentioned here is not the one for sale: Google asks nothing of it.
+const MENTIONS = new Set(['itemReviewed', 'isRelatedTo', 'isSimilarTo', 'isAccessoryOrSparePartFor', 'isConsumableFor', 'isVariantOf', 'itemOffered'])
+
 function gtinOk (value: unknown): boolean {
-  const digits = String(value)
+  const digits = show(value)
   if (!/^(\d{8}|\d{12,14})$/.test(digits)) return false
   const sum = [...digits.slice(0, -1)].reverse().reduce((total, digit, index) => total + Number(digit) * (index % 2 ? 1 : 3), 0)
   return (10 - sum % 10) % 10 === Number(digits.at(-1))
@@ -107,6 +122,8 @@ interface Site {
   find: (pathname: string) => PageInfo | undefined
   // `@id` → page that defines it.
   ids: Map<string, string>
+  // `@id` of the reviews and ratings that hang from something by reference.
+  hung: Set<string>
   // A shop-wide policy on any page of the site covers every offer.
   returns: boolean
   shipping: boolean
@@ -136,7 +153,7 @@ function parseBlocks (page: PageInfo, issue: (issue: Issue) => void): Parsed {
     }
     for (const root of list(data)) {
       if (!isNode(root)) continue
-      if (!list(root['@context']).some(context => typeof context === 'string' ? /^https?:\/\/schema\.org\/?$/.test(context) : isNode(context) && /^https?:\/\/schema\.org\/?$/.test(String(context['@vocab'])))) {
+      if (!list(root['@context']).some(context => typeof context === 'string' ? /^https?:\/\/schema\.org\/?$/.test(context) : isNode(context) && /^https?:\/\/schema\.org\/?$/.test(show(context['@vocab'])))) {
         issue({ level: 'error', page: page.path, key: 'JSON-LD.@context', text: 'falta "@context": "https://schema.org"', label: '' })
       }
       if ('@graph' in root) roots.push(...list(root['@graph']).filter(isNode))
@@ -155,7 +172,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
   const text = plain(page.text)
   const prices = amounts(page.text)
   const visible = (value: unknown): boolean => {
-    const wanted = plain(String(value).replace(/<[^>]+>/g, ' '))
+    const wanted = plain(show(value).replace(/<[^>]+>/g, ' '))
     return wanted === '' || text.includes(wanted.slice(0, 80))
   }
   const resolve = (value: unknown): unknown => isNode(value) && typeof value['@id'] === 'string' ? nodes.get(value['@id']) ?? value : value
@@ -186,7 +203,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
   const need = (node: Node, fields: string[], owner = node): void => lack('error', node, fields, owner)
   const want = (node: Node, fields: string[], owner = node): void => lack('warning', node, fields, owner)
   const oneOf = (node: Node, field: string, values: string[], owner = node): void => {
-    for (const value of list(node[field])) if (!values.includes(bare(isNode(value) ? value['@id'] : value))) report('error', node, field, `«${String(isNode(value) ? value['@id'] : value)}» no es un valor admitido (${values.join(', ')})`, owner)
+    for (const value of list(node[field])) if (!values.includes(bare(isNode(value) ? value['@id'] : value))) report('error', node, field, `«${show(isNode(value) ? value['@id'] : value)}» no es un valor admitido (${values.join(', ')})`, owner)
   }
   const see = (node: Node, field: string): void => {
     for (const value of list(node[field])) if (typeof value === 'string' && !visible(value)) report('warning', node, field, 'está marcado, pero no se ve en la página')
@@ -197,26 +214,29 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
       for (const value of list(node[field])) {
         if (!isDate(value)) continue
         const match = DATE.exec(value as string)!
-        if (match[1] === undefined && (hour || (value as string).includes('T'))) report('warning', node, field, `«${String(value)}» sin ${(value as string).includes('T') ? 'zona horaria' : 'hora ni zona horaria'}`)
+        if (match[1] === undefined && (hour || (value as string).includes('T'))) report('warning', node, field, `«${show(value)}» sin ${(value as string).includes('T') ? 'zona horaria' : 'hora ni zona horaria'}`)
       }
     }
   }
 
   // --- Any markup
 
+  const onSite = (url: URL): boolean => {
+    const path = decode(url.pathname)
+    return Boolean(site.options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix)) || site.find(path) || site.options.assetExists(path))
+  }
+
   const checkUrl = (node: Node, field: string, value: string): void => {
     if (!/^https?:\/\/[^\s/]+\S*$/i.test(value.trim())) { report('error', node, field, `«${value}» no es una URL absoluta`); return }
     let url: URL
     try { url = new URL(value) } catch { report('error', node, field, `«${value}» no es una URL válida`); return }
-    if (url.origin !== site.options.origin || site.options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) return
-    let path = url.pathname
-    try { path = decodeURI(path) } catch { /* kept as written */ }
-    if (!site.find(path) && !site.options.assetExists(path)) report('error', node, field, `«${value}» no existe en el sitio`)
+    if (url.origin !== site.options.origin) return
+    if (!onSite(url)) report('error', node, field, `«${value}» no existe en el sitio`)
   }
 
   const generic = (node: Node, parent: Node | undefined, field: string): void => {
     const id = node['@id']
-    if (id !== undefined && (typeof id !== 'string' || !/^(https?:\/\/|_:|urn:)/i.test(id))) report('error', node, '@id', `«${String(id)}» no es una URL absoluta`)
+    if (id !== undefined && (typeof id !== 'string' || !/^(https?:\/\/|_:|urn:)/i.test(id))) report('error', node, '@id', `«${show(id)}» no es una URL absoluta`)
     else if (typeof id === 'string' && isRef(node) && !nodes.has(id)) {
       const [address, fragment] = id.split('#') as [string, string?]
       let url: URL | undefined
@@ -225,7 +245,8 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
         const elsewhere = site.ids.get(id)
         const from = parent ?? node
         if (elsewhere) report('warning', from, field, `apunta a «${id}», definido solo en ${elsewhere}: Google no une páginas, repite aquí sus datos`)
-        else if (fragment !== undefined || !site.find(decodeURI(url.pathname))) report('error', from, field, `apunta a «${id}», que no existe`)
+        else if (site.options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) { /* server page: not in the build */ }
+        else if (fragment !== undefined || !onSite(url)) report('error', from, field, `apunta a «${id}», que no existe`)
       }
     }
     if (isRef(node)) return
@@ -234,7 +255,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     if (Object.keys(node).length === 0) return
     if (types.length === 0) {
       // Google guesses some (it reads untyped opening hours) but not what a result hangs from.
-      if (!nodes.get(String(id))?.['@type']) report(TYPED_FIELDS.has(field) ? 'error' : 'warning', parent ?? node, field || '@type', 'hay un elemento sin @type')
+      if (!nodes.get(show(id))?.['@type']) report(TYPED_FIELDS.has(field) ? 'error' : 'warning', parent ?? node, field || '@type', 'hay un elemento sin @type')
       return
     }
     for (const type of types) if (!parents.has(type)) report('error', node, '@type', `«${type}» no existe en schema.org`)
@@ -251,12 +272,12 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
       }
       if (['name', 'headline', 'description'].includes(key) && list(raw).some(value => typeof value === 'string' && /<\/?[a-z][^>]*>|\]\(|&(#\w+|[a-z]+);/i.test(value))) report('warning', node, key, 'lleva HTML o Markdown: solo texto')
       for (const value of list(raw)) {
-        if (DATE_FIELDS.has(key) && !isDate(value)) report('error', node, key, `«${String(value)}» no es una fecha ISO 8601`)
+        if (DATE_FIELDS.has(key) && !isDate(value)) report('error', node, key, `«${show(value)}» no es una fecha ISO 8601`)
         if (URL_FIELDS.has(key) && typeof value === 'string') checkUrl(node, key, value)
       }
     }
     for (const key of ['opens', 'closes']) {
-      if (node[key] !== undefined && !/^([01]\d|2[0-4]):[0-5]\d(:[0-5]\d)?$/.test(String(node[key]))) report('error', node, key, `«${String(node[key])}» no es una hora HH:MM`)
+      if (node[key] !== undefined && !/^([01]\d|2[0-4]):[0-5]\d(:[0-5]\d)?$/.test(show(node[key]))) report('error', node, key, `«${show(node[key])}» no es una hora HH:MM`)
     }
   }
 
@@ -268,20 +289,23 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     const worst = number(node.worstRating ?? 1)
     // Text such as "6 / 10" or "60%" is also valid.
     if (value === undefined) {
-      if (!/^\d+(\.\d+)?\s*(%|\/\s*\d+(\.\d+)?)$/.test(String(node[field]))) report('error', node, field, `«${String(node[field])}» no es un número (los decimales, con punto)`, owner)
+      if (!/^\d+(\.\d+)?\s*(%|\/\s*\d+(\.\d+)?)$/.test(show(node[field]))) report('error', node, field, `«${show(node[field])}» no es un número (los decimales, con punto)`, owner)
     } else if (best !== undefined && worst !== undefined && (value > best || value < worst)) report('error', node, field, `${value} queda fuera de la escala ${worst}-${best}`, owner)
   }
 
+  const checkScore = (score: Node, owner: Node): void => {
+    need(score, ['ratingValue'], owner)
+    if (filled(score.ratingValue)) checkRange(score, 'ratingValue', owner)
+    const counts = [score.ratingCount, score.reviewCount].filter(value => value !== undefined)
+    if (counts.length === 0) report('error', score, 'reviewCount', 'falta (o ratingCount) y Google lo exige', owner)
+    else if (!counts.some(value => (number(value) ?? 0) > 0)) report('error', score, 'reviewCount', 'tiene que ser mayor que 0: sin valoraciones, no se marca', owner)
+    const value = number(score.ratingValue)
+    if (value !== undefined && !prices.has(value) && !prices.has(Math.round(value * 10) / 10)) report('warning', score, 'ratingValue', 'está marcado, pero no se ve en la página', owner)
+  }
+
   const checkReviews = (node: Node, owner = node): void => {
-    for (const score of nodesIn(node, 'aggregateRating')) {
-      need(score, ['ratingValue'], owner)
-      if (filled(score.ratingValue)) checkRange(score, 'ratingValue', owner)
-      const counts = [score.ratingCount, score.reviewCount].filter(value => value !== undefined)
-      if (counts.length === 0) report('error', score, 'reviewCount', 'falta (o ratingCount) y Google lo exige', owner)
-      else if (!counts.some(value => (number(value) ?? 0) > 0)) report('error', score, 'reviewCount', 'tiene que ser mayor que 0: sin valoraciones, no se marca', owner)
-      const value = number(score.ratingValue)
-      if (value !== undefined && !prices.has(value) && !prices.has(Math.round(value * 10) / 10)) report('warning', score, 'ratingValue', 'está marcado, pero no se ve en la página', owner)
-    }
+    for (const field of ['aggregateRating', 'review']) if (all(node, field).some(value => filled(value) && !isNode(value))) report('error', node, field, 'tiene que ser un elemento con sus campos, no un texto', owner)
+    for (const score of nodesIn(node, 'aggregateRating')) checkScore(score, owner)
     for (const review of nodesIn(node, 'review')) checkReview(review, owner)
   }
 
@@ -290,7 +314,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     for (const by of all(review, 'author')) {
       const name = isNode(by) ? by.name : by
       if (isNode(by) && !filled(name)) report('error', review, 'author', 'falta el nombre del autor', owner)
-      else if (String(name).length > 100) report('error', review, 'author', 'el nombre pasa de 100 caracteres y Google lo rechaza: solo el nombre, sin enlaces ni cargo', owner)
+      else if (show(name).length > 100) report('error', review, 'author', 'el nombre pasa de 100 caracteres y Google lo rechaza: solo el nombre, sin enlaces ni cargo', owner)
       else if (typeof name === 'string' && !visible(name)) report('warning', review, 'author', 'está marcado, pero no se ve en la página', owner)
     }
     const editorial = filled(review.positiveNotes) || filled(review.negativeNotes)
@@ -305,8 +329,15 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
   // --- Shop
 
   const checkMoney = (node: Node, owner: Node): void => {
-    if (number(node.value ?? node.maxValue) === undefined) report('error', node, 'value', 'falta o no es un número', owner)
+    if (!((number(node.value ?? node.maxValue) ?? -1) >= 0)) report('error', node, 'value', 'falta o no es un número de 0 en adelante', owner)
     need(node, ['currency'], owner)
+    if (filled(node.currency) && !CURRENCIES.has(show(node.currency))) report('error', node, 'currency', `«${show(node.currency)}» no es un código ISO 4217 (EUR)`, owner)
+  }
+
+  const checkDays = (range: Node, owner: Node): void => {
+    if (range.value === undefined) need(range, ['minValue', 'maxValue', 'unitCode'], owner)
+    const [min, max] = [number(range.minValue ?? range.value), number(range.maxValue ?? range.value)]
+    if (min !== undefined && max !== undefined && (min < 0 || max < min)) report('error', range, 'minValue', `el plazo de ${min} a ${max} no es posible`, owner)
   }
 
   const checkReturns = (policy: Node, owner: Node, shopWide: boolean): void => {
@@ -316,7 +347,12 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     oneOf(policy, 'returnFees', RETURN_FEES, owner)
     oneOf(policy, 'returnMethod', RETURN_METHOD, owner)
     if (bare(policy.returnPolicyCategory) === 'MerchantReturnNotPermitted') return
-    if (bare(policy.returnPolicyCategory) === 'MerchantReturnFiniteReturnWindow') need(policy, ['merchantReturnDays'], owner)
+    if (bare(policy.returnPolicyCategory) === 'MerchantReturnFiniteReturnWindow') {
+      need(policy, ['merchantReturnDays'], owner)
+      // A number of days or, in some policies, the last date.
+      const limit = policy.merchantReturnDays
+      if (filled(limit) && !isDate(limit) && !((number(limit) ?? 0) > 0)) report('error', policy, 'merchantReturnDays', `«${show(limit)}» no es un número de días`, owner)
+    }
     if (bare(policy.returnFees) === 'ReturnShippingFees') need(policy, ['returnShippingFeesAmount'], owner)
     for (const amount of nodesIn(policy, 'returnShippingFeesAmount')) checkMoney(amount, owner)
     want(policy, ['returnPolicyCountry', 'returnFees', 'returnMethod'], owner)
@@ -326,20 +362,21 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     need(shipping, ['shippingRate', 'shippingDestination', 'deliveryTime'], owner)
     for (const rate of nodesIn(shipping, 'shippingRate')) {
       checkMoney(rate, owner)
-      if (filled(rate.currency) && filled(currency) && rate.currency !== currency) report('error', rate, 'currency', `el envío va en ${String(rate.currency)} y el producto en ${String(currency)}`, owner)
+      if (filled(rate.currency) && filled(currency) && rate.currency !== currency) report('error', rate, 'currency', `el envío va en ${show(rate.currency)} y el producto en ${show(currency)}`, owner)
     }
     for (const region of nodesIn(shipping, 'shippingDestination')) need(region, ['addressCountry'], owner)
     for (const time of nodesIn(shipping, 'deliveryTime')) {
       want(time, ['handlingTime', 'transitTime'], owner)
-      for (const field of ['handlingTime', 'transitTime']) for (const range of nodesIn(time, field)) if (range.value === undefined) need(range, ['minValue', 'maxValue', 'unitCode'], owner)
+      for (const field of ['handlingTime', 'transitTime']) for (const range of nodesIn(time, field)) checkDays(range, owner)
     }
   }
 
   const checkPrice = (offer: Node, field: string, currency: unknown, owner: Node): number | undefined => {
     const value = number(offer[field])
-    if (value === undefined) report('error', offer, field, `«${String(offer[field])}» no es un número (sin símbolo y con punto decimal)`, owner)
+    if (value === undefined) report('error', offer, field, `«${show(offer[field])}» no es un número (sin símbolo y con punto decimal)`, owner)
+    else if (value < 0) report('error', offer, field, `${value} es negativo`, owner)
     else if (value > 0 && !prices.has(value)) report('warning', offer, field, `${value} está marcado, pero no se ve en la página`, owner)
-    if (!/^[A-Z]{3}$/.test(String(currency ?? ''))) report('error', offer, 'priceCurrency', currency === undefined ? 'falta y Google lo exige' : `«${String(currency)}» no es un código ISO 4217 (EUR)`, owner)
+    if (!CURRENCIES.has(show(currency ?? ''))) report('error', offer, 'priceCurrency', currency === undefined ? 'falta y Google lo exige' : `«${show(currency)}» no es un código ISO 4217 (EUR)`, owner)
     return value
   }
 
@@ -358,7 +395,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     if (offer.availability === undefined) report('warning', offer, 'availability', 'falta y Google lo recomienda', owner)
     else oneOf(offer, 'availability', AVAILABILITY, owner)
     oneOf(offer, 'itemCondition', CONDITION, owner)
-    if (isDate(offer.priceValidUntil) && Date.parse(offer.priceValidUntil as string) + 86_400_000 < Date.now()) report('warning', offer, 'priceValidUntil', `«${String(offer.priceValidUntil)}» ya ha pasado: Google puede dejar de mostrar el producto`, owner)
+    if (isDate(offer.priceValidUntil) && Date.parse(offer.priceValidUntil as string) + 86_400_000 < Date.now()) report('warning', offer, 'priceValidUntil', `«${show(offer.priceValidUntil)}» ya ha pasado: Google puede dejar de mostrar el producto`, owner)
     for (const shipping of nodesIn(offer, 'shippingDetails')) checkShipping(shipping, priced?.priceCurrency ?? offer.priceCurrency, owner)
     for (const policy of nodesIn(offer, 'hasMerchantReturnPolicy')) checkReturns(policy, owner, false)
     if (price === 0) return false
@@ -375,7 +412,9 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     if (is(product, 'ProductGroup')) {
       want(product, ['productGroupID', 'variesBy', 'hasVariant'])
       for (const variant of nodesIn(product, 'hasVariant')) {
-        if (!filled(variant.sku) && !filled(variant.gtin) && !filled(variant.gtin13)) report('error', variant, 'sku', 'cada variante necesita su sku o gtin')
+        // On a site with a page per variant, the group only links to them.
+        if (Object.keys(variant).every(key => ['@type', '@id', 'url', 'name'].includes(key)) || is(variant, 'ProductGroup')) continue
+        if (!['sku', ...CODES].some(field => filled(variant[field]))) report('error', variant, 'sku', 'cada variante necesita su sku o gtin')
         checkProduct(variant, { name: product.name, description: product.description, brand: product.brand, image: product.image, aggregateRating: product.aggregateRating, review: product.review })
       }
       checkReviews(product)
@@ -388,8 +427,8 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     const merchant = offers.map(offer => checkOffer(offer, item)).some(Boolean)
     if (merchant) need(item, ['image'])
     want(item, offers.length > 0 ? ['image', 'description', 'brand'] : ['offers'])
-    const codes = ['gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'isbn'].filter(field => filled(item[field]))
-    for (const field of codes) if (field !== 'isbn' && !gtinOk(item[field])) report('error', item, field, `«${String(item[field])}» no es un código de barras válido`)
+    const codes = CODES.filter(field => filled(item[field]))
+    for (const field of codes) if (field !== 'isbn' && !gtinOk(item[field])) report('error', item, field, `«${show(item[field])}» no es un código de barras válido`)
     if (merchant && codes.length === 0 && !filled(item.mpn)) report('warning', item, 'gtin', 'falta un identificador global (gtin, o mpn con brand) y Google lo recomienda')
     if (typeof item.sku === 'string' && /\s/.test(item.sku)) report('warning', item, 'sku', 'lleva espacios')
     checkReviews(product)
@@ -417,15 +456,17 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
         if (is(node, 'Organization')) report('warning', node, filled(node.aggregateRating) ? 'aggregateRating' : 'review', 'las reseñas de un negocio en su propia web no dan estrellas en Google: enséñalas en la página, sin marcarlas')
       }
     }
-    if (is(node, 'Review', 'AggregateRating') && !['review', 'reviews', 'aggregateRating'].includes(field) && !filled(node.itemReviewed)) report('error', node, 'itemReviewed', 'falta y Google lo exige')
-    if (is(node, 'Review') && filled(node.itemReviewed)) checkReview(node)
+    const alone = !['review', 'reviews', 'aggregateRating'].includes(field) && !site.hung.has(show(node['@id']))
+    if (is(node, 'Review', 'AggregateRating') && alone && !filled(node.itemReviewed)) report('error', node, 'itemReviewed', 'falta y Google lo exige')
+    if (is(node, 'Review') && alone) checkReview(node)
+    if (is(node, 'AggregateRating') && alone) checkScore(node, node)
     if (is(node, 'LocalBusiness')) {
       need(node, ['name', 'address'])
       for (const address of all(node, 'address')) checkAddress(node, address)
       if (parent === undefined) want(node, ['telephone', 'url', 'geo', 'openingHoursSpecification', 'priceRange', 'image'])
       for (const geo of nodesIn(node, 'geo').filter(filled)) {
         if (number(geo.latitude) === undefined || number(geo.longitude) === undefined) report('error', geo, 'latitude', 'latitud y longitud tienen que ser números', node)
-        else if ([geo.latitude, geo.longitude].every(value => (String(value).split('.')[1] ?? '').length < 5)) report('warning', geo, 'latitude', 'Google pide al menos 5 decimales', node)
+        else if ([geo.latitude, geo.longitude].every(value => (show(value).split('.')[1] ?? '').length < 5)) report('warning', geo, 'latitude', 'Google pide al menos 5 decimales', node)
       }
       if (typeof node.priceRange === 'string' && node.priceRange.length >= 100) report('error', node, 'priceRange', 'Google exige menos de 100 caracteres')
     } else if (is(node, 'Organization') && parent === undefined) want(node, ['name', 'url', 'logo'])
@@ -445,7 +486,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
         const target = resolve(item.item)
         if (!filled(item.name) && !(isNode(target) && filled(target.name))) report('error', item, 'name', `falta en el nivel ${index + 1}`)
         if (!filled(item.item) && index < items.length - 1) report('error', item, 'item', `falta en el nivel ${index + 1}`)
-        if (number(item.position) !== index + 1) report('error', item, 'position', `tiene que ser ${index + 1} y es ${String(item.position)}`)
+        if (number(item.position) !== index + 1) report('error', item, 'position', `tiene que ser ${index + 1} y es ${show(item.position)}`)
       })
     }
     if (is(node, 'Article') && !filled(node.itemReviewed)) {
@@ -455,7 +496,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
       see(node, 'headline')
       zoned(node, ['datePublished', 'dateModified'], false)
       const [from, to] = [node.datePublished, node.dateModified]
-      if (isDate(from) && isDate(to) && Date.parse(to as string) < Date.parse(from as string)) report('error', node, 'dateModified', 'es anterior a datePublished')
+      if (isBefore(to, from)) report('error', node, 'dateModified', 'es anterior a datePublished')
     }
     if (is(node, 'Event')) {
       need(node, ['name', 'startDate', 'location'])
@@ -480,14 +521,14 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
       checkPersonOrOrganization(node, 'performer')
       see(node, 'name')
       zoned(node, ['startDate', 'endDate'], false)
-      if (isDate(node.startDate) && isDate(node.endDate) && Date.parse(node.endDate as string) < Date.parse(node.startDate as string)) report('error', node, 'endDate', 'es anterior a startDate')
+      if (isBefore(node.endDate, node.startDate)) report('error', node, 'endDate', 'es anterior a startDate')
     }
     if (is(node, 'ImageObject')) want(node, ['contentUrl'])
     if (is(node, 'VideoObject')) {
       need(node, ['name', 'thumbnailUrl', 'uploadDate'])
       want(node, ['description', 'duration'])
       if (!filled(node.contentUrl) && !filled(node.embedUrl)) report('warning', node, 'contentUrl', 'falta (o embedUrl) y Google lo recomienda')
-      if (node.duration !== undefined && !DURATION.test(String(node.duration))) report('error', node, 'duration', `«${String(node.duration)}» no es una duración ISO 8601 (PT1M54S)`)
+      if (node.duration !== undefined && !DURATION.test(show(node.duration))) report('error', node, 'duration', `«${show(node.duration)}» no es una duración ISO 8601 (PT1M54S)`)
       zoned(node, ['uploadDate'], true)
     }
     if (is(node, 'FAQPage')) {
@@ -505,7 +546,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
       need(node, ['mainEntity'])
       for (const question of nodesIn(node, 'mainEntity')) {
         need(question, ['name', 'answerCount'])
-        if (!filled(question.acceptedAnswer) && !filled(question.suggestedAnswer)) report('error', question, 'suggestedAnswer', 'falta (o acceptedAnswer) y Google lo exige')
+        if (number(question.answerCount) !== 0 && !filled(question.acceptedAnswer) && !filled(question.suggestedAnswer)) report('error', question, 'suggestedAnswer', 'falta (o acceptedAnswer) y Google lo exige')
       }
     }
     if (is(node, 'ProfilePage')) {
@@ -514,6 +555,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     }
     if (is(node, 'SoftwareApplication')) {
       need(node, ['name', 'offers'])
+      for (const offer of nodesIn(node, 'offers')) if (!is(offer, 'AggregateOffer') && !nodesIn(offer, 'priceSpecification').length) need(offer, ['price'], node)
       if (!filled(node.aggregateRating) && !filled(node.review)) report('error', node, 'aggregateRating', 'falta (o review) y Google lo exige')
       want(node, ['applicationCategory', 'operatingSystem'])
     }
@@ -531,7 +573,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
   const reached = new Set<Node>()
   walk(roots, (node, parent, field) => {
     const whole = typeof node['@id'] === 'string' ? nodes.get(node['@id']) : node
-    if (!isRef(node) && whole && !reached.has(whole)) {
+    if (!isRef(node) && whole && !reached.has(whole) && !MENTIONS.has(field)) {
       reached.add(whole)
       google(whole, parent, field)
     }
@@ -545,17 +587,23 @@ export function auditSchema (pages: PageInfo[], options: AuditOptions, find: Sit
   const issues: Issue[] = []
   const add = (issue: Issue): void => { issues.push(issue) }
   const parsed = pages.map(page => parseBlocks(page, add))
-  const site: Site = { options, find, ids: new Map(), returns: false, shipping: false }
+  const site: Site = { options, find, ids: new Map(), hung: new Set(), returns: false, shipping: false }
   for (const { page, roots, nodes } of parsed) {
     for (const id of nodes.keys()) if (!site.ids.has(id)) site.ids.set(id, page.path)
-    walk(roots, node => {
+    walk(roots, (node, _parent, field) => {
+      if (['review', 'reviews', 'aggregateRating'].includes(field) && isRef(node)) site.hung.add(node['@id'] as string)
       if (!is(node, 'Organization')) return
       if (filled(node.hasMerchantReturnPolicy)) site.returns = true
       if (filled(node.hasShippingService)) site.shipping = true
     })
   }
   // Google ignores the markup of a page it does not index.
-  for (const item of parsed) if (!/\bnoindex\b/i.test(item.page.robots ?? '')) auditPage(item, site, add)
+  for (const item of parsed) {
+    if (/\bnoindex\b/i.test(item.page.robots ?? '')) continue
+    try { auditPage(item, site, add) } catch (error) {
+      add({ level: 'error', page: item.page.path, key: 'JSON-LD', text: `datos estructurados que no se pueden revisar (${(error as Error).message})`, label: '' })
+    }
+  }
 
   const errors = issues.filter(issue => issue.level === 'error').map(issue => `${issue.page}: ${issue.key === 'JSON-LD' ? '' : `${issue.key}${issue.label ? ` de «${issue.label}»` : ''} `}${issue.text}`)
   // The same gap on fifty products is one decision: one line, with where it happens.
