@@ -1,7 +1,66 @@
 # SEO
 
-Consulta la fila de la URL en `dna/seo.md`. Define título y descripción en la página, imagen y nombre comunes en `src/site.ts` y URL base en `astro.config.mjs`. El layout usa `Seo` y añade el nombre al título cuando es distinto. Genera datos estructurados con `schema` solo para hechos visibles y comprobados.
+Consulta la fila de la URL en `dna/seo.md`. Define título y descripción en la página, imagen y nombre comunes en `src/site.ts` y URL base en `astro.config.mjs`. El layout usa `Seo` y añade el nombre al título cuando es distinto. Genera datos estructurados con `schema` solo para hechos visibles y comprobados (abajo).
 
 Ejecuta `pnpm build`. Revisa HTML, enlaces, canonical, idiomas, H1, textos alternativos, JSON-LD, sitemap, robots.txt y llms.txt. El auditor avisa si el título supera 70 caracteres o la descripción queda por debajo de 50 o supera 175. Distingue avisos de errores de compilación.
 
 Decide la indexación de legales por sitio. Conserva rutas existentes o redirígelas y comprueba destino, parámetros y ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
+
+## Datos estructurados
+
+Usa los constructores de `schema` (`import { schema } from 'sansolea/astro'`) y pásalos a `<Seo jsonLd={…}>`. Sus campos obligatorios son los que Google exige. Al compilar, la auditoría revisa cada página indexable:
+
+- **Error, rompe la compilación:** falta algo que Google exige, un valor o una fecha no valen, una URL es relativa o no existe en el sitio, un `@id` no lo define nadie, el tipo no existe en schema.org.
+- **Aviso, con página y campo:** falta algo recomendado, una propiedad no corresponde al tipo, un `@id` solo se define en otra página (Google no une páginas) o algo marcado no se lee en la página.
+
+Ante un aviso, por este orden: usa el dato si el proyecto lo tiene, pídelo al cliente o justifica la omisión en `astro.config.mjs`. **No inventes** valoraciones, disponibilidad, plazos ni precios para callarlo.
+
+```js
+sansolea({ seo: { schemaOmit: { 'Product.gtin': 'Fabricación propia, sin código de barras' } } })
+```
+
+La clave es la que muestra el aviso (`Tipo.campo`). `schemaOmit` solo calla avisos, nunca errores.
+
+### Qué constructor usar
+
+| Página | Constructor | Notas |
+|---|---|---|
+| Portada | `webSite` + `organization` | En `type`, el subtipo más concreto que sea cierto (`Dentist`, `OnlineStore`…). Un negocio con local necesita `address`; añade `hours`, `geo`, `telephone`, `priceRange`. |
+| Servicio, o producto sin precio público | `service` | Sin resultado propio en Google. No admite valoraciones. |
+| Ficha de un producto | `product` o `productGroup` (tallas, colores) | Solo en la ficha, no en listados. `availability` es obligatorio: el estado real del stock. |
+| Envíos y devoluciones | `organization({ type: 'OnlineStore', shipping, returns })` | Una vez, en la página que los explica; cubre todos los productos. Si varían por producto, en su oferta. |
+| Entrada de blog | `article` + `breadcrumbs` | Autor real con `url`, o la organización si firma ella. Fechas con zona horaria. |
+| Evento | `event` | Una página por evento, con lugar físico. |
+| Página cuyo contenido principal es un vídeo | `video` | Miniatura, fecha con hora y zona, `embedUrl` o `contentUrl`. |
+| Preguntas frecuentes | `faq` | Opcional: Google ya no las muestra. |
+
+Para enlazar elementos de la misma página, `schema.graph(…)`, `id` y `schema.ref(id)`. Las páginas generadas en el servidor no pasan por la auditoría: compruébalas con las herramientas de abajo.
+
+### Qué pide Google
+
+Comprobado el 23/12/2026 en su documentación. Si un requisito cambia, actualiza `schema-audit.ts` y esta tabla en el paquete.
+
+| Tipo | Obligatorio | Recomendado que se avisa |
+|---|---|---|
+| [Producto (fragmento)](https://developers.google.com/search/docs/appearance/structured-data/product-snippet) | `name` y una de `offers`, `review`, `aggregateRating`; en la oferta, `price` | `availability`, `priceCurrency` (aquí se exige) |
+| [Producto (ficha de comerciante)](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing) | `name`, `image`, `offers` con `price` > 0 y `priceCurrency` | `description`, `brand`, `gtin` o `mpn`, `availability`, envío, devoluciones |
+| [Variantes](https://developers.google.com/search/docs/appearance/structured-data/product-variants) | `name`; cada variante, `sku` o `gtin` | `productGroupID`, `variesBy`, `hasVariant` |
+| [Envío](https://developers.google.com/search/docs/appearance/structured-data/shipping-policy) | en la oferta: tarifa, destino y plazos; en la tienda: `shippingConditions` | plazos de preparación y tránsito |
+| [Devoluciones](https://developers.google.com/search/docs/appearance/structured-data/return-policy) | país y categoría (y días, si hay plazo), o un enlace a la política de la tienda | `returnPolicyCountry`, `returnFees`, `returnMethod` |
+| [Negocio local](https://developers.google.com/search/docs/appearance/structured-data/local-business) | `name`, `address` | `telephone`, `url`, `geo` (5 decimales), horario, `priceRange`, `image` |
+| [Organización](https://developers.google.com/search/docs/appearance/structured-data/organization) | nada | `name`, `url`, `logo` |
+| [Migas](https://developers.google.com/search/docs/appearance/structured-data/breadcrumb) | dos niveles o más con `position`, `name` e `item` (el último puede ir sin `item`) | – |
+| [Artículo](https://developers.google.com/search/docs/appearance/structured-data/article) | nada | `headline`, `image`, `datePublished`, `author` con `url` |
+| [Evento](https://developers.google.com/search/docs/appearance/structured-data/event) | `name`, `startDate`, `location` física con `address` | fin, descripción, imagen, estado, entradas, organizador, artista |
+| [Vídeo](https://developers.google.com/search/docs/appearance/structured-data/video) | `name`, `thumbnailUrl`, `uploadDate` | `description`, `duration`, `contentUrl` o `embedUrl` |
+| [Reseñas](https://developers.google.com/search/docs/appearance/structured-data/review-snippet) | autor (≤ 100 caracteres), nota; en la media, número de reseñas | – |
+
+También se comprueban los requisitos de `ProfilePage`, `QAPage`, `Course`, `SoftwareApplication` y `Recipe`. `aggregateRating` y `review` son recomendables en un producto, pero no se avisa si faltan: solo se marcan si hay reseñas reales de compradores a la vista. Search Console puede seguir sugiriéndolas; es una omisión correcta.
+
+**Lo que Google ya no muestra** ([cambios](https://developers.google.com/search/updates)): preguntas frecuentes (desde el 7/5/2026), información de curso, vídeo educativo, salario estimado, anuncio especial y ficha de vehículo (2025), ejercicios prácticos (enero de 2026) y eventos solo en línea (junio de 2025). El marcado sigue siendo válido, pero no da resultado enriquecido.
+
+**Reseñas del propio negocio:** Google no da estrellas a un `LocalBusiness` u `Organization` por reseñas publicadas en su propia web, tampoco con un widget de Google o Facebook. Enséñalas en la página y no las marques.
+
+### Comprobación final
+
+Con la página publicada, pasa una URL de cada tipo por la [prueba de resultados enriquecidos](https://search.google.com/test/rich-results) y por [validator.schema.org](https://validator.schema.org/).
