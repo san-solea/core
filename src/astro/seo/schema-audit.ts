@@ -122,16 +122,26 @@ interface Site {
   find: (pathname: string) => PageInfo | undefined
   // `@id` → page that defines it.
   ids: Map<string, string>
-  // `@id` of the reviews and ratings that hang from something by reference.
-  hung: Set<string>
   // A shop-wide policy on any page of the site covers every offer.
   returns: boolean
   shipping: boolean
 }
 
-interface Parsed { page: PageInfo, roots: Node[], nodes: Map<string, Node>, broken: boolean }
+interface Parsed {
+  page: PageInfo
+  roots: Node[]
+  nodes: Map<string, Node>
+  // `@id` of what hangs from something else of the page by reference: reviews and
+  // ratings, things reviewed and variants of a group.
+  hung: Set<string>
+  reviewed: Set<string>
+  variants: Set<string>
+}
 
-const isRef = (node: Node): boolean => typeof node['@id'] === 'string' && Object.keys(node).every(key => key === '@id' || key === '@context')
+const RATING_FIELDS = ['review', 'reviews', 'aggregateRating', 'reviewRating']
+const onlyHas = (node: Node, ...keys: string[]): boolean => Object.keys(node).every(key => keys.includes(key))
+const isRef = (node: Node): boolean => typeof node['@id'] === 'string' && onlyHas(node, '@id', '@type', '@context')
+const isIndexable = (page: PageInfo): boolean => !/\bnoindex\b/i.test(page.robots ?? '')
 
 function walk (value: unknown, visit: (node: Node, parent: Node | undefined, field: string) => void, parent?: Node, field = ''): void {
   if (Array.isArray(value)) { for (const item of value) walk(item, visit, parent, field); return }
@@ -143,17 +153,16 @@ function walk (value: unknown, visit: (node: Node, parent: Node | undefined, fie
 function parseBlocks (page: PageInfo, issue: (issue: Issue) => void): Parsed {
   const roots: Node[] = []
   const nodes = new Map<string, Node>()
-  let broken = false
+  const [hung, reviewed, variants] = [new Set<string>(), new Set<string>(), new Set<string>()]
   for (const block of page.jsonLd) {
     let data: unknown
     try { data = JSON.parse(block) } catch {
-      broken = true
       issue({ level: 'error', page: page.path, key: 'JSON-LD', text: 'JSON-LD que no es JSON válido', label: '' })
       continue
     }
     for (const root of list(data)) {
       if (!isNode(root)) continue
-      if (!list(root['@context']).some(context => typeof context === 'string' ? /^https?:\/\/schema\.org\/?$/.test(context) : isNode(context) && /^https?:\/\/schema\.org\/?$/.test(show(context['@vocab'])))) {
+      if (isIndexable(page) && !list(root['@context']).some(context => typeof context === 'string' ? /^https?:\/\/schema\.org\/?$/.test(context) : isNode(context) && /^https?:\/\/schema\.org\/?$/.test(show(context['@vocab'])))) {
         issue({ level: 'error', page: page.path, key: 'JSON-LD.@context', text: 'falta "@context": "https://schema.org"', label: '' })
       }
       if ('@graph' in root) roots.push(...list(root['@graph']).filter(isNode))
@@ -161,14 +170,18 @@ function parseBlocks (page: PageInfo, issue: (issue: Issue) => void): Parsed {
     }
   }
   // Nodes with the same @id are one thing: Google merges them, within the page.
-  walk(roots, node => {
+  walk(roots, (node, _parent, field) => {
     const id = node['@id']
-    if (typeof id === 'string' && !isRef(node)) nodes.set(id, { ...nodes.get(id), ...node })
+    if (typeof id !== 'string') return
+    if (!isRef(node)) nodes.set(id, { ...nodes.get(id), ...node })
+    if (RATING_FIELDS.includes(field)) hung.add(id)
+    if (field === 'itemReviewed') reviewed.add(id)
+    if (field === 'hasVariant') variants.add(id)
   })
-  return { page, roots, nodes, broken }
+  return { page, roots, nodes, hung, reviewed, variants }
 }
 
-function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: Issue) => void): void {
+function auditPage ({ page, roots, nodes, hung, reviewed, variants }: Parsed, site: Site, issue: (issue: Issue) => void): void {
   const text = plain(page.text)
   const prices = amounts(page.text)
   const visible = (value: unknown): boolean => {
@@ -236,17 +249,19 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
 
   const generic = (node: Node, parent: Node | undefined, field: string): void => {
     const id = node['@id']
-    if (id !== undefined && (typeof id !== 'string' || !/^(https?:\/\/|_:|urn:)/i.test(id))) report('error', node, '@id', `«${show(id)}» no es una URL absoluta`)
-    else if (typeof id === 'string' && isRef(node) && !nodes.has(id)) {
+    if (id !== undefined && typeof id !== 'string') report('error', node, '@id', `«${show(id)}» no es un identificador`)
+    else if (id !== undefined && !/^(https?:\/\/|_:|urn:)/i.test(id)) report('warning', node, '@id', `«${id}» no es una URL absoluta`)
+    if (typeof id === 'string' && isRef(node) && !nodes.has(id)) {
       const [address, fragment] = id.split('#') as [string, string?]
       let url: URL | undefined
       try { url = new URL(address) } catch { /* reported above */ }
-      if (url?.origin === site.options.origin && !id.startsWith('_:')) {
+      if (/^#/.test(id)) report('error', parent ?? node, field, `apunta a «${id}», que no existe`)
+      else if (url?.origin === site.options.origin && !id.startsWith('_:')) {
         const elsewhere = site.ids.get(id)
         const from = parent ?? node
         if (elsewhere) report('warning', from, field, `apunta a «${id}», definido solo en ${elsewhere}: Google no une páginas, repite aquí sus datos`)
         else if (site.options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) { /* server page: not in the build */ }
-        else if (fragment !== undefined || !onSite(url)) report('error', from, field, `apunta a «${id}», que no existe`)
+        else if (!onSite(url) || (fragment !== undefined && site.find(decode(url.pathname)))) report('error', from, field, `apunta a «${id}», que no existe`)
       }
     }
     if (isRef(node)) return
@@ -337,7 +352,9 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
   const checkDays = (range: Node, owner: Node): void => {
     if (range.value === undefined) need(range, ['minValue', 'maxValue', 'unitCode'], owner)
     const [min, max] = [number(range.minValue ?? range.value), number(range.maxValue ?? range.value)]
-    if (min !== undefined && max !== undefined && (min < 0 || max < min)) report('error', range, 'minValue', `el plazo de ${min} a ${max} no es posible`, owner)
+    const bad = ['minValue', 'maxValue', 'value'].find(field => range[field] !== undefined && number(range[field]) === undefined)
+    if (bad) report('error', range, bad, `«${show(range[bad])}» no es un número de días`, owner)
+    else if (min !== undefined && max !== undefined && (min < 0 || max < min)) report('error', range, 'minValue', `el plazo de ${min} a ${max} no es posible`, owner)
   }
 
   const checkReturns = (policy: Node, owner: Node, shopWide: boolean): void => {
@@ -386,6 +403,8 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
       need(offer, ['lowPrice'], owner)
       if (filled(offer.lowPrice)) checkPrice(offer, 'lowPrice', offer.priceCurrency, owner)
       want(offer, ['highPrice', 'offerCount'], owner)
+      const [low, high] = [number(offer.lowPrice), number(offer.highPrice)]
+      if (filled(offer.highPrice) && (high === undefined || (low !== undefined && high < low))) report('error', offer, 'highPrice', `«${show(offer.highPrice)}» no es un precio máximo posible`, owner)
       return false
     }
     const specs = nodesIn(offer, 'priceSpecification')
@@ -398,13 +417,17 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     if (isDate(offer.priceValidUntil) && Date.parse(offer.priceValidUntil as string) + 86_400_000 < Date.now()) report('warning', offer, 'priceValidUntil', `«${show(offer.priceValidUntil)}» ya ha pasado: Google puede dejar de mostrar el producto`, owner)
     for (const shipping of nodesIn(offer, 'shippingDetails')) checkShipping(shipping, priced?.priceCurrency ?? offer.priceCurrency, owner)
     for (const policy of nodesIn(offer, 'hasMerchantReturnPolicy')) checkReturns(policy, owner, false)
-    if (price === 0) return false
+    // Sold by another site (affiliates, comparisons): not a merchant listing of this one.
+    const elsewhere = typeof offer.url === 'string' && URL.canParse(offer.url) && new URL(offer.url).origin !== site.options.origin
+    if (price === 0 || elsewhere) return false
     if (!site.shipping) want(offer, ['shippingDetails'], owner)
     if (!site.returns && !filled(owner.hasMerchantReturnPolicy)) want(offer, ['hasMerchantReturnPolicy'], owner)
     return true
   }
 
   const checkProduct = (product: Node, group?: Node): void => {
+    // On a site with a page per variant, the others are only links.
+    if ((group || filled(product.isVariantOf)) && onlyHas(product, '@type', '@id', '@context', 'url', 'name', 'isVariantOf')) return
     // A variant inherits what its group says.
     const item = group ? { ...group, ...product } : product
     need(item, ['name'])
@@ -412,16 +435,15 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     if (is(product, 'ProductGroup')) {
       want(product, ['productGroupID', 'variesBy', 'hasVariant'])
       for (const variant of nodesIn(product, 'hasVariant')) {
-        // On a site with a page per variant, the group only links to them.
-        if (Object.keys(variant).every(key => ['@type', '@id', 'url', 'name'].includes(key)) || is(variant, 'ProductGroup')) continue
-        if (!['sku', ...CODES].some(field => filled(variant[field]))) report('error', variant, 'sku', 'cada variante necesita su sku o gtin')
+        if (is(variant, 'ProductGroup')) continue
+        if (!onlyHas(variant, '@type', '@id', 'url', 'name') && !['sku', ...CODES].some(field => filled(variant[field]))) report('error', variant, 'sku', 'cada variante necesita su sku o gtin')
         checkProduct(variant, { name: product.name, description: product.description, brand: product.brand, image: product.image, aggregateRating: product.aggregateRating, review: product.review })
       }
       checkReviews(product)
       return
     }
     const offers = nodesIn(item, 'offers')
-    if (offers.length === 0 && !filled(item.review) && !filled(item.aggregateRating)) {
+    if (offers.length === 0 && !filled(item.review) && !filled(item.aggregateRating) && !reviewed.has(show(product['@id']))) {
       report('error', product, 'offers', 'Google exige offers, review o aggregateRating (si no hay precio público, usa Service o no lo marques)')
     }
     const merchant = offers.map(offer => checkOffer(offer, item)).some(Boolean)
@@ -448,7 +470,8 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
   }
 
   const google = (node: Node, parent: Node | undefined, field: string): void => {
-    if (is(node, 'Product') && field !== 'hasVariant') checkProduct(node)
+    // Variants are checked from their group, which gives them what they lack.
+    if (is(node, 'Product') && field !== 'hasVariant' && !variants.has(show(node['@id']))) checkProduct(node)
     else if (!is(node, 'Product') && (filled(node.aggregateRating) || filled(node.review))) {
       if (!is(node, ...REVIEWABLE)) report('error', node, filled(node.aggregateRating) ? 'aggregateRating' : 'review', `Google no admite valoraciones en ${typesOf(node).join(' / ')}`)
       else {
@@ -456,7 +479,7 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
         if (is(node, 'Organization')) report('warning', node, filled(node.aggregateRating) ? 'aggregateRating' : 'review', 'las reseñas de un negocio en su propia web no dan estrellas en Google: enséñalas en la página, sin marcarlas')
       }
     }
-    const alone = !['review', 'reviews', 'aggregateRating'].includes(field) && !site.hung.has(show(node['@id']))
+    const alone = !RATING_FIELDS.includes(field) && !hung.has(show(node['@id']))
     if (is(node, 'Review', 'AggregateRating') && alone && !filled(node.itemReviewed)) report('error', node, 'itemReviewed', 'falta y Google lo exige')
     if (is(node, 'Review') && alone) checkReview(node)
     if (is(node, 'AggregateRating') && alone) checkScore(node, node)
@@ -472,7 +495,15 @@ function auditPage ({ page, roots, nodes }: Parsed, site: Site, issue: (issue: I
     } else if (is(node, 'Organization') && parent === undefined) want(node, ['name', 'url', 'logo'])
     if (is(node, 'Organization')) {
       for (const policy of nodesIn(node, 'hasMerchantReturnPolicy')) checkReturns(policy, node, true)
-      for (const service of nodesIn(node, 'hasShippingService')) need(service, ['shippingConditions'], node)
+      for (const service of nodesIn(node, 'hasShippingService')) {
+        need(service, ['shippingConditions'], node)
+        const periods = [...nodesIn(service, 'handlingTime')]
+        for (const condition of nodesIn(service, 'shippingConditions')) {
+          for (const rate of nodesIn(condition, 'shippingRate')) if (is(rate, 'MonetaryAmount')) checkMoney(rate, node)
+          periods.push(...nodesIn(condition, 'transitTime'))
+        }
+        for (const period of periods) for (const duration of nodesIn(period, 'duration')) checkDays(duration, node)
+      }
     }
     if (is(node, 'WebSite') && parent === undefined) {
       need(node, ['name', 'url'])
@@ -587,11 +618,10 @@ export function auditSchema (pages: PageInfo[], options: AuditOptions, find: Sit
   const issues: Issue[] = []
   const add = (issue: Issue): void => { issues.push(issue) }
   const parsed = pages.map(page => parseBlocks(page, add))
-  const site: Site = { options, find, ids: new Map(), hung: new Set(), returns: false, shipping: false }
+  const site: Site = { options, find, ids: new Map(), returns: false, shipping: false }
   for (const { page, roots, nodes } of parsed) {
     for (const id of nodes.keys()) if (!site.ids.has(id)) site.ids.set(id, page.path)
-    walk(roots, (node, _parent, field) => {
-      if (['review', 'reviews', 'aggregateRating'].includes(field) && isRef(node)) site.hung.add(node['@id'] as string)
+    walk(roots, node => {
       if (!is(node, 'Organization')) return
       if (filled(node.hasMerchantReturnPolicy)) site.returns = true
       if (filled(node.hasShippingService)) site.shipping = true
@@ -599,7 +629,7 @@ export function auditSchema (pages: PageInfo[], options: AuditOptions, find: Sit
   }
   // Google ignores the markup of a page it does not index.
   for (const item of parsed) {
-    if (/\bnoindex\b/i.test(item.page.robots ?? '')) continue
+    if (!isIndexable(item.page)) continue
     try { auditPage(item, site, add) } catch (error) {
       add({ level: 'error', page: item.page.path, key: 'JSON-LD', text: `datos estructurados que no se pueden revisar (${(error as Error).message})`, label: '' })
     }

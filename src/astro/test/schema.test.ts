@@ -175,7 +175,8 @@ test('@id: links within the page, warns across pages and fails when nobody defin
   const across = run([page('/', org), page('/s/', { ...service, url: `${ORIGIN}/s/` })])
   assert.deepEqual(across.errors, [])
   has(across.warnings, /^\/s\/: Service\.provider .*definido solo en \/:/)
-  has(one({ ...service, provider: { '@id': '#org' } }).errors, /@id .*URL absoluta/)
+  has(one({ ...service, provider: { '@id': '#org' } }).errors, /Service\.provider .*«#org», que no existe/)
+  has(one(schema.graph({ ...org, '@id': '#org' }, { ...service, provider: { '@id': '#org' } })).warnings, /@id .*URL absoluta/)
   // A page of the site, or something outside it, is a fine target.
   clean(one({ ...service, provider: undefined, mainEntityOfPage: { '@id': `${ORIGIN}/` }, sameAs: { '@id': 'https://www.wikidata.org/wiki/Q1' } }))
 })
@@ -200,6 +201,14 @@ test('valid variants of the markup are not errors', () => {
   none(schema.graph({ ...base, review: schema.ref(`${ORIGIN}/#r`) }, { '@id': `${ORIGIN}/#r`, '@type': 'Review', author: { '@type': 'Person', name: 'Ana' }, reviewRating: { '@type': 'Rating', ratingValue: 5 } }))
   none(schema.event({ ...concert, endDate: '2027-03-01' }))
   none({ ...schema.service({ name: 'S', url: `${ORIGIN}/` }), image: schema.ref(IMG), mainEntityOfPage: schema.ref(`${ORIGIN}/api/x`) })
+  const { '@context': _c, ...variant }: JsonLd = { ...base, '@id': `${ORIGIN}/#v`, brand: undefined, description: undefined }
+  none(schema.graph({ '@type': 'ProductGroup', name: 'Kit', brand: base.brand, description: 'd', productGroupID: 'K', variesBy: 'https://schema.org/size', hasVariant: [schema.ref(`${ORIGIN}/#v`)] }, variant))
+  none({ '@context': 'https://schema.org', '@type': 'Product', url: `${ORIGIN}/`, isVariantOf: { '@id': `${ORIGIN}/` } })
+  const verdict = { '@type': 'Review', author: { '@type': 'Person', name: 'Ana' }, reviewRating: { '@type': 'AggregateRating', ratingValue: 5, reviewCount: 2 } }
+  none(schema.graph({ '@id': `${ORIGIN}/#p`, '@type': 'Product', name: 'Kit' }, { ...verdict, itemReviewed: schema.ref(`${ORIGIN}/#p`) }))
+  none(schema.graph({ ...verdict, '@id': `${ORIGIN}/#r` }, { ...base, review: { '@type': 'Review', '@id': `${ORIGIN}/#r` } }))
+  none({ ...schema.service({ name: 'S', url: `${ORIGIN}/` }), image: schema.ref(`${IMG}#marca`) })
+  none({ ...base, image: undefined, offers: { ...base.offers as JsonLd, url: 'https://tienda.example.org/kit' } })
   none({ '@context': 'https://schema.org', '@type': 'QAPage', mainEntity: { '@type': 'Question', name: '¿?', answerCount: 0 } })
 })
 
@@ -214,6 +223,9 @@ test('impossible amounts and times are errors', () => {
   has(one(schema.product({ ...kit, offers: { ...offers, currency: 'ZZZ' } }), KIT).errors, /ISO 4217/)
   has(one(schema.product({ ...kit, offers: { ...offers, shipping: { price: 0, currency: 'EUR', country: 'ES', handlingDays: [3, 1], transitDays: [1, 2] } } }), KIT).errors, /de 3 a 1 no es posible/)
   has(one(schema.product({ ...kit, offers: { ...offers, returns: { country: 'ES', accepted: -1 } } }), KIT).errors, /merchantReturnDays .*número de días/)
+  has(one(schema.product({ ...kit, offers: { lowPrice: 9, highPrice: 5, offerCount: 2, currency: 'EUR' } }), '9 5').errors, /highPrice/)
+  has(one(schema.organization({ name: 'T', url: ORIGIN, shipping: [{ price: -5, currency: 'EUR', country: 'ES', handlingDays: [3, 1] }] })).errors, /MonetaryAmount\.value/)
+  has(one(schema.organization({ name: 'T', url: ORIGIN, shipping: [{ price: 5, currency: 'EUR', country: 'ES', handlingDays: [3, 1] }] })).errors, /de 3 a 1/)
   has(one({ ...schema.product(kit), review: 'Muy bueno' }, KIT).errors, /Product\.review .*no un texto/)
   has(one({ '@context': 'https://schema.org', '@type': 'AggregateRating', itemReviewed: { '@type': 'Book', name: 'L' } }).errors, /ratingValue .*exige/)
 })
@@ -226,4 +238,5 @@ test('each handling time is its own shipping service', () => {
 test('noindex pages and markup without context', () => {
   assert.deepEqual(run([page('/', { '@context': 'https://schema.org', '@type': 'Product' }, '', '<meta name="robots" content="noindex">')]).errors, [])
   has(one({ '@type': 'Service', name: 'S' }).errors, /@context/)
+  assert.deepEqual(run([page('/', { '@type': 'Service', name: 'S' }, '', '<meta name="robots" content="noindex">')]).errors, [])
 })
