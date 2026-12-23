@@ -11,6 +11,9 @@ export interface SeoOptions {
   audit?: 'error' | 'warn' | false
   // Link prefixes that are not prerendered pages (server routes, redirects).
   ignoreLinks?: string[]
+  // Recommended structured data the project does not have, with the reason (`{ 'Product.gtin': 'Fabricación propia, sin código de barras' }`).
+  // Only silences warnings: what Google requires always fails.
+  schemaOmit?: Record<string, string>
   // Generated unless the project ships its own file in `public/`.
   sitemap?: boolean
   // Paths of server-rendered pages to add to the sitemap (the build cannot see them).
@@ -59,6 +62,7 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   const result = audit(pages, {
     origin,
     ignoreLinks: ['/api/', '/admin', ...(options.ignoreLinks ?? [])],
+    schemaOmit: options.schemaOmit,
     assetExists: path => existsSync(join(dir, path))
   })
   for (const warning of result.warnings) logger.warn(warning)

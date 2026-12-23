@@ -20,10 +20,17 @@ export interface PageInfo {
   links: string[]
   ids: Set<string>
   jsonLd: string[]
+  // What a visitor can read, with a space where each tag was.
+  text: string
 }
 
 const unescape = (text: string): string => text
-  .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+  .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&nbsp;', ' ')
+  .replace(/&#(?:x([\da-f]+)|(\d+));/gi, (all, hex?: string, dec?: string) => {
+    const code = hex ? parseInt(hex, 16) : Number(dec)
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all
+  })
+  .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 
 // Attributes may have no value: Astro writes `alt=""` as a bare `alt`, which is valid HTML.
 function attrs (tag: string): Record<string, string> {
@@ -65,6 +72,7 @@ export function parsePage (path: string, html: string): PageInfo {
     imagesWithoutAlt: tags(withoutScripts, 'img').filter(item => item.alt === undefined).length,
     links: tags(withoutScripts, 'a').map(item => item.href).filter((href): href is string => href !== undefined),
     ids: new Set([...withoutScripts.matchAll(/\s(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi)].map(match => match[1] ?? match[2]!)),
-    jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!)
+    jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!),
+    text: unescape(withoutScripts.replace(/<!--[\s\S]*?-->|<(template|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '))
   }
 }

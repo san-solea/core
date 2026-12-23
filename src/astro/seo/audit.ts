@@ -1,4 +1,5 @@
 import type { PageInfo } from './html.ts'
+import { auditSchema } from './schema-audit.ts'
 
 export interface AuditOptions {
   // Public origin of the site (`https://example.com`).
@@ -7,6 +8,9 @@ export interface AuditOptions {
   ignoreLinks?: string[]
   // True when `path` (`/uploads/a.pdf`) is a file of the build that is not a page.
   assetExists: (path: string) => boolean
+  // Recommended structured data the project cannot give, with the reason:
+  // `{ 'Product.gtin': 'Fabricación propia, sin código de barras' }`.
+  schemaOmit?: Record<string, string>
 }
 
 export interface AuditResult {
@@ -17,7 +21,7 @@ export interface AuditResult {
 const isIndexable = (page: PageInfo): boolean => !/\bnoindex\b/i.test(page.robots ?? '')
 
 // Every page a visitor can open: `/blog/` for `blog/index.html`, `/x` for `x.html`.
-function pageLookup (pages: PageInfo[]): (pathname: string) => PageInfo | undefined {
+export function pageLookup (pages: PageInfo[]): (pathname: string) => PageInfo | undefined {
   const byPath = new Map(pages.map(page => [page.path, page]))
   return pathname => {
     const trimmed = pathname.replace(/\/+$/, '')
@@ -55,9 +59,6 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
   for (const page of pages) {
     if (!page.lang) errors.push(`${page.path}: falta lang en <html>`)
     checkLinks(page, find, options, errors)
-    for (const block of page.jsonLd) {
-      try { JSON.parse(block) } catch { errors.push(`${page.path}: JSON-LD que no es JSON válido`) }
-    }
     if (!isIndexable(page)) continue
 
     if (!page.title) errors.push(`${page.path}: falta <title>`)
@@ -100,5 +101,6 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
       }
     }
   }
-  return { errors, warnings }
+  const structured = auditSchema(pages, options, find)
+  return { errors: [...errors, ...structured.errors], warnings: [...warnings, ...structured.warnings] }
 }
