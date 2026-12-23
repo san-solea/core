@@ -4,6 +4,13 @@ backend:
   repo: @@repo@@
   branch: main
   base_url: https://sveltia-cms-auth.sansoul.workers.dev
+  # La marca [cms] distingue estos guardados: un error de SEO se avisa, pero no impide publicar.
+  commit_messages:
+    create: 'Create {{collection}} “{{slug}}” [cms]'
+    update: 'Update {{collection}} “{{slug}}” [cms]'
+    delete: 'Delete {{collection}} “{{slug}}” [cms]'
+    uploadMedia: 'Upload “{{path}}” [cms]'
+    deleteMedia: 'Delete “{{path}}” [cms]'
 site_url: @@site@@
 media_folder: public/uploads
 public_folder: /uploads
@@ -28,8 +35,8 @@ collections:
     create: true
     slug: '{{slug}}'
     fields:
-      - { name: title, label: Título, widget: string }
+      - { name: title, label: Título, widget: string, maxlength: 70, hint: 'Hasta 70 caracteres: sale en Google.' }
       - { name: date, label: Fecha, widget: datetime, date_format: YYYY-MM-DD, time_format: false, format: YYYY-MM-DD }
-      - { name: description, label: Descripción, widget: text, hint: 'Entre 70 y 160 caracteres: sale en Google.' }
+      - { name: description, label: Descripción, widget: text, minlength: 70, maxlength: 160, hint: 'Entre 70 y 160 caracteres: sale en Google.' }
       - { name: image, label: Imagen, widget: image, required: false }
-      - { name: body, label: Contenido, widget: markdown }
+      - { name: body, label: Contenido, widget: markdown, buttons: [bold, italic, link, heading-two, heading-three, bulleted-list, numbered-list, quote] }

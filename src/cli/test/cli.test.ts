@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
-import { create, fetchWhenReady, pickUrls, slug, update } from '../commands.ts'
-import { LOCAL_D1, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
+import { audit } from '../../astro/seo/audit.ts'
+import { parsePage } from '../../astro/seo/html.ts'
+import { CMS_MARK, create, fetchWhenReady, isCmsEdit, pickUrls, slug, update } from '../commands.ts'
+import { LOCAL_D1, PACKAGE_ROOT, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
 import { planUpdate, render, templateFiles } from '../template.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'solea-test-'))
@@ -21,6 +24,31 @@ describe('template', () => {
     const files = templateFiles()
     for (const file of ['AGENTS.md', '.github/workflows/deploy.yml', 'gitignore', 'cloudflare.config.ts', 'src/worker.ts']) assert.ok(files.includes(file), file)
     assert.ok(!files.includes('.gitignore'))
+  })
+})
+
+describe('edits saved in the CMS', () => {
+  it('relaxes the SEO audit only for the last commit, only in the CI', () => {
+    const root = mkdtempSync(join(temp, 'cms-'))
+    const git = (...args: string[]) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root }).status, 0)
+    git('init', '--quiet')
+    assert.equal(isCmsEdit(root, { CI: 'true' }), false)
+    git('commit', '--quiet', '--allow-empty', '-m', `Update blog “hola” ${CMS_MARK}`)
+    assert.equal(isCmsEdit(root, { CI: 'true' }), true)
+    assert.equal(isCmsEdit(root, {}), false)
+    git('commit', '--quiet', '--allow-empty', '-m', 'Cambia la plantilla', '-m', `Tras un guardado ${CMS_MARK}`)
+    assert.equal(isCmsEdit(root, { CI: 'true' }), false)
+  })
+
+  it('the template marks every commit and only accepts texts the audit accepts', () => {
+    const config = readFileSync(join(PACKAGE_ROOT, 'template/public/admin/config.yml'), 'utf8')
+    for (const type of ['create', 'update', 'delete', 'uploadMedia', 'deleteMedia']) assert.match(config, new RegExp(`^ {4}${type}: '.* \\[cms\\]'$`, 'm'))
+    const limit = (field: string, key: string) => Number(new RegExp(`name: ${field},.*\\b${key}: (\\d+)`).exec(config)?.[1])
+    for (const length of [limit('description', 'minlength'), limit('description', 'maxlength')]) {
+      const page = parsePage('/', `<html lang="es"><head><title>${'T'.repeat(limit('title', 'maxlength'))}</title><meta name="description" content="${'d'.repeat(length)}"></head><body><h1>h</h1></body></html>`)
+      const { errors, warnings } = audit([page], { origin: 'https://example.com', assetExists: () => false })
+      assert.deepEqual([...errors, ...warnings].filter(message => /title>|description de/.test(message)), [])
+    }
   })
 })
 

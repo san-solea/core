@@ -10,7 +10,7 @@ Decide la indexación de legales por sitio. Conserva rutas existentes o rediríg
 
 Usa los constructores de `schema` (`import { schema } from 'sansolea/astro'`) y pásalos a `<Seo jsonLd={…}>`. Sus campos obligatorios son los que Google exige, más `availability` en las ofertas, que Google solo recomienda pero es el aviso más habitual. Al compilar, la auditoría revisa cada página indexable:
 
-- **Error, rompe la compilación:** falta algo que Google exige, un valor o una fecha no valen, una URL es relativa o no existe en el sitio, un `@id` no lo define nadie, el tipo no existe en schema.org.
+- **Error, rompe la compilación** (si el cambio se guardó en el CMS, solo avisa: `docs/cms.md`)**:** falta algo que Google exige, un valor o una fecha no valen, una URL es relativa o no existe en el sitio, un `@id` no lo define nadie, el tipo no existe en schema.org.
 - **Aviso, con página y campo:** falta algo recomendado, una propiedad no corresponde al tipo, un `@id` solo se define en otra página (Google no une páginas) o algo marcado no se lee en la página.
 
 Ante un aviso, por este orden: usa el dato si el proyecto lo tiene, pídelo al cliente o justifica la omisión en `astro.config.mjs`. **No inventes** valoraciones, disponibilidad, plazos ni precios para callarlo.

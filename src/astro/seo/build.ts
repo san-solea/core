@@ -7,7 +7,8 @@ import { parsePage } from './html.ts'
 import type { PageInfo } from './html.ts'
 
 export interface SeoOptions {
-  // `'error'` (default) fails the build on errors; `'warn'` only reports; `false` skips the audit.
+  // `'error'` fails the build on errors; `'warn'` only reports; `false` skips the audit.
+  // Default: `'error'`, or `'warn'` when the CI publishes an edit saved in the CMS (`SOLEA_CMS_EDIT`, set by `solea deploy`).
   audit?: 'error' | 'warn' | false
   // Link prefixes that are not prerendered pages (server routes, redirects).
   ignoreLinks?: string[]

@@ -86,9 +86,21 @@ async function workerExists (project: Project): Promise<boolean> {
   }
 }
 
+// Ends the first line of every commit made by the CMS (`commit_messages` in public/admin/config.yml).
+export const CMS_MARK = '[cms]'
+
+// True when the CI is publishing an edit saved in the CMS. Its author cannot fix a template: an
+// SEO error must not hold back a text that builds. Never outside the CI: there, a developer is
+// working on top of whatever commit was last.
+export function isCmsEdit (root: string, env: Record<string, string | undefined> = process.env): boolean {
+  if (!env.CI || env.CI === 'false') return false
+  const { status, stdout } = run('git', ['log', '-1', '--format=%s'], { cwd: root, capture: true, allowFail: true })
+  return status === 0 && stdout.trimEnd().endsWith(CMS_MARK)
+}
+
 export async function deploy (project: Project, { message = '', skipCheck = false } = {}): Promise<void> {
   if (!skipCheck) run('pnpm', ['run', 'check'], { cwd: project.root })
-  run('pnpm', ['run', 'build'], { cwd: project.root })
+  run('pnpm', ['run', 'build'], { cwd: project.root, env: { SOLEA_CMS_EDIT: isCmsEdit(project.root) ? '1' : '' } })
   migrate(project)
   const args = ['deploy', '--prebuilt', ...(message ? ['--message', message] : [])]
   const env = accountEnv(project)
