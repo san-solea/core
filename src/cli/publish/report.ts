@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AuditIssue } from '../../astro/seo/audit.ts'
-import { FLAG_RUN, PRUNE_RUNS, UPSERT_RUN, runParams } from '../../server/publish/store.ts'
+import { FLAG_RUN, PRUNE_RUNS, SETTLE_RUNS, UPSERT_RUN, runParams } from '../../server/publish/store.ts'
 import type { Fault, PublishIssue, RunInput, RunState } from '../../server/publish/store.ts'
 import { cloudflare, CliError, LOCAL_D1, run } from '../project.ts'
 import type { Project } from '../project.ts'
@@ -157,6 +157,7 @@ export function openReport (project: Project, { env = process.env, query, fetch 
       if (!on) return
       await attempt('anotar el resultado', async () => {
         await save('published', { issues: explainWarnings(await input()).issues })
+        await send(SETTLE_RUNS, [sha])
         await send(PRUNE_RUNS)
       })
     },

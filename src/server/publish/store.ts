@@ -72,6 +72,10 @@ export const UPSERT_RUN = `INSERT INTO publish_runs (${COLUMNS.join(', ')}, star
 export const FLAG_RUN = `UPDATE publish_runs SET fault = 'system', stage = ?2, detail = ?3, updated_at = ?4,
   notice = CASE WHEN notice IS NULL THEN 'pending' ELSE notice END WHERE sha = ?1 AND state = 'published'`
 
+// A new publication settles the failures before it: a mail still waiting would tell what is already solved.
+export const SETTLE_RUNS = `UPDATE publish_runs SET notice = NULL WHERE notice = 'pending' AND state = 'failed'
+  AND started_at < (SELECT started_at FROM publish_runs WHERE sha = ?1)`
+
 // Enough to compare with the latest commits; the rest is history nobody reads.
 export const PRUNE_RUNS = 'DELETE FROM publish_runs WHERE sha NOT IN (SELECT sha FROM publish_runs ORDER BY updated_at DESC LIMIT 50)'
 

@@ -25,7 +25,7 @@ Con `skip_ci: true` en `backend`, «Guardar» deja el cambio en el repositorio c
 Sveltia enseña en su barra si la web se está compilando, está actualizada o ha fallado; lo lee de las ejecuciones de GitHub y no hay que configurarlo. Encima, `/admin/` explica lo que hace falta explicar, con el nombre de la entrada y la etiqueta del campo que tiene en `config.yml`:
 
 - **No publicado por el contenido:** qué campo, qué le pasa y cómo se arregla. Se manda además un correo por commit a quien guardó, si su dirección en GitHub es real; si no, a la de avisos del sitio.
-- **No publicado por otra causa** (migración, despliegue, Actions sin minutos): se le dice que no es por su cambio y se avisa por correo a mantenimiento, con el final del registro.
+- **No publicado por otra causa** (migración, despliegue, Actions sin minutos): se le dice que no es por su cambio y se avisa por correo a mantenimiento, con el final del registro si `publish.maintenance` está definido.
 - **Publicado con avisos** (enlace roto, título largo, imagen sin texto alternativo…): se ven en el panel, sin correo. Los de otras entradas y las recomendaciones no abren el aviso, solo dejan un botón.
 - **Publicado, pero falla el espejo de Netlify o la copia en GitLab:** el trabajo no se da por fallido, porque la web sí se ha actualizado; se avisa a mantenimiento.
 

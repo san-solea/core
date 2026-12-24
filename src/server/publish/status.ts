@@ -9,6 +9,8 @@ import type { PublishIssue, RunRow } from './store.ts'
 const SKIP = /\[(?:skip[ -](?:ci|actions)|(?:ci|actions)[ -]skip|no[ -]ci)\]/i
 const CMS = /\[cms\](?: \+\d+)?$/
 export const WORKFLOW = 'deploy.yml'
+// A scheduled execution of an older deploy.yml only refreshes the mirror: it publishes nothing.
+const publishes = (event?: string): boolean => event !== 'schedule'
 
 // A publication takes 1 to 6 minutes. Past this, nothing is expected from it.
 export const WAIT_MS = 10 * 60 * 1000
@@ -34,7 +36,7 @@ export interface Status {
 }
 
 interface GithubCommit { sha: string, commit: { message: string, author: { name?: string, email?: string } | null, committer: { date?: string } | null } }
-interface GithubRuns { workflow_runs?: Array<{ head_sha: string, status: string, conclusion: string | null, created_at: string, updated_at: string }> }
+interface GithubRuns { workflow_runs?: Array<{ head_sha: string, event?: string, status: string, conclusion: string | null, created_at: string, updated_at: string }> }
 
 // Null when GitHub does not answer: the D1 is then the only source.
 export async function evidence (manifest: Manifest, repo: string, credential: string, fetch: Fetch): Promise<Evidence | null> {
@@ -54,7 +56,7 @@ export async function evidence (manifest: Manifest, repo: string, credential: st
     ])
     return {
       commits: commits.map(({ sha, commit }) => ({ sha, message: commit.message.split('\n')[0]!, author: commit.author?.name ?? '', email: commit.author?.email ?? '', at: Date.parse(commit.committer?.date ?? '') || 0 })),
-      executions: (runs.workflow_runs ?? []).map(run => ({ sha: run.head_sha, status: run.status, conclusion: run.conclusion, createdAt: Date.parse(run.created_at) || 0, updatedAt: Date.parse(run.updated_at) || 0 }))
+      executions: (runs.workflow_runs ?? []).filter(run => publishes(run.event)).map(run => ({ sha: run.head_sha, status: run.status, conclusion: run.conclusion, createdAt: Date.parse(run.created_at) || 0, updatedAt: Date.parse(run.updated_at) || 0 }))
     }
   } catch (error) {
     console.warn('publish_github_unavailable', String((error as Error)?.message).slice(0, 100))

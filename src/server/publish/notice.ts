@@ -104,7 +104,8 @@ export async function sendNotices ({ env, db, manifest, mailer, now }: NoticeCon
         env,
         authority,
         signal: AbortSignal.timeout(20_000),
-        message: { ...noticeMessage(site, env.FORMS_ADMIN_REPO || manifest.repo || '', run, to[0] === run.email.toLowerCase()), fromName: env.FORMS_SENDER_NAME || site, to, messageId: `publish.${sha}.${run.fault}` }
+        // The end of the log, only to `maintenance`: any other address may be the client's.
+        message: { ...noticeMessage(site, env.FORMS_ADMIN_REPO || manifest.repo || '', { ...run, detail: to === manifest.publish?.maintenance ? run.detail : '' }, to[0] === run.email.toLowerCase()), fromName: env.FORMS_SENDER_NAME || site, to, messageId: `publish.${sha}.${run.fault}` }
       })
       try {
         await deliver()

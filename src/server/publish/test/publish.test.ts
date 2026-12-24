@@ -5,7 +5,7 @@ import { validateManifest } from '../../forms/manifest.ts'
 import { ADMIN_TOKEN, createBindings, manifest as base } from '../../forms/test/helpers.ts'
 import { noticeMessage, recipients } from '../notice.ts'
 import { WAIT_MS, publishStatus } from '../status.ts'
-import { FLAG_RUN, UPSERT_RUN, latestRuns, runParams } from '../store.ts'
+import { FLAG_RUN, SETTLE_RUNS, UPSERT_RUN, latestRuns, runParams } from '../store.ts'
 import type { Env, Manifest } from '../../types.ts'
 import type { Commit, Evidence, Execution } from '../status.ts'
 import type { PublishIssue, RunInput, RunRow } from '../store.ts'
@@ -95,17 +95,17 @@ describe('/api/publish', () => {
   const manifest: Manifest = { ...base, repo: REPO, publish: { branch: 'main', maintenance: ['dev@example.test'] } }
   let env: Env
   let db: D1Database
-  let sent: Array<{ to: string[], subject: string }>
+  let sent: Array<{ to: string[], subject: string, text?: string }>
   let fail: string | null
   let accepts: string
   let clock: number
-  let github: { commits: Commit[], executions: Execution[] } | null
+  let github: { commits: Commit[], executions: Array<Execution & { event?: string }> } | null
   const fetch = (async (url: unknown) => {
     const path = String(url).replace(`https://api.github.com/repos/${REPO}`, '')
     if (path === '') return Response.json({ permissions: { push: true } })
     if (!github) return new Response('{}', { status: 403 })
     if (path.startsWith('/commits?sha=main')) return Response.json(github.commits.map(item => ({ sha: item.sha, commit: { message: `${item.message}\n\ncuerpo`, author: { name: item.author, email: item.email }, committer: { date: new Date(item.at).toISOString() } } })))
-    if (path.startsWith('/actions/workflows/deploy.yml/runs?branch=main')) return Response.json({ workflow_runs: github.executions.map(item => ({ head_sha: item.sha, status: item.status, conclusion: item.conclusion, created_at: new Date(item.createdAt).toISOString(), updated_at: new Date(item.updatedAt).toISOString() })) })
+    if (path.startsWith('/actions/workflows/deploy.yml/runs?branch=main')) return Response.json({ workflow_runs: github.executions.map(item => ({ head_sha: item.sha, event: item.event ?? 'push', status: item.status, conclusion: item.conclusion, created_at: new Date(item.createdAt).toISOString(), updated_at: new Date(item.updatedAt).toISOString() })) })
     return new Response('{}', { status: 404 })
   }) as typeof globalThis.fetch
   const worker = createFormsWorker(manifest, { fetch, now: () => clock })
@@ -191,6 +191,32 @@ describe('/api/publish', () => {
     await call('notify', { method: 'POST' })
     const [stored] = await latestRuns(db)
     assert.deepEqual([stored!.notice, stored!.notice_to, sent.map(mail => mail.subject)], ['sent', own, ['Un cambio en example.test no se ha publicado']])
+  })
+
+  test('the end of the log goes to maintenance and to nobody else', async () => {
+    await save({ fault: 'system', stage: 'migrate', detail: 'SQLITE_ERROR' })
+    await call('notify', { method: 'POST' })
+    assert.match(sent[0]!.text!, /SQLITE_ERROR/)
+    await save({ sha: sha('b'), fault: 'system', stage: 'migrate', detail: 'SQLITE_ERROR' })
+    await createFormsWorker({ ...manifest, publish: {} }, { fetch, now: () => clock }).fetch(new Request('https://example.test/api/publish/notify', { method: 'POST' }), env)
+    assert.equal(sent.length, 2)
+    assert.doesNotMatch(sent[1]!.text!, /SQLITE_ERROR/)
+  })
+
+  test('a mail still waiting is dropped once a later change is published', async () => {
+    await save()
+    await save({ sha: sha('b'), state: 'published', fault: null, updated_at: NOW + 1 })
+    await save({ sha: sha('c'), updated_at: NOW + 2 })
+    await db.prepare(SETTLE_RUNS).bind(sha('b')).run()
+    await call('notify', { method: 'POST' })
+    assert.deepEqual((await latestRuns(db)).map(item => item.notice), ['sent', null, null])
+    assert.equal(sent.length, 1)
+  })
+
+  test('a scheduled execution of an older workflow does not hide a failure', async () => {
+    await save()
+    github = { commits: [commit('a', SAVE)], executions: [{ ...run('a', 'success', NOW + 60_000), event: 'schedule' }, run('a', 'failure')] }
+    assert.equal((await read()).state, 'failed')
   })
 
   test('an execution without a result is told, recorded and mailed to maintenance', async () => {
