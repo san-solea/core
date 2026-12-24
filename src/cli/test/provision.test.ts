@@ -120,11 +120,15 @@ it('stops before writes on dirty trees and never publishes or changes DNS by def
   syncBuiltinESMExports()
   const token = process.env.CLOUDFLARE_API_TOKEN
   process.env.CLOUDFLARE_API_TOKEN = 'fake'
+  // By hand: in the CI, `cf` runs through `spawn`, to keep its output.
+  const ci = process.env.CI
+  delete process.env.CI
   t.after(() => {
     spawn.mock.restore()
     syncBuiltinESMExports()
     if (token === undefined) delete process.env.CLOUDFLARE_API_TOKEN
     else process.env.CLOUDFLARE_API_TOKEN = token
+    if (ci !== undefined) process.env.CI = ci
   })
   const calls: string[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
