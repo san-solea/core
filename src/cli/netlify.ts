@@ -92,8 +92,9 @@ export function deployDecision ({ deploys, teamDeploys = deploys, sha, credits =
   const newest = site.find(deploy => deploy.state === 'ready')
   // Someone went back to an earlier publication (`--rollback`, or by hand in Netlify): the scheduled
   // recovery respects it, and publishing on purpose replaces it, even with the same commit. The one
-  // being served may be too old to be in the list.
-  const wentBack = Boolean(serving && newest?.id && newest.id !== serving)
+  // being served may be too old to be in the list, unless the list has some it could not read.
+  const known = deploys.every(deploy => deploy.id) || deploys.some(deploy => deploy.id === serving)
+  const wentBack = Boolean(serving && known && newest?.id && newest.id !== serving)
   if (wentBack && catchUp) return { deploy: false, reason: 'Netlify se devolvió a una publicación anterior; la siguiente publicación la sustituye.' }
   const served = wentBack ? undefined : newest
   if (sha && served?.title?.includes(sha)) return { deploy: false, reason: `Netlify ya sirve ${sha.slice(0, 7)}.` }

@@ -290,6 +290,9 @@ test('after going back, the scheduled recovery leaves it and publishing on purpo
   // More publications than the list brings: the one being served is not in it.
   assert.equal(decide('muy-antigua', true, 'nuevo'), false)
   assert.equal(decide('muy-antigua'), true)
+  // One that Netlify could not read may be the one being served.
+  const unread = [...deploys, { state: 'unreadable', context: 'production' }] as NetlifyDeploy[]
+  assert.equal(deployDecision({ deploys: unread, sha: 'nuevo', credits: false, serving: 'x', catchUp: true }).deploy, true)
 })
 
 test('the rules for the final slash stay in Cloudflare: Netlify does it by itself', () => {
