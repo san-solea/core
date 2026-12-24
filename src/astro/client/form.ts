@@ -206,7 +206,8 @@ async function submit (form: HTMLFormElement, labels: Messages) {
   let submissionId = id.value
   const entries = collect(form)
   const fileBytes = entries.reduce((sum, [, value]) => sum + (value instanceof File ? value.size : 0), 0)
-  let saved = !fileBytes && savePending({ submissionId, action, createdAt: Date.now(), body: new URLSearchParams(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString() })
+  const save = (): boolean => !fileBytes && savePending({ submissionId, action, createdAt: Date.now(), body: new URLSearchParams(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString() })
+  let saved = save()
 
   const controller = new AbortController()
   // Uploads get extra time: ~100 KB/s on a slow connection.
@@ -217,10 +218,10 @@ async function submit (form: HTMLFormElement, labels: Messages) {
       // The same id with different content: send the current content once as new.
       if (response.status === 409 && !retried) {
         removePending(submissionId)
-        saved = false
         submissionId = randomId()
         id.value = submissionId
         entries.forEach(entry => { if (entry[0] === SUBMISSION_FIELD) entry[1] = submissionId })
+        saved = save()
         return post(true)
       }
       return response

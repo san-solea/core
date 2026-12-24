@@ -38,7 +38,7 @@ const PROXY_PATH = /^\/[A-Za-z0-9._~\-/]*(?:\/\*)?$/
 const SITE_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 
 type Fetch = typeof globalThis.fetch
-export interface NetlifySite { id: string, name: string, account_id: string, built_with_badge_enabled?: boolean, ssl_url?: string, url?: string }
+export interface NetlifySite { id: string, name: string, account_id: string, custom_domain?: string | null, domain_aliases?: string[], published_deploy?: { id: string } | null, built_with_badge_enabled?: boolean, ssl_url?: string, url?: string }
 export interface NetlifyDeploy { id?: string, context?: string, state?: string, title?: string, created_at?: string, site_id?: string }
 export interface Decision { deploy: boolean, reason: string, throttled?: boolean }
 
@@ -84,12 +84,17 @@ export function parseRedirects (text: string): Array<{ from: string, to: string,
 // deploys: this site's, newest first; teamDeploys: every site of its team.
 // Failed deploys count for the throttle and the budget (they may cost credits);
 // unreadable ones (no created_at, listed last) only for the budget.
-export function deployDecision ({ deploys, teamDeploys = deploys, sha, credits = true, now = Date.now(), minInterval = MIN_INTERVAL_MS, budget = TEAM_DEPLOYS, window = BUDGET_WINDOW_MS }: {
-  deploys: NetlifyDeploy[], teamDeploys?: NetlifyDeploy[], sha: string, credits?: boolean, now?: number, minInterval?: number, budget?: number, window?: number
+export function deployDecision ({ deploys, teamDeploys = deploys, sha, credits = true, serving = '', catchUp = false, now = Date.now(), minInterval = MIN_INTERVAL_MS, budget = TEAM_DEPLOYS, window = BUDGET_WINDOW_MS }: {
+  deploys: NetlifyDeploy[], teamDeploys?: NetlifyDeploy[], sha: string, credits?: boolean, serving?: string, catchUp?: boolean, now?: number, minInterval?: number, budget?: number, window?: number
 }): Decision {
   const production = (list: NetlifyDeploy[]) => list.filter(deploy => deploy.context === 'production')
   const site = production(deploys)
-  const served = site.find(deploy => deploy.state === 'ready')
+  const newest = site.find(deploy => deploy.state === 'ready')
+  // Someone went back to an earlier publication (`--rollback`, or by hand in Netlify): the scheduled
+  // recovery respects it, and publishing on purpose replaces it, even with the same commit.
+  const wentBack = Boolean(serving && newest?.id && newest.id !== serving && deploys.some(deploy => deploy.id === serving))
+  if (wentBack && catchUp) return { deploy: false, reason: 'Netlify se devolvió a una publicación anterior; la siguiente publicación la sustituye.' }
+  const served = wentBack ? undefined : newest
   if (sha && served?.title?.includes(sha)) return { deploy: false, reason: `Netlify ya sirve ${sha.slice(0, 7)}.` }
   if (!credits) return { deploy: true, reason: 'plan antiguo de Netlify: publicar no gasta créditos.' }
   if (site[0]?.created_at) {
@@ -186,9 +191,9 @@ export async function teamUsesCredits (site: NetlifySite, { token, fetch = globa
   }
 }
 
-async function decisionFor (site: NetlifySite, sha: string, token: string): Promise<Decision> {
+async function decisionFor (site: NetlifySite, sha: string, token: string, catchUp = false): Promise<Decision> {
   const credits = await teamUsesCredits(site, { token })
-  return deployDecision({ deploys: await listDeploys(site.id, { token }), teamDeploys: credits ? await listTeamDeploys(site, { token }) : [], sha, credits })
+  return deployDecision({ deploys: await listDeploys(site.id, { token }), teamDeploys: credits ? await listTeamDeploys(site, { token }) : [], sha, credits, serving: site.published_deploy?.id, catchUp })
 }
 
 // `solea deploy --message <sha>` leaves the commit in the deployment annotation;
@@ -283,7 +288,7 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
       if (await otherRunsActive({ token: process.env.GITHUB_TOKEN, repository: process.env.GITHUB_REPOSITORY, runId: process.env.GITHUB_RUN_ID })) return 'hay otra ejecución de este workflow en cola o en marcha.'
       const site = await findSite(settings.site, { token })
       if (!site) return ''
-      const decision = await decisionFor(site, sha, token)
+      const decision = await decisionFor(site, sha, token, true)
       return decision.deploy ? '' : decision.reason
     }
     const reason = await skip()
@@ -330,8 +335,11 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
 // `previous`, the newest that this package did not publish: the site as it was before migrating.
 export function rollbackTarget (deploys: NetlifyDeploy[], served: string, { previous = false } = {}): NetlifyDeploy | null {
   const ready = deploys.filter(deploy => deploy.context === 'production' && deploy.state === 'ready' && deploy.id)
-  const older = ready.slice(ready.findIndex(deploy => deploy.id === served) + 1)
-  return (previous ? older.find(deploy => !deploy.title?.startsWith('sansolea ')) : older[0]) ?? null
+  const at = ready.findIndex(deploy => deploy.id === served)
+  if (at < 0) throw new CliError('no se reconoce la publicación que sirve Netlify entre las últimas: elígela a mano en su panel (Deploys → Publish deploy)')
+  if (!previous) return ready[at + 1] ?? null
+  // Already back: repeating it stays there.
+  return ready.slice(at).find(deploy => !deploy.title?.startsWith('sansolea ')) ?? null
 }
 
 // `solea mirror --rollback [--previous-site]`: Netlify serves an earlier publication again, in
@@ -342,10 +350,11 @@ export async function rollback (project: Project, { apply = false, previous = fa
   const token = process.env.NETLIFY_AUTH_TOKEN
   if (!settings) throw new CliError('provision.json no tiene netlify')
   if (!token) throw new CliError('falta NETLIFY_AUTH_TOKEN en el entorno')
-  const site = await findSite(settings.site, { token, fetch }) as (NetlifySite & { published_deploy?: { id: string } }) | null
+  const site = await findSite(settings.site, { token, fetch }) 
   if (!site) throw new CliError(`Netlify: no existe el sitio ${settings.site}`)
   const target = rollbackTarget(await listDeploys(site.id, { token, fetch }), site.published_deploy?.id ?? '', { previous })
   if (!target) throw new CliError(previous ? 'no queda ninguna publicación anterior a Soleá en Netlify' : 'no hay una publicación anterior en Netlify')
+  if (target.id === site.published_deploy?.id) return console.log(`Netlify ya sirve la publicación del ${target.created_at ?? ''} «${target.title ?? 'sin mensaje'}».`)
   const label = `${target.created_at ?? ''} «${target.title ?? 'sin mensaje'}»`
   if (!apply) return console.log(`Volvería a servirse la publicación del ${label}. Con --apply se hace.`)
   await client(NETLIFY_API, token, fetch, 'Netlify')('POST', `/sites/${site.id}/deploys/${target.id}/restore`)
@@ -366,6 +375,17 @@ function netlifyToken (ctx: Context, site: string): string {
   } catch {
     return ''
   }
+}
+
+// Whether the domain is one of the project's site: a domain can also be on another site of Netlify
+// (the old web, while this one is on trial). Null when there is no token to ask.
+export async function ownsDomain (ctx: Context, domain: string, fetch = globalThis.fetch): Promise<boolean | null> {
+  const name = ctx.settings.netlify!.site
+  const token = netlifyToken(ctx, name)
+  if (!token) return null
+  const site = await findSite(name, { token, fetch })
+  const bare = (host: string) => host.toLowerCase().replace(/^www\./, '')
+  return [site?.custom_domain, ...(site?.domain_aliases ?? [])].some(host => host && bare(host) === bare(domain))
 }
 
 export async function netlify (ctx: Context) {

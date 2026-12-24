@@ -2,7 +2,7 @@
 
 Para agentes en el proyecto, contenido, marca o diseño → `dna/index.md`. Formularios, correo, CMS, SEO y despliegue → [índice técnico](docs/index.md) en `node_modules/sansolea/docs/index.md` o, tras eject, `vendor/sansolea/docs/index.md`.
 
-Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Versión 0.5: base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia), espejo de Netlify y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [san-solea/demo](https://github.com/san-solea/demo)).
+Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. Incluye base, formularios, correo, SEO/GEO, analítica, CLI con aprovisionamiento (también de agencia), espejo de Netlify y plantilla de proyecto. Demo en vivo: <https://sansolea-demo.seacomoseo.workers.dev> (código en [san-solea/demo](https://github.com/san-solea/demo)).
 
 Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI `cf`.
 

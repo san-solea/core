@@ -1,4 +1,5 @@
 import { cloudflare, FILES, setValue } from './project.ts'
+import { ownsDomain } from './netlify.ts'
 import type { Context } from './provision.ts'
 
 // Own domain on the Worker. Canonical host = `domain` (apex or www); the other
@@ -48,25 +49,34 @@ export function sameRedirect (a: Rule, b: Rule): boolean {
 const missing = (error: unknown) => (error as { status?: number }).status === 404 || /"code":10003/.test((error as Error).message)
 
 // Most sites that move here already have their domain on Netlify, and it stays there: the Worker is
-// behind (`solea mirror`) and what changes is the publication, never the DNS.
-export async function servedByNetlify (domain: string, fetch = globalThis.fetch): Promise<boolean> {
+// behind (`solea mirror`) and what changes is the publication, never the DNS. Null: no answer, so
+// nobody knows. A domain without DNS yet is a plain no.
+export async function servedByNetlify (domain: string, fetch = globalThis.fetch): Promise<boolean | null> {
   try {
-    const response = await fetch(`https://${domain}/`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) })
-    return /netlify/i.test(response.headers.get('server') ?? '')
-  } catch {
-    return false
+    const { headers } = await fetch(`https://${domain}/`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) })
+    // Behind Cloudflare's proxy the server is Cloudflare, but Netlify's own header stays.
+    return /netlify/i.test(headers.get('server') ?? '') || headers.has('x-nf-request-id')
+  } catch (error) {
+    return (error as { cause?: { code?: string } }).cause?.code === 'ENOTFOUND' ? false : null
   }
 }
 
 export async function production (ctx: Context) {
   const { project } = ctx
   if (!ctx.domain) return ctx.done('sin dominio propio (provision.json → domain, o --domain)')
-  if (await servedByNetlify(ctx.domain)) {
-    if (!ctx.settings.netlify) return ctx.need(`${ctx.domain} lo sirve hoy Netlify. Para dejarlo ahí (sin tocar DNS): --netlify <sitio>. Para pasarlo al Worker: apunta sus registros A o CNAME, bórralos y repite con --production`)
+  const onNetlify = await servedByNetlify(ctx.domain)
+  const mirror = ctx.settings.netlify?.site
+  if (mirror && onNetlify === null) return ctx.need(`${ctx.domain} no responde y no se sabe si lo sirve Netlify: no se toca nada; repite cuando responda`)
+  if (mirror && onNetlify) {
+    const own = await ownsDomain(ctx, ctx.domain)
+    if (own === null) return ctx.need(`${ctx.domain} lo sirve Netlify: falta NETLIFY_AUTH_TOKEN para saber si es el sitio ${mirror}`)
+    if (!own) return ctx.need(`${ctx.domain} lo sirve otro sitio de Netlify, no ${mirror}: pon en provision.json (netlify.site) el que tiene el dominio, o pasa el dominio a ${mirror} en el panel de Netlify`)
     ctx.done(`${ctx.domain} sigue en Netlify, sin tocar DNS: la web cambia al publicar con solea mirror`)
     ctx.domainLive = true
+    ctx.zoneId = (await cloudflare<Array<{ id: string }>>(`/zones?name=${hosts(ctx.domain).zone}&account.id=${project.account}&status=active`))[0]?.id
     return follow(ctx)
   }
+  if (onNetlify && !ctx.production) ctx.need(`${ctx.domain} lo sirve hoy Netlify. Para dejarlo ahí, sin tocar DNS: --netlify <sitio que tiene el dominio>. Lo de abajo es para pasarlo al Worker`)
   if (!ctx.production) {
     // Look only: what is missing becomes one approval item.
     const pending: string[] = []

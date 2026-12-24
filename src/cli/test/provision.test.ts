@@ -156,24 +156,38 @@ it('a domain that Netlify serves stays there: no DNS, no Worker domain', async t
   create({ dir: root, email: 'test@example.org', repo: 'org/web', account: 'acc', git: false, install: false })
   t.mock.method(childProcess, 'spawnSync', () => ({ status: 0, stdout: '', stderr: '' }))
   syncBuiltinESMExports()
-  const token = process.env.CLOUDFLARE_API_TOKEN
-  process.env.CLOUDFLARE_API_TOKEN = 'fake'
+  const names = ['CLOUDFLARE_API_TOKEN', 'NETLIFY_AUTH_TOKEN']
+  const before = names.map(name => process.env[name])
+  for (const name of names) process.env[name] = 'fake'
   t.after(() => {
     t.mock.restoreAll()
     syncBuiltinESMExports()
-    if (token === undefined) delete process.env.CLOUDFLARE_API_TOKEN
-    else process.env.CLOUDFLARE_API_TOKEN = token
+    names.forEach((name, index) => { if (before[index] === undefined) delete process.env[name]; else process.env[name] = before[index] })
   })
-  const calls: string[] = []
+  let calls: string[] = []
+  let owner = 'example.org'
+  let answers = true
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     calls.push(`${init.method} ${url}`)
-    return new Response(null, { headers: { server: 'Netlify' } })
+    if (url.startsWith('https://api.netlify.com/')) return Response.json([{ id: 's', name: 'example', account_id: 'a', custom_domain: `www.${owner}` }])
+    if (url.startsWith('https://api.cloudflare.com/')) return Response.json({ success: true, result: [] })
+    if (!answers) throw new TypeError('fetch failed', { cause: { code: 'ETIMEDOUT' } })
+    // Netlify behind Cloudflare's proxy: only its own header tells.
+    return new Response(null, { headers: { server: 'cloudflare', 'x-nf-request-id': '1' } })
   })
-  const options = { apply: true, production: true, domain: 'example.org', only: ['production'] }
-  const without = await provision(root, options)
-  assert.match(without.manual.join('\n'), /lo sirve hoy Netlify/)
-  assert.match(readFileSync(join(root, 'astro.config.mjs'), 'utf8'), /workers\.dev/)
-  await provision(root, { ...options, netlify: 'example' })
-  assert.match(readFileSync(join(root, 'astro.config.mjs'), 'utf8'), /site: 'https:\/\/example\.org\/'/)
-  assert.deepEqual(calls, ['HEAD https://example.org/', 'HEAD https://example.org/'])
+  const options = { apply: true, production: true, domain: 'example.org', only: ['production'], netlify: 'example' }
+  const site = () => /site: '([^']+)'/.exec(readFileSync(join(root, 'astro.config.mjs'), 'utf8'))![1]!
+  const run = async (extra = {}) => { calls = []; return (await provision(root, { ...options, ...extra })).manual.join('\n') }
+
+  assert.match(await run({ netlify: undefined, apply: false, production: false }), /lo sirve hoy Netlify/)
+  owner = 'example.net'
+  assert.match(await run(), /lo sirve otro sitio de Netlify, no example/)
+  answers = false
+  assert.match(await run(), /no se toca nada/)
+  assert.match(site(), /workers\.dev/)
+  answers = true
+  owner = 'example.org'
+  await run()
+  assert.equal(site(), 'https://example.org/')
+  assert.ok(calls.every(call => /^(GET|HEAD) /.test(call)), calls.join('\n'))
 })

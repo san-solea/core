@@ -27,10 +27,13 @@ function page (manifest: Manifest, body: FormData | null, status: number): Respo
   const lang = spec?.lang ?? 'es'
   const labels = messagesFor(lang)
   const back = text(body, '_page')
-  // Only a path of this site: `//host` and `/\host` are other sites to a browser.
-  const href = /^\/(?![/\\])/.test(back) ? back : '/'
+  // Only a path of this site: `//host` and `/\host` are other sites to a browser, which also
+  // drops tabs and line breaks before reading them.
+  const href = /^\/(?![/\\])[^\s\u0000-\u001f]*$/.test(back) ? back : '/'
   const title = status === 200 ? labels.ok : labels.wrong
-  const advice = status === 200 ? '' : `<p>${escapeHtml(status === 429 ? labels.busy : labels.retry)}</p>`
+  const unsent = Boolean(spec?.fields.some(field => field.type === 'file' && body?.getAll(field.name).some(Boolean)))
+  const note = status !== 200 ? (status === 429 ? labels.busy : labels.retry) : unsent ? labels.fileUnsent : ''
+  const advice = note && `<p>${escapeHtml(note)}</p>`
   return new Response(`<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>body{font:1.125rem/1.5 system-ui,sans-serif;max-width:36rem;margin:20vh auto 0;padding:0 1.5rem;text-align:center}</style></head><body><main><h1>${escapeHtml(title)}</h1>${advice}<p><a href="${escapeHtml(href)}">${escapeHtml(labels.back)}</a></p></main></body></html>`, {
     status,
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }

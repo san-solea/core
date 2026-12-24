@@ -8,9 +8,15 @@ import type { AnalyticsOptions } from 'sansolea/astro'
 // GA4 loads once the page is idle, not for bots.
 type Props = AnalyticsOptions
 
-const { ga4 = '', custom = '', domain = Astro.site?.hostname ?? false } = Astro.props
+// A site still on workers.dev has no host of its own yet: nothing to tell apart.
+const own = Astro.site?.hostname ?? ''
+const { ga4 = '', custom = '', domain = own && !own.endsWith('.workers.dev') ? own : false } = Astro.props
 if (ga4 && !/^G-[A-Z0-9]+$/.test(ga4)) throw new Error(`sansolea <Analytics>: «${ga4}» no es un ID de medición de GA4 (G-…)`)
-const hosts = domain === false ? [] : [domain].flat().map(host => host.toLowerCase().replace(/^www\./, ''))
+const hosts = domain === false ? [] : [domain].flat().map(host => {
+  const name = host.toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/^www\./, '')
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(name)) throw new Error(`sansolea <Analytics>: «${host}» no es un dominio`)
+  return name
+})
 const active = import.meta.env.PROD && Boolean(ga4 || custom)
 ---
 {active && ga4 && (

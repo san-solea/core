@@ -11,6 +11,8 @@ export interface Messages {
   busy: string
   fileRejected: string
   retry: string
+  // Sent without the script: the text arrived, the file did not.
+  fileUnsent: string
   required: string
   email: string
   phone: string
@@ -35,6 +37,7 @@ export const messages: Record<string, Messages> = {
     busy: 'Has hecho varios envíos seguidos. Espera unos minutos y vuelve a intentarlo.',
     fileRejected: 'El archivo es demasiado grande o de un tipo que no se admite.',
     retry: 'Vuelve a intentarlo en unos minutos.',
+    fileUnsent: 'El archivo no se ha podido enviar desde este navegador: solo ha llegado su nombre.',
     required: 'Campo obligatorio',
     email: 'Correo no válido',
     phone: 'Teléfono no válido',
@@ -56,6 +59,7 @@ export const messages: Record<string, Messages> = {
     busy: 'You have sent several messages in a row. Wait a few minutes and try again.',
     fileRejected: 'The file is too large or of a type that is not accepted.',
     retry: 'Try again in a few minutes.',
+    fileUnsent: 'The file could not be sent from this browser: only its name arrived.',
     required: 'Required field',
     email: 'Invalid email',
     phone: 'Invalid phone number',
@@ -77,6 +81,7 @@ export const messages: Record<string, Messages> = {
     busy: 'Sie haben mehrere Nachrichten hintereinander gesendet. Bitte warten Sie einige Minuten und versuchen Sie es erneut.',
     fileRejected: 'Die Datei ist zu groß oder der Dateityp ist nicht erlaubt.',
     retry: 'Bitte versuchen Sie es in einigen Minuten erneut.',
+    fileUnsent: 'Die Datei konnte von diesem Browser nicht gesendet werden: Nur ihr Name ist angekommen.',
     required: 'Pflichtfeld',
     email: 'Ungültige E-Mail-Adresse',
     phone: 'Ungültige Telefonnummer',
@@ -98,6 +103,7 @@ export const messages: Record<string, Messages> = {
     busy: 'Has fet diversos enviaments seguits. Espera uns minuts i torna-ho a provar.',
     fileRejected: 'El fitxer és massa gran o d’un tipus que no s’admet.',
     retry: 'Torna-ho a provar d’aquí a uns minuts.',
+    fileUnsent: 'El fitxer no s’ha pogut enviar des d’aquest navegador: només n’ha arribat el nom.',
     required: 'Camp obligatori',
     email: 'Correu no vàlid',
     phone: 'Telèfon no vàlid',

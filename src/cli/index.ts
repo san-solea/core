@@ -28,9 +28,9 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       --verify-mails manda la verificación de Cloudflare a los destinatarios (es un correo al cliente).
       Entorno: CLOUDFLARE_API_TOKEN; CLOUDFLARE_TOKEN_MANAGER si otro token crea los de CI. gh autenticado.
 
-  solea import-forms --from <ID de D1> [--from-account ID] [--form antiguo=nuevo]… [--apply]
+  solea import-forms --from <ID de D1> [--from-account ID] [--form antiguo=nuevo]… [--all] [--apply]
       Copia lo recibido por los formularios de la web anterior (SanSoul o Soleá) para verlo en el panel.
-      No reenvía nada. Repetir solo añade lo nuevo.
+      No reenvía nada. Al repetir solo entra lo recibido después de la última copia; --all lo repasa entero.
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.
@@ -82,6 +82,7 @@ async function main (argv: string[]): Promise<number> {
       from: { type: 'string' },
       'from-account': { type: 'string' },
       form: { type: 'string', multiple: true },
+      all: { type: 'boolean' },
       'catch-up': { type: 'boolean' },
       rollback: { type: 'boolean' },
       'previous-site': { type: 'boolean' },
@@ -136,7 +137,7 @@ async function main (argv: string[]): Promise<number> {
       return values.apply && result.todos ? 1 : 0
     }
     case 'import-forms':
-      await importForms(readProject(), { from: values.from ?? '', fromAccount: values['from-account'], forms: values.form, apply: values.apply })
+      await importForms(readProject(), { from: values.from ?? '', fromAccount: values['from-account'], forms: values.form, all: values.all, apply: values.apply })
       return 0
     case 'migrate':
       await migrate(readProject(), { local: values.local })

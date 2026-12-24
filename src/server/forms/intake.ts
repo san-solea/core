@@ -146,7 +146,7 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
     const field = specFields.get(name)
     if (!field && !reasons.includes('unknown_field')) reasons.push('unknown_field')
     if (typeof value !== 'string') throw new FormsError('upload_required')
-    if (field?.type === 'file' && !(sentByBrowser && !UPLOAD_REF.test(value) && value !== '')) {
+    if (field?.type === 'file' && !(sentByBrowser && value !== '')) {
       if (value === '') continue
       if (!UPLOAD_REF.test(value)) throw new FormsError('file_reference_invalid')
       staged ??= new Map((await uploads(submissionId)).map(row => [String(row.idx), row]))
@@ -160,7 +160,8 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
       files.push({ field: name, index: upload.idx, name: upload.name, type: upload.type, size: upload.size, sha256: upload.sha256, key: upload.kv_key })
       continue
     }
-    // Without the script only the name of the file arrives: it is kept, and a person decides.
+    // Without the script only the name of the file arrives: the owner gets it with the rest, and
+    // the answer tells the visitor.
     if (field?.type === 'file' && !reasons.includes('file_unsent')) reasons.push('file_unsent')
     if (value.length > limits.valueChars) throw new FormsError('field_too_large', 413)
     // Multipart sends CRLF and the urlencoded local retry LF: one digest.
@@ -191,7 +192,7 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
     reasons,
     digest,
     email: validAddress(email) ? email : '',
-    status: reasons.length ? 'review' : 'accepted'
+    status: reasons.some(reason => reason !== 'file_unsent') ? 'review' : 'accepted'
   }
 }
 
@@ -210,7 +211,7 @@ export function missesRequired (specs: FieldSpec[], fields: Array<[string, strin
   const hasValue = (name: string): boolean => {
     const field = byName.get(name)
     if (!field || !visible(field)) return false
-    if (field.type === 'file') return files.some(file => file.field === name)
+    if (field.type === 'file') return files.some(file => file.field === name) || fields.some(([key, value]) => key === name && value !== '')
     return fields.some(([key, value]) => key === name && value !== '' && !(field.type === 'checkbox' && value === '❌'))
   }
   return specs.some(field => visible(field) && (field.required || matchesCondition(field.reqIf, hasValue)) && !hasValue(field.name))

@@ -192,7 +192,7 @@ export async function fetchWhenReady (url: URL, { attempts = 12, delay = 15_000 
 export async function isNoindex (url: string, fetch = globalThis.fetch): Promise<boolean> {
   const response = await fetch(url)
   if (/\bnoindex\b/i.test(response.headers.get('x-robots-tag') ?? '')) return true
-  return [...(await response.text()).matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => /\bname\s*=\s*["']?robots\b/i.test(tag) && /\bnoindex\b/i.test(tag))
+  return [...(await response.text()).split(/<\/head>/i)[0]!.matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => /\bname\s*=\s*["']?robots\b/i.test(tag) && /\bnoindex\b/i.test(tag))
 }
 
 export async function lighthouse (project: Project, { urls = [] as string[], minimum = 95, runs = 3, max = 5 } = {}): Promise<boolean> {

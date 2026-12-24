@@ -39,17 +39,21 @@ test('what the browser could not check waits for a person instead of getting los
   assert.deepEqual((await stored()).map(row => [row.status, row.reasons]), [['review', '["required_missing"]']])
 })
 
-test('of a file only its name arrives: it is kept and marked', async () => {
+test('of a file only its name arrives: the owner gets it and the visitor is told', async () => {
   const response = await send([['Nombre', 'Ana'], ['CV', 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
   assert.equal(response.status, 200)
+  assert.match(await response.text(), /Enviado correctamente.*solo ha llegado su nombre/)
   const [row] = await stored()
-  assert.deepEqual([row!.status, row!.reasons, row!.fields], ['review', '["file_unsent"]', '[["Nombre","Ana"],["CV","cv.pdf"]]'])
+  assert.deepEqual([row!.status, row!.reasons, row!.fields], ['accepted', '["file_unsent"]', '[["Nombre","Ana"],["CV","cv.pdf"]]'])
+  // A file named like the reference of an upload is still a name.
+  assert.equal((await send([['Nombre', 'Eva'], ['CV', '0']], { page: '/es/empleo/', form: 'form-cv' })).status, 200)
 })
 
 test('errors are pages too, and the way back never leaves the site', async () => {
   const unknown = await send([['Nombre', 'Ana']], { form: 'nope', page: '//evil.test/' })
   assert.equal(unknown.status, 404)
   assert.match(await unknown.text(), /No se pudo enviar.*href="\/"/)
+  assert.match(await (await send([['Nombre', 'Ana']], { form: 'nope', page: '/\t/evil.test/' })).text(), /href="\/"/)
   assert.equal((await send([['Nombre', 'Ana']], { origin: 'https://evil.test' })).status, 403)
   assert.equal((await stored()).length, 0)
 })

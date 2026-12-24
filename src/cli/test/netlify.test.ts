@@ -253,6 +253,9 @@ test('going back: the previous publication, or the site there was before Soleá'
   assert.equal(rollbackTarget(list, 'd4', { previous: true })?.id, 'd2')
   assert.equal(rollbackTarget(list, 'd2')?.id, 'd1')
   assert.equal(rollbackTarget(list, 'd1'), null)
+  // Already on the old web: repeating it stays there. An unknown publication is never a guess.
+  assert.equal(rollbackTarget(list, 'd2', { previous: true })?.id, 'd2')
+  assert.throws(() => rollbackTarget(list, 'otra'), /a mano/)
 
   const root = mkdtempSync(join(temp, 'back-'))
   writeFileSync(join(root, 'provision.json'), '{"netlify":{"site":"acme"}}')
@@ -274,6 +277,16 @@ test('going back: the previous publication, or the site there was before Soleá'
     if (before === undefined) delete process.env.NETLIFY_AUTH_TOKEN
     else process.env.NETLIFY_AUTH_TOKEN = before
   }
+})
+
+test('after going back, the scheduled recovery leaves it and publishing on purpose replaces it', () => {
+  const deploys = [deploy(1, { id: 'd2', title: 'sansolea abc' }), deploy(5, { id: 'd1', title: 'SanSoul x' })] as NetlifyDeploy[]
+  const decide = (serving: string, catchUp = false, sha = 'abc') => deployDecision({ deploys, sha, credits: false, serving, catchUp }).deploy
+  assert.equal(decide('d2'), false)
+  assert.equal(decide('d1'), true)
+  assert.equal(decide('d1', true), false)
+  assert.equal(decide('d1', true, 'nuevo'), false)
+  assert.equal(decide('d2', true, 'nuevo'), true)
 })
 
 test('the rules for the final slash stay in Cloudflare: Netlify does it by itself', () => {

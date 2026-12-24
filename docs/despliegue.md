@@ -7,9 +7,9 @@
 
 ## Dominio servido por Netlify
 
-Si el dominio ya apunta a Netlify, se queda ahí: `provision` lo detecta y no toca DNS ni Worker. La web cambia cuando `solea mirror` publica en ese sitio de Netlify, así que **no pongas `--netlify <sitio de producción>` hasta el día del cambio**: desde entonces, cada publicación del CI sale en el dominio. Para ensayar usa otro nombre de sitio.
+Si el dominio ya apunta a Netlify, se queda ahí: `provision` lo detecta, comprueba que el dominio sea del sitio indicado y no toca DNS ni Worker. La web cambia cuando `solea mirror` publica en ese sitio de Netlify, así que **no pongas `--netlify <sitio de producción>` hasta el día del cambio**: desde entonces, cada publicación del CI sale en el dominio. Para ensayar usa otro nombre de sitio; antes de pasar al de producción, borra `SANSOUL_PROXY_SECRET` del Worker (la publicación siguiente lo repone): cada sitio firma con el suyo y, si no coincide, el límite de envíos cuenta a todos los visitantes como uno.
 
-`pnpm exec solea mirror --rollback` dice a qué publicación se volvería y con `--apply` la sirve en segundos, sin compilar. Con `--previous-site` vuelve a la web que había antes de Soleá, con sus formularios en su Worker. Mientras la web antigua esté puesta, lo que reciba queda en su D1: al volver a Soleá, repite `solea import-forms`. Detén antes el workflow de una de las dos, o la siguiente publicación deshace la vuelta atrás.
+`pnpm exec solea mirror --rollback` dice a qué publicación se volvería y con `--apply` la sirve en segundos, sin compilar. Con `--previous-site` vuelve a la web que había antes de Soleá, con sus formularios en su Worker. Mientras la web antigua esté puesta, lo que reciba queda en su D1: al volver a Soleá, repite `solea import-forms`. La recuperación programada (`--catch-up`) respeta la vuelta atrás; una publicación normal la deshace, así que detén antes el workflow de la que no quieras.
 
 ## Vuelta atrás con el dominio en el Worker
 

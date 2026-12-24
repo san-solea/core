@@ -187,6 +187,14 @@ test('every address answers with and without its final slash, once and without l
   ])
 })
 
+test('the same address written in another way does not loop', () => {
+  const added = (project: string, pages: string[] = []) => slashRules(pages, project).map(({ from, to }) => `${from} ${to}`)
+  assert.deepEqual(added('/diseño /dise%C3%B1o/ 301', ['/diseño/']), [])
+  assert.deepEqual(added('/ficha/ https://example.com/ficha 301\n/vieja https://example.com/vieja/ 301'), [])
+  // Netlify conditions are not a rule for Cloudflare.
+  assert.deepEqual(added('/vieja id=:id /nueva 301'), [])
+})
+
 test('the added rules go before the project’s, which Cloudflare reads in order', () => {
   const { text } = withSlashRules(['/', '/a/'], '/viejo/* / 301\n')
   assert.match(text, /^# Generado[^\n]*\n\/a \/a\/ 301\n\n\/viejo\/\* \/ 301\n$/)
