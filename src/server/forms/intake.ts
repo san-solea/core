@@ -116,7 +116,7 @@ export function parseUpload (request: Request, manifest: Manifest, env: Env | un
 
 // `uploads(submissionId)` returns the staged raw uploads of this submission;
 // file fields reference them by index.
-export async function parseSubmission (formData: FormData, manifest: Manifest, { uploads = async () => [], env, limits = LIMITS }: { uploads?: (id: string) => Promise<StagedUploadRow[]>, env?: Env, limits?: typeof LIMITS } = {}): Promise<ParsedSubmission> {
+export async function parseSubmission (formData: FormData, manifest: Manifest, { uploads = async () => [], env, limits = LIMITS, page: sentByBrowser = false }: { uploads?: (id: string) => Promise<StagedUploadRow[]>, env?: Env, limits?: typeof LIMITS, page?: boolean } = {}): Promise<ParsedSubmission> {
   const single = (name: string) => {
     const values = formData.getAll(name)
     if (values.length > 1 || values.some(value => typeof value !== 'string')) throw new FormsError('invalid_reserved_field')
@@ -146,7 +146,7 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
     const field = specFields.get(name)
     if (!field && !reasons.includes('unknown_field')) reasons.push('unknown_field')
     if (typeof value !== 'string') throw new FormsError('upload_required')
-    if (field?.type === 'file') {
+    if (field?.type === 'file' && !(sentByBrowser && !UPLOAD_REF.test(value) && value !== '')) {
       if (value === '') continue
       if (!UPLOAD_REF.test(value)) throw new FormsError('file_reference_invalid')
       staged ??= new Map((await uploads(submissionId)).map(row => [String(row.idx), row]))
@@ -160,6 +160,8 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
       files.push({ field: name, index: upload.idx, name: upload.name, type: upload.type, size: upload.size, sha256: upload.sha256, key: upload.kv_key })
       continue
     }
+    // Without the script only the name of the file arrives: it is kept, and a person decides.
+    if (field?.type === 'file' && !reasons.includes('file_unsent')) reasons.push('file_unsent')
     if (value.length > limits.valueChars) throw new FormsError('field_too_large', 413)
     // Multipart sends CRLF and the urlencoded local retry LF: one digest.
     value = value.replace(/\r\n?/g, '\n')

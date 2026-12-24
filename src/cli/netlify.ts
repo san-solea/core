@@ -39,7 +39,7 @@ const SITE_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 
 type Fetch = typeof globalThis.fetch
 export interface NetlifySite { id: string, name: string, account_id: string, built_with_badge_enabled?: boolean, ssl_url?: string, url?: string }
-export interface NetlifyDeploy { context?: string, state?: string, title?: string, created_at?: string, site_id?: string }
+export interface NetlifyDeploy { id?: string, context?: string, state?: string, title?: string, created_at?: string, site_id?: string }
 export interface Decision { deploy: boolean, reason: string, throttled?: boolean }
 
 export function validateNetlify (settings: NetlifySettings): NetlifySettings {
@@ -58,6 +58,8 @@ export function renderNetlifyToml ({ worker, subdomain, redirects = '', proxy = 
     lines.push('[[redirects]]', `from = ${JSON.stringify(from)}`, `to = ${JSON.stringify(base + to)}`, 'status = 200', 'force = true', `signed = "${SECRET_NAME}"`, '')
   }
   for (const rule of parseRedirects(redirects)) {
+    // Netlify already moves an address to its spelling with the final slash.
+    if (rule.from.replace(/\/$/, '') === rule.to.replace(/\/$/, '')) continue
     lines.push('[[redirects]]', `from = ${JSON.stringify(rule.from)}`, `to = ${JSON.stringify(rule.to)}`, `status = ${rule.status}`)
     if (rule.force) lines.push('force = true')
     lines.push('')
@@ -322,6 +324,32 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
     rmSync(staging, { recursive: true, force: true })
   }
   console.log(`Espejo de Netlify: ${site.ssl_url || site.url} (${decision.reason})`)
+}
+
+// The publication to go back to: the newest finished one before the one being served. With
+// `previous`, the newest that this package did not publish: the site as it was before migrating.
+export function rollbackTarget (deploys: NetlifyDeploy[], served: string, { previous = false } = {}): NetlifyDeploy | null {
+  const ready = deploys.filter(deploy => deploy.context === 'production' && deploy.state === 'ready' && deploy.id)
+  const older = ready.slice(ready.findIndex(deploy => deploy.id === served) + 1)
+  return (previous ? older.find(deploy => !deploy.title?.startsWith('sansolea ')) : older[0]) ?? null
+}
+
+// `solea mirror --rollback [--previous-site]`: Netlify serves an earlier publication again, in
+// seconds, without building or touching DNS. Its own proxy rules come back with it, so the forms of
+// the web that was replaced return to its Worker.
+export async function rollback (project: Project, { apply = false, previous = false, fetch = globalThis.fetch }: { apply?: boolean, previous?: boolean, fetch?: Fetch } = {}): Promise<void> {
+  const settings = readSettings(project.root).netlify
+  const token = process.env.NETLIFY_AUTH_TOKEN
+  if (!settings) throw new CliError('provision.json no tiene netlify')
+  if (!token) throw new CliError('falta NETLIFY_AUTH_TOKEN en el entorno')
+  const site = await findSite(settings.site, { token, fetch }) as (NetlifySite & { published_deploy?: { id: string } }) | null
+  if (!site) throw new CliError(`Netlify: no existe el sitio ${settings.site}`)
+  const target = rollbackTarget(await listDeploys(site.id, { token, fetch }), site.published_deploy?.id ?? '', { previous })
+  if (!target) throw new CliError(previous ? 'no queda ninguna publicación anterior a Soleá en Netlify' : 'no hay una publicación anterior en Netlify')
+  const label = `${target.created_at ?? ''} «${target.title ?? 'sin mensaje'}»`
+  if (!apply) return console.log(`Volvería a servirse la publicación del ${label}. Con --apply se hace.`)
+  await client(NETLIFY_API, token, fetch, 'Netlify')('POST', `/sites/${site.id}/deploys/${target.id}/restore`)
+  console.log(`Netlify sirve otra vez la publicación del ${label}. La siguiente publicación con \`solea mirror\` la sustituye.`)
 }
 
 // ── `solea provision` step ──────────────────────────────────────────────────

@@ -63,3 +63,74 @@ describe('tracking', () => {
     assert.equal(eventName('1bad'), '')
   })
 })
+
+describe('tracking in the page', () => {
+  // The few DOM methods `track.ts` uses: the tests run in workerd, without a document.
+  class Node {
+    dataset: Record<string, string>
+    attrs: Record<string, string>
+    parentElement: Node | null
+    textContent = ''
+    constructor (attrs: Record<string, string>, parentElement: Node | null = null) {
+      this.attrs = attrs
+      this.parentElement = parentElement
+      this.dataset = 'data-track' in attrs ? { track: attrs['data-track']! } : {}
+    }
+    getAttribute (name: string) { return this.attrs[name] ?? null }
+    closest (selector: string): Node | null {
+      const names = selector.split(',').map(item => /\[([\w-]+)\]/.exec(item)![1]!)
+      return names.some(name => name in this.attrs) ? this : this.parentElement?.closest(selector) ?? null
+    }
+  }
+
+  test('`none` silences a container, unless something inside has its own name', async () => {
+    const page = new EventTarget()
+    const sent: string[] = []
+    Object.assign(globalThis, { document: page, window: {} })
+    try {
+      page.addEventListener('sansolea:track', event => { const { name, type } = (event as CustomEvent).detail; sent.push(`${name}/${type}`) })
+      // By name: this project of TypeScript has no DOM types.
+      const file = '../client/track.ts'
+      const { initTracking } = await import(file) as { initTracking: () => void }
+      initTracking()
+      const click = (target: Node) => { const event = new Event('click'); Object.defineProperty(event, 'target', { value: target }); page.dispatchEvent(event) }
+      const share = new Node({ 'data-track': 'none' })
+      click(new Node({ href: 'https://wa.me/34600000000' }, share))
+      click(new Node({}, new Node({ href: 'mailto:a@b.es' }, share)))
+      assert.deepEqual(sent, [])
+      click(new Node({ href: 'https://wa.me/34600000000' }))
+      click(new Node({ href: 'tel:+34600000000', 'data-track': 'cita' }, share))
+      click(new Node({ href: '/contacto/' }))
+      assert.deepEqual(sent, ['contact/whatsapp', 'cita/phone'])
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+      Reflect.deleteProperty(globalThis, 'window')
+    }
+  })
+})
+
+describe('phone numbers', () => {
+  test('digits count, not characters; usual separators are fine', async () => {
+    const { isPhone } = await import('../client/phone.ts')
+    for (const ok of ['600 540 974', '+34 600-54-09-74', '(868) 12.34.56', '0034600540974']) assert.ok(isPhone(ok), ok)
+    for (const bad of ['12', '1 2 3 4 5', '+34 12', 'seis cero cero', '600540974600540974', '600540974 ext 3']) assert.ok(!isPhone(bad), bad)
+  })
+
+  test('the country code goes only with a national number', async () => {
+    const { withPrefix } = await import('../client/phone.ts')
+    assert.equal(withPrefix(' 600 540 974', '+34'), '+34 600 540 974')
+    assert.equal(withPrefix('+49 30 123456', '+34'), '+49 30 123456')
+    assert.equal(withPrefix('0049 30 123456', '34'), '0049 30 123456')
+    assert.equal(withPrefix('600540974', undefined), '600540974')
+    assert.equal(withPrefix('', '+34'), '')
+  })
+})
+
+test('every language has every text', async () => {
+  const { messages } = await import('../client/messages.ts')
+  const keys = Object.keys(messages.es!).sort()
+  for (const [lang, labels] of Object.entries(messages)) {
+    assert.deepEqual(Object.keys(labels).sort(), keys, lang)
+    assert.ok(['fileSize', 'filesSize', 'fileCount'].every(key => labels[key as 'fileSize'].includes('{s}')), lang)
+  }
+})

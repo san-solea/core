@@ -47,9 +47,26 @@ export function sameRedirect (a: Rule, b: Rule): boolean {
 
 const missing = (error: unknown) => (error as { status?: number }).status === 404 || /"code":10003/.test((error as Error).message)
 
+// Most sites that move here already have their domain on Netlify, and it stays there: the Worker is
+// behind (`solea mirror`) and what changes is the publication, never the DNS.
+export async function servedByNetlify (domain: string, fetch = globalThis.fetch): Promise<boolean> {
+  try {
+    const response = await fetch(`https://${domain}/`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) })
+    return /netlify/i.test(response.headers.get('server') ?? '')
+  } catch {
+    return false
+  }
+}
+
 export async function production (ctx: Context) {
   const { project } = ctx
   if (!ctx.domain) return ctx.done('sin dominio propio (provision.json → domain, o --domain)')
+  if (await servedByNetlify(ctx.domain)) {
+    if (!ctx.settings.netlify) return ctx.need(`${ctx.domain} lo sirve hoy Netlify. Para dejarlo ahí (sin tocar DNS): --netlify <sitio>. Para pasarlo al Worker: apunta sus registros A o CNAME, bórralos y repite con --production`)
+    ctx.done(`${ctx.domain} sigue en Netlify, sin tocar DNS: la web cambia al publicar con solea mirror`)
+    ctx.domainLive = true
+    return follow(ctx)
+  }
   if (!ctx.production) {
     // Look only: what is missing becomes one approval item.
     const pending: string[] = []
@@ -59,10 +76,15 @@ export async function production (ctx: Context) {
     return
   }
   await apply(ctx)
-  // The site follows the domain only once the Worker answers there.
+  follow(ctx)
+}
+
+// The site follows the domain only once this project answers there.
+function follow (ctx: Context) {
+  const { project } = ctx
   const url = `https://${ctx.domain}/`
   if (ctx.domainLive && project.site !== url) {
-    if (!ctx.apply) return ctx.todo(`site → ${url}`)
+    if (!ctx.apply || !ctx.production) return ctx.todo(`site → ${url} (con --production --apply)`)
     setValue(project.root, FILES.astro, /\bsite:\s*'([^']+)'/, url)
     setValue(project.root, FILES.forms, /\bsite:\s*'([^']+)'/, ctx.domain)
     setValue(project.root, FILES.cms, /^site_url:\s*(\S+)/m, url)

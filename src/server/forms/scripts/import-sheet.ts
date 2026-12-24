@@ -7,9 +7,9 @@
 // adds the new rows. No jobs are created: nothing is sent, nothing is retried.
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
 import { formKey } from '../manifest.ts'
 import type { ParsedSubmission } from '../../types.ts'
+import { isMain } from './main.ts'
 
 export const IMPORT_REASON = 'imported:sheets'
 export const ESTIMATED_REASON = 'timestamp:estimated'
@@ -132,4 +132,4 @@ function main (argv: string[]) {
   console.log(JSON.stringify({ form: args.form, rows: items.length, legacyIds: items.filter(i => !i.id.startsWith('legacy-')).length, from: times.length ? new Date(Math.min(...times)).toISOString() : null, to: times.length ? new Date(Math.max(...times)).toISOString() : null, keys: [...new Set(items.map(i => i.key))] }))
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2))
+if (isMain(import.meta.url)) main(process.argv.slice(2))

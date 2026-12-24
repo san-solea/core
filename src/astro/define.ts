@@ -12,6 +12,9 @@ export interface FormField extends Omit<FieldSpec, 'type'> {
   options?: Array<string | { value: string, label: string }>
   // hidden fields: fixed value; checkbox: label of the single box is `label`.
   value?: string
+  // tel: country code added to a national number when it is sent (`+34`). A project with a
+  // country selector writes the chosen code in the control's `data-prefix`.
+  prefix?: string
   // Extra HTML attributes of the control (`min`, `step`, `autocomplete`, ...).
   attrs?: Record<string, string>
 }

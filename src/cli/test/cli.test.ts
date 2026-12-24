@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, describe, it } from 'node:test'
 import { audit } from '../../astro/seo/audit.ts'
 import { parsePage } from '../../astro/seo/html.ts'
-import { create, fetchWhenReady, pickUrls, slug, update } from '../commands.ts'
+import { create, fetchWhenReady, isNoindex, pickUrls, slug, update } from '../commands.ts'
+import { formMap, statements } from '../history.ts'
+import type { History } from '../history.ts'
 import { CMS_MARK, isCmsEdit } from '../publish/report.ts'
-import { LOCAL_D1, PACKAGE_ROOT, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
+import { LOCAL_D1, MIGRATIONS_DIR, PACKAGE_ROOT, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
 import { planUpdate, render, templateFiles } from '../template.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'solea-test-'))
@@ -166,4 +169,58 @@ describe('fetchWhenReady', () => {
       globalThis.fetch = original
     }
   })
+})
+
+describe('isNoindex', () => {
+  it('reads the header and the robots meta, whatever the order of its attributes', async () => {
+    const page = (body: string, headers = {}) => (async () => new Response(body, { headers })) as unknown as typeof fetch
+    assert.equal(await isNoindex('https://a.es/', page('', { 'x-robots-tag': 'noindex' })), true)
+    assert.equal(await isNoindex('https://a.es/', page('<meta content="noindex, follow" name="robots">')), true)
+    assert.equal(await isNoindex('https://a.es/', page('<meta name="robots" content="index"><meta name="description" content="noindex">')), false)
+  })
+})
+
+describe('forms of the previous site', () => {
+  const row = (id: string, key: string, extra = {}) => ({ id, form_key: key, page: key.split('#')[0]!, digest: 'd', status: 'accepted', reasons: '[]', fields: '[["Nombre","Ana"]]', files: '[]', created_at: 1, files_purged_at: null, ...extra })
+
+  it('every old form ends in one of the new site, or is kept apart on purpose', () => {
+    assert.deepEqual([...formMap(['form-contacto', 'contacto'], ['contacto'], ['form-contacto=contacto'])], [['form-contacto', 'contacto'], ['contacto', 'contacto']])
+    assert.throws(() => formMap(['form-contacto', 'cv'], ['contacto'], []), /form-contacto, cv/)
+    assert.deepEqual([...formMap(['cv'], ['contacto'], ['cv=cv'])], [['cv', 'cv']])
+    assert.throws(() => formMap(['a'], [], ['a']), /antiguo=nuevo/)
+  })
+
+  it('copies rows that the real tables accept, once, without notices to send', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('PRAGMA foreign_keys = ON')
+    for (const file of readdirSync(MIGRATIONS_DIR).sort()) db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))
+    const history: History = {
+      submissions: [
+        row('1', '/es/#form-contacto', { reasons: '["imported:sheets"]' }),
+        row('2', '/#form-contacto', { files: '[{"index":0,"name":"cv.pdf"}]' })
+      ],
+      drive: [{ submission_id: '2', idx: 0, drive_id: 'x', folder_id: null, link: 'https://drive/x', verified_at: 5 }],
+      labels: [{ id: 'l', name: 'Cliente', color: 'red' }],
+      annotations: [{ submission_id: '1', note: 'llamado', label_id: null }],
+      tagged: [{ submission_id: '1', label_id: 'l' }]
+    }
+    const copy = () => { for (const { sql, params } of statements(history, new Map([['form-contacto', 'contacto']]), 99)) db.prepare(sql).run(...params) }
+    copy()
+    copy()
+    const rows = db.prepare('SELECT id, form_key, reasons, files_purged_at FROM forms_submissions ORDER BY id').all().map(item => ({ ...item }))
+    assert.deepEqual(rows, [
+      { id: '1', form_key: '/es/#contacto', reasons: '["imported:sheets","imported:d1"]', files_purged_at: null },
+      { id: '2', form_key: '/#contacto', reasons: '["imported:d1"]', files_purged_at: 99 }
+    ])
+    const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n
+    assert.deepEqual(['forms_jobs', 'forms_drive_files', 'forms_annotations', 'forms_submission_labels'].map(count), [0, 1, 1, 1])
+  })
+})
+
+it('a script runs through the symbolic links of pnpm', () => {
+  const script = join(temp, 'gmail-credentials.ts')
+  symlinkSync(join(PACKAGE_ROOT, 'src/server/forms/scripts/gmail-credentials.ts'), script)
+  const { status, stderr } = spawnSync(process.execPath, [script, '--check', 'main=/no/existe'], { encoding: 'utf8' })
+  assert.equal(status, 1)
+  assert.match(stderr, /grant file not found/)
 })

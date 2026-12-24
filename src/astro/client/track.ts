@@ -4,7 +4,8 @@ import { contactLink, eventName } from './contact.ts'
 // with `data-track`, and sent forms. Each one is dispatched as `sansolea:track`
 // on document (any analytics system can listen) and, when GA4 is on the page,
 // sent with gtag. `data-track="name"` sets the event name (default `contact`);
-// `data-track="none"` silences an element.
+// `data-track="none"` silences an element and everything inside it that has no `data-track` of its own.
+// Anything else (a button that copies the address, for example) can call `track()`.
 export interface TrackDetail {
   name: string
   // Closest ancestor with an id (the page section).
@@ -20,6 +21,7 @@ export function track (detail: TrackDetail) {
 }
 
 const sectionId = (element: Element | null) => element?.closest('[id]')?.id ?? ''
+const silenced = (element: Element) => element.closest<HTMLElement>('[data-track]')?.dataset.track === 'none'
 let initialized = false
 
 export function initTracking () {
@@ -27,7 +29,7 @@ export function initTracking () {
   initialized = true
   document.addEventListener('click', event => {
     const target = (event.target as Element | null)?.closest?.<HTMLElement>('a[href],[data-track]')
-    if (!target) return
+    if (!target || silenced(target)) return
     const custom = target.dataset.track
     const link = contactLink(target.getAttribute('href') ?? '')
     if (!link && custom === undefined) return
@@ -37,6 +39,7 @@ export function initTracking () {
   })
   document.addEventListener('sansolea:form-sent', event => {
     const form = event.target as HTMLFormElement
+    if (silenced(form)) return
     const name = eventName(form.dataset.track)
     if (name) track({ name, id: sectionId(form.parentElement), type: 'form', label: (event as CustomEvent<{ id?: string }>).detail?.id ?? '' })
   })

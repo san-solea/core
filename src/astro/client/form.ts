@@ -1,11 +1,13 @@
 import { matchesCondition } from './conditions.ts'
 import { compressImage } from './images.ts'
 import type { Messages } from './messages.ts'
+import { isPhone, withPrefix } from './phone.ts'
 import { isDefinitive, isPersisted, removePending, retryPending, savePending } from './pending.ts'
 import type { Receipt } from './pending.ts'
 
 const SUBMISSION_FIELD = '_submission_id'
 const initialized = new WeakSet<HTMLFormElement>()
+let listening = false
 const filesOf = new WeakMap<HTMLInputElement, File[]>()
 
 const randomId = () => typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -89,7 +91,7 @@ function validate (form: HTMLFormElement, labels: Messages): Check {
     if (active(input) && input.value && !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/.test(input.value)) fail(labels.email, input, nameOf(input))
   })
   form.querySelectorAll<HTMLInputElement>('input[type="tel"]').forEach(input => {
-    if (active(input) && input.value && !/^\+?[0-9\s+-]{6,20}$/.test(input.value)) fail(labels.phone, input, nameOf(input))
+    if (active(input) && input.value && !isPhone(input.value)) fail(labels.phone, input, nameOf(input))
   })
 
   const fileMax = Number(form.dataset.fileMax)
@@ -124,12 +126,29 @@ function collect (form: HTMLFormElement): Array<[string, string | File]> {
         const files = filesOf.get(control) || []
         if (files.length) files.forEach(file => entries.push([control.name, file]))
         else entries.push([control.name, ''])
-      } else if (control.type !== 'submit' && control.type !== 'button') entries.push([control.name, control.value])
+      } else if (control.type === 'tel') entries.push([control.name, withPrefix(control.value, control.dataset.prefix)])
+      else if (control.type !== 'submit' && control.type !== 'button') entries.push([control.name, control.value])
     } else if (control instanceof HTMLSelectElement && control.multiple) {
       [...control.selectedOptions].forEach(option => entries.push([control.name, option.value]))
     } else entries.push([control.name, control.value])
   }
   return entries
+}
+
+// The server answered, but not with a receipt.
+class HttpError extends Error {
+  status: number
+  constructor (status: number, code?: string) {
+    super(code || `HTTP status ${status}`)
+    this.status = status
+  }
+}
+
+// What the visitor can do about it; codes and browser texts stay in the event.
+function advice (error: unknown, labels: Messages, saved: boolean): string {
+  if (!(error instanceof HttpError)) return saved ? labels.offline : labels.network
+  if (error.status === 429) return labels.busy
+  return error.status === 413 || error.status === 415 ? labels.fileRejected : labels.retry
 }
 
 async function upload (entries: Array<[string, string | File]>, action: string, signal: AbortSignal): Promise<FormData> {
@@ -148,7 +167,7 @@ async function upload (entries: Array<[string, string | File]>, action: string, 
       headers: { 'Content-Type': value.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(value.name), 'X-File-Sha256': sha256 }
     })
     // 409: an earlier attempt already committed; the submit returns its receipt.
-    if (!response.ok && response.status !== 409) throw new Error(`Upload HTTP status ${response.status}`)
+    if (!response.ok && response.status !== 409) throw new HttpError(response.status, (await response.json().catch(() => ({})) as Receipt).error)
     body.append(name, String(index++))
   }
   return body
@@ -187,7 +206,7 @@ async function submit (form: HTMLFormElement, labels: Messages) {
   let submissionId = id.value
   const entries = collect(form)
   const fileBytes = entries.reduce((sum, [, value]) => sum + (value instanceof File ? value.size : 0), 0)
-  if (!fileBytes) savePending({ submissionId, action, createdAt: Date.now(), body: new URLSearchParams(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString() })
+  let saved = !fileBytes && savePending({ submissionId, action, createdAt: Date.now(), body: new URLSearchParams(entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString() })
 
   const controller = new AbortController()
   // Uploads get extra time: ~100 KB/s on a slow connection.
@@ -198,6 +217,7 @@ async function submit (form: HTMLFormElement, labels: Messages) {
       // The same id with different content: send the current content once as new.
       if (response.status === 409 && !retried) {
         removePending(submissionId)
+        saved = false
         submissionId = randomId()
         id.value = submissionId
         entries.forEach(entry => { if (entry[0] === SUBMISSION_FIELD) entry[1] = submissionId })
@@ -209,7 +229,7 @@ async function submit (form: HTMLFormElement, labels: Messages) {
     const data: Receipt = await response.json().catch(() => ({}))
     // A rejection that will not change (invalid field, unknown form) is not retried later.
     if (!response.ok && isDefinitive(response.status)) removePending(submissionId)
-    if (!response.ok || !isPersisted(data, submissionId)) throw new Error(data.error || data.message || `HTTP status ${response.status}`)
+    if (!response.ok || !isPersisted(data, submissionId)) throw new HttpError(response.status, data.error || data.message)
     removePending(submissionId)
     id.remove()
     form.reset()
@@ -218,9 +238,8 @@ async function submit (form: HTMLFormElement, labels: Messages) {
     setState(form, 'ok', labels.ok)
     announce(form, 'form-sent', { receipt: data })
   } catch (error) {
-    const message = (error as Error).message
-    setState(form, 'error', `${labels.wrong}<br>${textOf(message)}`)
-    announce(form, 'form-error', { errors: [message] })
+    setState(form, 'error', `${labels.wrong}<br>${textOf(advice(error, labels, saved))}`)
+    announce(form, 'form-error', { errors: [(error as Error).message] })
   } finally {
     clearTimeout(timeout)
     if (button) button.disabled = false
@@ -229,9 +248,13 @@ async function submit (form: HTMLFormElement, labels: Messages) {
 
 export function initForms (root: ParentNode = document) {
   void retryPending()
+  if (!listening) addEventListener('online', () => void retryPending())
+  listening = true
   root.querySelectorAll<HTMLFormElement>('form[data-sansolea-form]').forEach(form => {
     if (initialized.has(form)) return
     initialized.add(form)
+    // The browser's own validation is only for when this script does not run.
+    form.noValidate = true
     const labels = JSON.parse(form.dataset.messages || '{}') as Messages
     form.addEventListener('submit', event => {
       event.preventDefault()

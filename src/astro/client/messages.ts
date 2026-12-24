@@ -4,6 +4,13 @@ export interface Messages {
   sending: string
   ok: string
   wrong: string
+  // Why it could not be sent: no connection (the copy will be sent later / nothing is kept),
+  // too many in a row, a file the server refuses, anything else.
+  offline: string
+  network: string
+  busy: string
+  fileRejected: string
+  retry: string
   required: string
   email: string
   phone: string
@@ -13,6 +20,8 @@ export interface Messages {
   filesSize: string
   fileCount: string
   remove: string
+  // Link of the page that answers when the script did not run.
+  back: string
 }
 
 export const messages: Record<string, Messages> = {
@@ -21,6 +30,11 @@ export const messages: Record<string, Messages> = {
     sending: 'Enviando',
     ok: 'Enviado correctamente',
     wrong: 'No se pudo enviar',
+    offline: 'Parece que no hay conexión. El mensaje queda guardado en este dispositivo y se enviará solo en cuanto la recuperes con esta página abierta, o la próxima vez que la abras.',
+    network: 'Parece que no hay conexión. Compruébala y vuelve a intentarlo.',
+    busy: 'Has hecho varios envíos seguidos. Espera unos minutos y vuelve a intentarlo.',
+    fileRejected: 'El archivo es demasiado grande o de un tipo que no se admite.',
+    retry: 'Vuelve a intentarlo en unos minutos.',
     required: 'Campo obligatorio',
     email: 'Correo no válido',
     phone: 'Teléfono no válido',
@@ -29,13 +43,19 @@ export const messages: Record<string, Messages> = {
     fileSize: 'Archivo demasiado grande (máximo {s} MB)',
     filesSize: 'Los archivos superan el total permitido ({s} MB)',
     fileCount: 'Demasiados archivos (máximo {s})',
-    remove: 'Quitar'
+    remove: 'Quitar',
+    back: 'Volver a la web'
   },
   en: {
     send: 'Send',
     sending: 'Sending',
     ok: 'Sent successfully',
     wrong: 'It could not be sent',
+    offline: 'There seems to be no connection. Your message is saved on this device and will be sent as soon as you are back online with this page open, or the next time you open it.',
+    network: 'There seems to be no connection. Check it and try again.',
+    busy: 'You have sent several messages in a row. Wait a few minutes and try again.',
+    fileRejected: 'The file is too large or of a type that is not accepted.',
+    retry: 'Try again in a few minutes.',
     required: 'Required field',
     email: 'Invalid email',
     phone: 'Invalid phone number',
@@ -44,7 +64,50 @@ export const messages: Record<string, Messages> = {
     fileSize: 'File too large (maximum {s} MB)',
     filesSize: 'Files exceed the allowed total ({s} MB)',
     fileCount: 'Too many files (maximum {s})',
-    remove: 'Remove'
+    remove: 'Remove',
+    back: 'Back to the website'
+  },
+  de: {
+    send: 'Senden',
+    sending: 'Wird gesendet',
+    ok: 'Erfolgreich gesendet',
+    wrong: 'Senden nicht möglich',
+    offline: 'Es besteht offenbar keine Verbindung. Ihre Nachricht ist auf diesem Gerät gespeichert und wird gesendet, sobald Sie mit dieser Seite wieder online sind oder sie das nächste Mal öffnen.',
+    network: 'Es besteht offenbar keine Verbindung. Bitte prüfen Sie sie und versuchen Sie es erneut.',
+    busy: 'Sie haben mehrere Nachrichten hintereinander gesendet. Bitte warten Sie einige Minuten und versuchen Sie es erneut.',
+    fileRejected: 'Die Datei ist zu groß oder der Dateityp ist nicht erlaubt.',
+    retry: 'Bitte versuchen Sie es in einigen Minuten erneut.',
+    required: 'Pflichtfeld',
+    email: 'Ungültige E-Mail-Adresse',
+    phone: 'Ungültige Telefonnummer',
+    consent: 'Ich akzeptiere die Datenschutzerklärung',
+    consentRequired: 'Bitte akzeptieren Sie die Datenschutzerklärung',
+    fileSize: 'Datei zu groß (maximal {s} MB)',
+    filesSize: 'Die Dateien überschreiten die erlaubte Gesamtgröße ({s} MB)',
+    fileCount: 'Zu viele Dateien (maximal {s})',
+    remove: 'Entfernen',
+    back: 'Zurück zur Website'
+  },
+  ca: {
+    send: 'Envia',
+    sending: 'S’està enviant',
+    ok: 'Enviat correctament',
+    wrong: 'No s’ha pogut enviar',
+    offline: 'Sembla que no hi ha connexió. El missatge queda desat en aquest dispositiu i s’enviarà tot sol quan la recuperis amb aquesta pàgina oberta, o la propera vegada que l’obris.',
+    network: 'Sembla que no hi ha connexió. Comprova-la i torna-ho a provar.',
+    busy: 'Has fet diversos enviaments seguits. Espera uns minuts i torna-ho a provar.',
+    fileRejected: 'El fitxer és massa gran o d’un tipus que no s’admet.',
+    retry: 'Torna-ho a provar d’aquí a uns minuts.',
+    required: 'Camp obligatori',
+    email: 'Correu no vàlid',
+    phone: 'Telèfon no vàlid',
+    consent: 'Accepto la política de privacitat',
+    consentRequired: 'Has d’acceptar la política de privacitat',
+    fileSize: 'Fitxer massa gran (màxim {s} MB)',
+    filesSize: 'Els fitxers superen el total permès ({s} MB)',
+    fileCount: 'Massa fitxers (màxim {s})',
+    remove: 'Treu',
+    back: 'Torna al web'
   }
 }
 

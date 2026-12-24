@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after } from 'node:test'
-import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, syncSecret, teamUsesCredits, validateNetlify, workerRunsSha } from '../netlify.ts'
-import type { NetlifySite } from '../netlify.ts'
+import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, syncSecret, teamUsesCredits, validateNetlify, workerRunsSha } from '../netlify.ts'
+import type { NetlifyDeploy, NetlifySite } from '../netlify.ts'
 import { mergeSettings } from '../provision.ts'
 import { planUpdate } from '../template.ts'
 import { mirrorOf } from '../../astro/integration.ts'
@@ -238,4 +238,47 @@ test('assets come from the Cloudflare build output', () => {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'index.html'), '<!doctype html>')
   assert.equal(assetsDir(root), dir)
+})
+
+test('going back: the previous publication, or the site there was before Soleá', async () => {
+  const list = [
+    deploy(1, { id: 'd4', title: 'sansolea c' }),
+    deploy(2, { id: 'x', state: 'error', title: 'sansolea roto' }),
+    deploy(3, { id: 'd3', title: 'sansolea b' }),
+    deploy(4, { id: 'p', context: 'deploy-preview', title: 'SanSoul previa' }),
+    deploy(5, { id: 'd2', title: 'SanSoul abc' }),
+    deploy(6, { id: 'd1', title: 'SanSoul vieja' })
+  ] as NetlifyDeploy[]
+  assert.equal(rollbackTarget(list, 'd4')?.id, 'd3')
+  assert.equal(rollbackTarget(list, 'd4', { previous: true })?.id, 'd2')
+  assert.equal(rollbackTarget(list, 'd2')?.id, 'd1')
+  assert.equal(rollbackTarget(list, 'd1'), null)
+
+  const root = mkdtempSync(join(temp, 'back-'))
+  writeFileSync(join(root, 'provision.json'), '{"netlify":{"site":"acme"}}')
+  const calls: string[] = []
+  const fetch = asFetch(async (url, init: any = {}) => {
+    const { pathname } = new URL(url)
+    calls.push(`${init.method} ${pathname}`)
+    if (pathname.endsWith('/deploys')) return Response.json(list)
+    return Response.json(pathname === '/api/v1/sites' ? [{ id: 's', name: 'acme', account_id: 'a', published_deploy: { id: 'd4' } }] : {})
+  })
+  const before = process.env.NETLIFY_AUTH_TOKEN
+  process.env.NETLIFY_AUTH_TOKEN = 't'
+  try {
+    await rollback({ root } as never, { previous: true, fetch })
+    assert.ok(calls.every(call => call.startsWith('GET ')))
+    await rollback({ root } as never, { previous: true, apply: true, fetch })
+    assert.equal(calls.at(-1), 'POST /api/v1/sites/s/deploys/d2/restore')
+  } finally {
+    if (before === undefined) delete process.env.NETLIFY_AUTH_TOKEN
+    else process.env.NETLIFY_AUTH_TOKEN = before
+  }
+})
+
+test('the rules for the final slash stay in Cloudflare: Netlify does it by itself', () => {
+  const toml = renderNetlifyToml({ worker: 'demo', subdomain: 'acme', redirects: '/fardo /fardo/ 301\n/vieja /fardo/ 301\n/index.php/ / 301\n' })
+  assert.doesNotMatch(toml, /from = "\/fardo"/)
+  assert.match(toml, /from = "\/vieja"/)
+  assert.match(toml, /from = "\/index\.php\/"/)
 })

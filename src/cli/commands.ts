@@ -184,6 +184,12 @@ export async function fetchWhenReady (url: URL, { attempts = 12, delay = 15_000 
   }
 }
 
+export async function isNoindex (url: string, fetch = globalThis.fetch): Promise<boolean> {
+  const response = await fetch(url)
+  if (/\bnoindex\b/i.test(response.headers.get('x-robots-tag') ?? '')) return true
+  return [...(await response.text()).matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => /\bname\s*=\s*["']?robots\b/i.test(tag) && /\bnoindex\b/i.test(tag))
+}
+
 export async function lighthouse (project: Project, { urls = [] as string[], minimum = 95, runs = 3, max = 5 } = {}): Promise<boolean> {
   let targets = urls
   const response = await fetchWhenReady(new URL('/sitemap.xml', project.site))
@@ -194,9 +200,12 @@ export async function lighthouse (project: Project, { urls = [] as string[], min
   const failed: string[] = []
   for (const url of targets) {
     const results: Array<Record<string, number>> = []
+    // A preview is out of search engines on purpose: that audit alone would take SEO down to 69.
+    const hidden = await isNoindex(url)
+    if (hidden) console.log(`${new URL(url).pathname}: noindex, SEO sin contar la indexación (is-crawlable)`)
     for (let i = 0; i < runs; i++) {
       // A loaded runner gives blocking-time spikes that are not the page's: median of several runs.
-      const { stdout } = run('lighthouse', [url, '--quiet', '--output=json', '--chrome-flags=--headless=new --no-sandbox', '--only-categories=performance,accessibility,best-practices,seo'], { cwd: project.root, capture: true })
+      const { stdout } = run('lighthouse', [url, '--quiet', '--output=json', '--chrome-flags=--headless=new --no-sandbox', '--only-categories=performance,accessibility,best-practices,seo', ...(hidden ? ['--skip-audits=is-crawlable'] : [])], { cwd: project.root, capture: true })
       const categories = JSON.parse(stdout).categories as Record<string, { score: number }>
       results.push(Object.fromEntries(Object.entries(categories).map(([id, category]) => [id, Math.round(category.score * 100)])))
     }

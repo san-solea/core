@@ -5,6 +5,7 @@ import { llms, robots, sitemap } from './files.ts'
 import type { LlmsOptions, RobotsOptions } from './files.ts'
 import { parsePage } from './html.ts'
 import type { PageInfo } from './html.ts'
+import { countRules, MAX_DYNAMIC, MAX_STATIC, withSlashRules } from './redirects.ts'
 
 export interface SeoOptions {
   // `'error'` fails the build on errors; `'warn'` only reports; `false` skips the audit.
@@ -21,6 +22,9 @@ export interface SeoOptions {
   sitemapExtra?: string[]
   robots?: boolean | RobotsOptions
   llms?: boolean | LlmsOptions
+  // 301 between an address with and without its final slash, added to `_redirects` for every page and
+  // every rule of the project. `false` leaves `public/_redirects` as it is.
+  slashRedirects?: boolean
   // File where the findings are left as JSON (`SOLEA_REPORT`, set by `solea deploy`).
   report?: string
 }
@@ -60,6 +64,18 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   if (options.sitemap !== false) write('sitemap.xml', sitemap(pages, origin, options.sitemapExtra))
   if (options.robots !== false) write('robots.txt', robots(origin, options.robots === true ? {} : options.robots))
   if (options.llms !== false) write('llms.txt', llms(pages, origin, options.llms === true ? {} : options.llms))
+
+  const file = join(dir, '_redirects')
+  const project = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  if (options.slashRedirects !== false) {
+    // The panels are pages too, though not audited.
+    const { text, added, total } = withSlashRules(crawl(dir).map(pagePath), project)
+    if (added) { writeFileSync(file, text); logger.info(`_redirects: ${added} direcciones con y sin barra final`) }
+    if (total > MAX_STATIC) logger.warn(`_redirects: ${total} reglas con las de barra final, y Cloudflare admite ${MAX_STATIC}; no se añaden (Workers responderá 307 a la dirección sin barra)`)
+  }
+  const { fixed, dynamic } = countRules(project)
+  if (fixed > MAX_STATIC) logger.error(`_redirects: ${fixed} reglas exactas; Cloudflare ignora las que pasen de ${MAX_STATIC}`)
+  if (dynamic > MAX_DYNAMIC) logger.error(`_redirects: ${dynamic} reglas desde la primera con * o :nombre; Cloudflare ignora las que pasen de ${MAX_DYNAMIC}. Pon las exactas antes`)
 
   if (options.audit === false) return
   const result = audit(pages, {

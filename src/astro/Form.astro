@@ -24,13 +24,15 @@ if (!form) throw new Error(`sansolea: form "${id}" is not defined in src/forms.t
 const labels = messagesFor(form.lang, overrides)
 const choice = (option: string | { value: string, label: string }) => typeof option === 'string' ? { value: option, label: option } : option
 const controlId = (field: FormField) => `${id}-${field.name}`
+// The browser checks these when the script does not run (the script turns its check off).
+// A field that depends on another has no script to show it: the server decides.
+const native = (field: FormField) => field.required && !field.showIf ? true : undefined
 ---
 <form
   data-form={id}
   class:list={['sform', className]}
   action="/api/forms/submit"
   method="post"
-  novalidate
   data-sansolea-form
   data-state="idle"
   data-messages={JSON.stringify(labels)}
@@ -48,7 +50,7 @@ const controlId = (field: FormField) => `${id}-${field.name}`
       <div class={`sform__item sform__item--${field.type}`} data-field={field.name} data-show-if={field.showIf} hidden={Boolean(field.showIf)}>
         {field.type === 'checkbox' && (
           <label class="sform__opt">
-            <input type="checkbox" name={field.name} value="✅" data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
+            <input type="checkbox" name={field.name} value="✅" data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs} />
             <span>{field.label ?? field.name}{field.required && <span class="sform__req"> *</span>}</span>
           </label>
         )}
@@ -57,7 +59,7 @@ const controlId = (field: FormField) => `${id}-${field.name}`
             <legend>{field.label ?? field.name}{field.required && <span class="sform__req"> *</span>}</legend>
             {(field.options ?? []).map((option, index) => (
               <label class="sform__opt">
-                <input type="radio" name={field.name} value={choice(option).value} data-required={field.required && index === 0 ? '' : undefined} data-req-if={index === 0 ? field.reqIf : undefined} {...field.attrs} />
+                <input type="radio" name={field.name} value={choice(option).value} data-required={field.required && index === 0 ? '' : undefined} required={index === 0 ? native(field) : undefined} data-req-if={index === 0 ? field.reqIf : undefined} {...field.attrs} />
                 <span>{choice(option).label}</span>
               </label>
             ))}
@@ -66,29 +68,29 @@ const controlId = (field: FormField) => `${id}-${field.name}`
         {field.type !== 'checkbox' && field.type !== 'radio' && (
           <>
             <label class="sform__label" for={controlId(field)}>{field.label ?? field.name}{field.required && <span class="sform__req"> *</span>}</label>
-            {field.type === 'area' && <textarea id={controlId(field)} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs}></textarea>}
+            {field.type === 'area' && <textarea id={controlId(field)} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs}></textarea>}
             {field.type === 'select' && (
-              <select id={controlId(field)} name={field.name} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs}>
+              <select id={controlId(field)} name={field.name} data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs}>
                 <option value=""></option>
                 {(field.options ?? []).map(option => <option value={choice(option).value}>{choice(option).label}</option>)}
               </select>
             )}
             {field.type === 'file' && (
               <>
-                <input id={controlId(field)} type="file" name={field.name} accept={field.accept} multiple={(field.max ?? 1) > 1} data-max={field.max ?? 1} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
+                <input id={controlId(field)} type="file" name={field.name} accept={field.accept} multiple={(field.max ?? 1) > 1} data-max={field.max ?? 1} data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs} />
                 <ul class="sform__files" data-files></ul>
               </>
             )}
-            {field.type === 'range' && <div class="sform__range"><input id={controlId(field)} type="range" name={field.name} data-required={field.required ? '' : undefined} {...field.attrs} /><output></output></div>}
+            {field.type === 'range' && <div class="sform__range"><input id={controlId(field)} type="range" name={field.name} data-required={field.required ? '' : undefined} required={native(field)} {...field.attrs} /><output></output></div>}
             {!['area', 'select', 'file', 'range'].includes(field.type) && (
-              <input id={controlId(field)} type={field.type} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} data-req-if={field.reqIf} {...field.attrs} />
+              <input id={controlId(field)} type={field.type} name={field.name} placeholder={field.placeholder} data-prefix={field.type === 'tel' ? field.prefix : undefined} data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs} />
             )}
           </>
         )}
       </div>
     ))}
   <label class="sform__consent">
-    <input type="checkbox" data-consent />
+    <input type="checkbox" data-consent required />
     <span><slot name="consent">{labels.consent}</slot></span>
   </label>
   <button type="submit" class="sform__submit"><slot>{labels.send}</slot></button>

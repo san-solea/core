@@ -7,6 +7,7 @@ import { relayCallback } from './grants.ts'
 import { FormsError, errorResponse, isSameOrigin, jsonResponse, sha256Hex } from './http.ts'
 import { LIMITS, fileLimits, parseSubmission, parseUpload, readSubmission } from './intake.ts'
 import { validateManifest } from './manifest.ts'
+import { errorPage, isNavigation, pageSubmissionId, sentPage } from './page.ts'
 import { clientIp } from '../edge/proxy.ts'
 import { planJobs } from './delivery.ts'
 import { mailAdmin } from '../mail/admin.ts'
@@ -95,7 +96,26 @@ async function upload ({ request, env, ctx, manifest, now }: WorkerRequest) {
   return jsonResponse({ result: 'success', index: file.index })
 }
 
-async function submit ({ request, env, ctx, manifest, providers, enrichers, now }: WorkerRequest & { providers: Mailer, enrichers: Enrichers }) {
+type SubmitRequest = WorkerRequest & { providers: Mailer, enrichers: Enrichers }
+
+// A form sent by the browser itself (the script did not run, or not yet): same
+// rules, and a page instead of JSON.
+async function submitPage (input: SubmitRequest) {
+  const { manifest } = input
+  let body: FormData | null = null
+  try {
+    if (input.request.method !== 'POST') throw new FormsError('method_not_allowed', 405)
+    if (!isSameOrigin(input.request, manifest.origins)) throw new FormsError('origin_forbidden', 403)
+    body = await readSubmission(input.request)
+    if (!body.get('_submission_id')) body.set('_submission_id', await pageSubmissionId(body, input.now()))
+    await submit(input, body)
+    return sentPage(manifest, body)
+  } catch (error) {
+    return errorPage(manifest, body, errorResponse(error).status)
+  }
+}
+
+async function submit ({ request, env, ctx, manifest, providers, enrichers, now }: SubmitRequest, body?: FormData) {
   if (request.method !== 'POST') return jsonResponse({ result: 'error', error: 'method_not_allowed' }, 405, { allow: 'POST' })
   // A same-origin POST always carries Origin; it limits drive-by cross-site use
   // but is not visitor authentication (antispam, limits and review still apply).
@@ -108,7 +128,7 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
     if (!committed) return stagedUploads(db, id, now())
     return committed.files.map(file => ({ ...file, idx: file.index, form_key: committed.form_key, kv_key: file.key }))
   }
-  const parsed = await parseSubmission(await readSubmission(request), manifest, { env, uploads })
+  const parsed = await parseSubmission(body ?? await readSubmission(request), manifest, { env, uploads, page: Boolean(body) })
 
   // Idempotency first: a retry of a stored submission is never rate limited.
   const existing = await findSubmission(db, parsed.submissionId)
@@ -194,7 +214,7 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
     async fetch (request: Request, env: Env, ctx?: WaitContext | null) {
       const path = new URL(request.url).pathname.replace(/\/$/, '')
       try {
-        if (path === '/api/forms/submit') return await submit({ request, env, ctx, manifest, providers, enrichers, now })
+        if (path === '/api/forms/submit') return await (isNavigation(request) ? submitPage : submit)({ request, env, ctx, manifest, providers, enrichers, now })
         if (path === '/api/forms/upload') return await upload({ request, env, ctx, manifest, now })
         if (path.startsWith('/api/forms/admin/')) return await admin({ request, env, ctx, path: path.slice('/api/forms/admin/'.length), manifest, providers, fetch: send, now })
         if (path.startsWith('/api/mail/admin/')) return await mailAdmin({ request, env, ctx, path: path.slice('/api/mail/admin/'.length), manifest, mailer: providers, fetch: send, now })

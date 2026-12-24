@@ -10,5 +10,8 @@ export type { LlmsOptions, RobotsOptions } from './seo/files.ts'
 // Props of <Analytics>: GA4 measurement ID and/or HTML of another system for <head>. Empty: no analytics.
 export interface AnalyticsOptions {
   ga4?: string
+  // Hosts where GA4 measures (`www.` included). Default: the host of `site` in astro.config, so a
+  // preview on another address never reaches the real property. `false`: everywhere.
+  domain?: string | string[] | false
   custom?: string
 }

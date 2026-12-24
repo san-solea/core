@@ -146,7 +146,34 @@ it('stops before writes on dirty trees and never publishes or changes DNS by def
   await assert.rejects(provision(root, { ...options, only: ['publish'] }), /desconocidos/)
   await provision(root, options)
   assert.ok(calls.some(call => call.includes('/zones?')))
-  assert.ok(calls.every(call => call.startsWith('GET ')), calls.join('\n'))
+  assert.ok(calls.every(call => /^(GET|HEAD) /.test(call)), calls.join('\n'))
   assert.match(commands.join('\n'), /gh repo view/)
   assert.doesNotMatch(commands.join('\n'), /^git (?!status |remote get-url )/m)
+})
+
+it('a domain that Netlify serves stays there: no DNS, no Worker domain', async t => {
+  const root = join(temp, 'front')
+  create({ dir: root, email: 'test@example.org', repo: 'org/web', account: 'acc', git: false, install: false })
+  t.mock.method(childProcess, 'spawnSync', () => ({ status: 0, stdout: '', stderr: '' }))
+  syncBuiltinESMExports()
+  const token = process.env.CLOUDFLARE_API_TOKEN
+  process.env.CLOUDFLARE_API_TOKEN = 'fake'
+  t.after(() => {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+    if (token === undefined) delete process.env.CLOUDFLARE_API_TOKEN
+    else process.env.CLOUDFLARE_API_TOKEN = token
+  })
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push(`${init.method} ${url}`)
+    return new Response(null, { headers: { server: 'Netlify' } })
+  })
+  const options = { apply: true, production: true, domain: 'example.org', only: ['production'] }
+  const without = await provision(root, options)
+  assert.match(without.manual.join('\n'), /lo sirve hoy Netlify/)
+  assert.match(readFileSync(join(root, 'astro.config.mjs'), 'utf8'), /workers\.dev/)
+  await provision(root, { ...options, netlify: 'example' })
+  assert.match(readFileSync(join(root, 'astro.config.mjs'), 'utf8'), /site: 'https:\/\/example\.org\/'/)
+  assert.deepEqual(calls, ['HEAD https://example.org/', 'HEAD https://example.org/'])
 })

@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import { beforeAll as before, beforeEach, test } from 'vitest'
+import { createFormsWorker } from '../worker.ts'
+import { createBindings, manifest, submitRequest, withLength } from './helpers.ts'
+import type { TestField } from './helpers.ts'
+import type { Env } from '../../types.ts'
+
+// The browser sends the form by itself: no script, no `_submission_id`.
+let bindings: Awaited<ReturnType<typeof createBindings>>
+before(async () => { bindings = await createBindings() })
+beforeEach(async () => { for (const table of ['forms_jobs', 'forms_submissions', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run() })
+
+const required = structuredClone(manifest)
+required.specs.contact!.fields[0]!.required = true
+const send = async (fields: TestField[], options = {}, headers: Record<string, string> = { 'sec-fetch-mode': 'navigate' }) => {
+  const { request } = submitRequest(fields, { id: '', urlencoded: true, headers, ...options })
+  const env: Env = { FORMS_DB: bindings.db, FORMS_FILES: bindings.kv }
+  return createFormsWorker(required).fetch(await withLength(request), env)
+}
+const stored = async () => (await bindings.db.prepare('SELECT status, reasons, fields FROM forms_submissions').all<{ status: string, reasons: string, fields: string }>()).results
+
+test('without the script the message is stored and the answer is a page', async () => {
+  const fields: TestField[] = [['Nombre', 'Ana'], ['Email', 'ana@example.test'], ['Mensaje', 'Hola']]
+  const response = await send(fields)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type')!, /text\/html/)
+  const html = await response.text()
+  assert.match(html, /<html lang="es">.*Enviado correctamente.*href="\/es\/contacto\/"/)
+  assert.equal((await stored())[0]!.status, 'accepted')
+  // A double click or a reload is the same message.
+  assert.equal((await send(fields)).status, 200)
+  assert.equal((await stored()).length, 1)
+  await send([['Nombre', 'Ana'], ['Email', 'ana@example.test'], ['Mensaje', 'Otra cosa']])
+  assert.equal((await stored()).length, 2)
+})
+
+test('what the browser could not check waits for a person instead of getting lost', async () => {
+  await send([['Email', 'ana@example.test'], ['Mensaje', 'Hola']])
+  assert.deepEqual((await stored()).map(row => [row.status, row.reasons]), [['review', '["required_missing"]']])
+})
+
+test('of a file only its name arrives: it is kept and marked', async () => {
+  const response = await send([['Nombre', 'Ana'], ['CV', 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
+  assert.equal(response.status, 200)
+  const [row] = await stored()
+  assert.deepEqual([row!.status, row!.reasons, row!.fields], ['review', '["file_unsent"]', '[["Nombre","Ana"],["CV","cv.pdf"]]'])
+})
+
+test('errors are pages too, and the way back never leaves the site', async () => {
+  const unknown = await send([['Nombre', 'Ana']], { form: 'nope', page: '//evil.test/' })
+  assert.equal(unknown.status, 404)
+  assert.match(await unknown.text(), /No se pudo enviar.*href="\/"/)
+  assert.equal((await send([['Nombre', 'Ana']], { origin: 'https://evil.test' })).status, 403)
+  assert.equal((await stored()).length, 0)
+})
+
+test('a script without an identifier still gets the JSON error', async () => {
+  const response = await send([['Nombre', 'Ana']], {}, { 'sec-fetch-mode': 'cors' })
+  assert.equal(response.status, 400)
+  assert.deepEqual(await response.json(), { result: 'error', error: 'invalid_submission_id' })
+})

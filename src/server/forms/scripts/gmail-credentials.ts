@@ -1,16 +1,16 @@
 // Compose the FORMS_GMAIL_CREDENTIALS secret from protected OAuth grant files
-// without printing values. Pipe it straight into Wrangler:
+// without printing values. Its output is the FORMS_GMAIL_CREDENTIALS variable
+// that the first `solea deploy` reads from the environment:
 //
-//   node core/forms/scripts/gmail-credentials.js sansoulsend=/path/token.json \
-//     | node core/node_modules/wrangler/bin/wrangler.js secret put FORMS_GMAIL_CREDENTIALS --config wrangler.workers.toml
+//   node node_modules/sansolea/dist/server/forms/scripts/gmail-credentials.js <ref>=/path/token.json --no-drive
 //
 // `--check` prints only references, accounts and scopes. The JSON goes to
 // stdout only when stdout is a pipe, never to a terminal. Drive (drive.file) is
 // required unless `--no-drive` (then set FORMS_DRIVE = "false" in the Worker).
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { pathToFileURL } from 'node:url'
 import type { GoogleCredential } from '../../types.ts'
+import { isMain } from './main.ts'
 
 const REQUIRED = ['https://www.googleapis.com/auth/gmail.send', 'openid', 'https://www.googleapis.com/auth/userinfo.email']
 const DRIVE = 'https://www.googleapis.com/auth/drive.file'
@@ -44,13 +44,13 @@ export function composeCredentials (pairs: string[], { drive = true, read = path
   return { json: JSON.stringify(credentials), report }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const args: string[] = process.argv.slice(2)
   try {
     const { json, report } = composeCredentials(args.filter(arg => !arg.startsWith('--')), { drive: !args.includes('--no-drive') })
     process.stderr.write(`${report.join('\n')}\n`)
     if (args.includes('--check')) process.exit(0)
-    if (process.stdout.isTTY) throw new Error('refusing to print the secret to a terminal: pipe it to `wrangler secret put`')
+    if (process.stdout.isTTY) throw new Error('refusing to print the secret to a terminal: pipe it to the command that stores it')
     process.stdout.write(json)
   } catch (error) {
     console.error(`gmail credentials: ${(error as Error).message}`)

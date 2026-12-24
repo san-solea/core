@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { create, deploy, eject, lighthouse, migrate, update } from './commands.ts'
+import { importForms } from './history.ts'
 import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
-import { mirror } from './netlify.ts'
+import { mirror, rollback } from './netlify.ts'
 import { provision } from './provision.ts'
 import { reportFailure } from './publish/report.ts'
 
@@ -27,12 +28,18 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       --verify-mails manda la verificación de Cloudflare a los destinatarios (es un correo al cliente).
       Entorno: CLOUDFLARE_API_TOKEN; CLOUDFLARE_TOKEN_MANAGER si otro token crea los de CI. gh autenticado.
 
+  solea import-forms --from <ID de D1> [--from-account ID] [--form antiguo=nuevo]… [--apply]
+      Copia lo recibido por los formularios de la web anterior (SanSoul o Soleá) para verlo en el panel.
+      No reenvía nada. Repetir solo añade lo nuevo.
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.
   solea report workflow|mirror|copy  Último paso del CI si otro ha fallado: lo anota y avisa.
   solea mirror [--catch-up]         Espejo de Netlify de lo ya compilado (lo usa el CI); --catch-up
       decide primero y solo compila si publica. Sin provision.json netlify o sin token, nada.
+  solea mirror --rollback [--previous-site] [--apply]
+      Netlify vuelve a servir la publicación anterior o, con --previous-site, la web que había antes
+      de Soleá. Sin --apply solo dice cuál.
   solea lighthouse [URL…] [--min 95] [--runs 3]
       Lighthouse sobre el sitio desplegado (URLs del sitemap si no se indican).
   solea update [--check]            Actualiza solo el workflow. --check informa sin escribir.
@@ -72,7 +79,12 @@ async function main (argv: string[]): Promise<number> {
       members: { type: 'string' },
       analytics: { type: 'string' },
       netlify: { type: 'string' },
+      from: { type: 'string' },
+      'from-account': { type: 'string' },
+      form: { type: 'string', multiple: true },
       'catch-up': { type: 'boolean' },
+      rollback: { type: 'boolean' },
+      'previous-site': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' }
     }
   })
@@ -123,6 +135,9 @@ async function main (argv: string[]): Promise<number> {
       })
       return values.apply && result.todos ? 1 : 0
     }
+    case 'import-forms':
+      await importForms(readProject(), { from: values.from ?? '', fromAccount: values['from-account'], forms: values.form, apply: values.apply })
+      return 0
     case 'migrate':
       await migrate(readProject(), { local: values.local })
       return 0
@@ -133,7 +148,8 @@ async function main (argv: string[]): Promise<number> {
       await reportFailure(readProject(), positionals[0] ?? '')
       return 0
     case 'mirror':
-      await mirror(readProject(), { catchUp: values['catch-up'] })
+      if (values.rollback) await rollback(readProject(), { apply: values.apply, previous: values['previous-site'] })
+      else await mirror(readProject(), { catchUp: values['catch-up'] })
       return 0
     case 'lighthouse':
       return await lighthouse(readProject(), { urls: positionals, minimum: Number(values.min ?? 95), runs: Number(values.runs ?? 3) }) ? 0 : 1

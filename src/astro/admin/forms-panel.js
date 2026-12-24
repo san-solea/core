@@ -316,9 +316,15 @@ const REASONS = {
   }
 }[lang]
 const SPAM = {
-  es: { honeypot: 'campo trampa relleno (bot)', too_many_urls: 'demasiados enlaces', unexpected_script: 'código en el texto', spam_words: 'palabras de spam', invalid_email: 'email no válido', blocked_email_domain: 'dominio de email bloqueado', unknown_field: 'campos que el formulario no tiene', required_missing: 'faltan campos obligatorios' },
-  en: { honeypot: 'trap field filled (bot)', too_many_urls: 'too many links', unexpected_script: 'code in the text', spam_words: 'spam words', invalid_email: 'invalid email', blocked_email_domain: 'blocked email domain', unknown_field: 'fields the form does not have', required_missing: 'required fields are missing' }
+  es: { honeypot: 'campo trampa relleno (bot)', file_unsent: 'adjunto que no llegó (navegador sin JavaScript)', too_many_urls: 'demasiados enlaces', unexpected_script: 'código en el texto', spam_words: 'palabras de spam', invalid_email: 'email no válido', blocked_email_domain: 'dominio de email bloqueado', unknown_field: 'campos que el formulario no tiene', required_missing: 'faltan campos obligatorios' },
+  en: { honeypot: 'trap field filled (bot)', file_unsent: 'attachment that did not arrive (browser without JavaScript)', too_many_urls: 'too many links', unexpected_script: 'code in the text', spam_words: 'spam words', invalid_email: 'invalid email', blocked_email_domain: 'blocked email domain', unknown_field: 'fields the form does not have', required_missing: 'required fields are missing' }
 }[lang]
+// Where a submission comes from: not a reason to review it.
+const ORIGIN_OF = {
+  es: { imported: 'Recibido en la web anterior', timestamp: 'fecha aproximada' },
+  en: { imported: 'Received by the previous website', timestamp: 'approximate date' }
+}[lang]
+const originOf = code => ORIGIN_OF[code.split(':')[0]]
 const spamText = code => {
   const [name, detail] = code.split(/:(.*)/)
   return `${SPAM[name] || name}${detail ? ` (${detail.split('|').join(', ')})` : ''}`
@@ -993,7 +999,8 @@ function detailPane () {
           h('li', { title: T.openForm }, icon(ICONS.link), h('a', { href: `${detail.page}#${formId(detail.form)}`, target: '_blank', rel: 'noopener noreferrer' }, `${detail.page}#${formId(detail.form)}`)),
           h('li', { title: T.submissionId }, icon(ICONS.id), h('span', {}, detail.id)))),
       h('button', { type: 'button', class: 'button icon-button close', 'aria-label': T.dismiss, title: T.dismiss, onclick: () => select(null) }, icon(ICONS.close))),
-    detail.reasons.length ? h('p', { class: 'alert alert-warning' }, `${T.reasonsTitle}: ${[...new Set(detail.reasons)].map(spamText).join('; ')}`) : null,
+    detail.reasons.some(originOf) ? h('p', { class: 'muted small' }, [...new Set(detail.reasons.map(originOf).filter(Boolean))].join(' · ')) : null,
+    detail.reasons.some(code => !originOf(code)) ? h('p', { class: 'alert alert-warning' }, `${T.reasonsTitle}: ${[...new Set(detail.reasons)].filter(code => !originOf(code)).map(spamText).join('; ')}`) : null,
     h('h3', {}, T.fields),
     h('dl', { class: 'fields' }, detail.fields.flatMap(([name, value]) => [h('dt', {}, name), h('dd', {}, value || '—')])),
     detail.files.length ? h('h3', {}, T.files) : null,

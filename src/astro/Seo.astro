@@ -8,6 +8,8 @@ interface Props {
   description: string
   // Appended to the title: `Title | Site name` (in an article, only up to 70 characters). Also `og:site_name`.
   siteName?: string
+  // `false`: `siteName` is only `og:site_name` and the title stays as written.
+  titleSuffix?: boolean
   // Absolute URL or path of the share image (1200×630 recommended).
   image?: string
   imageAlt?: string
@@ -30,11 +32,11 @@ interface Props {
   jsonLd?: JsonLd | JsonLd[]
 }
 
-const { title, description, siteName, image, imageAlt, type = 'website', noindex, alternates, xDefault, locale, twitter, published, modified, jsonLd } = Astro.props
+const { title, description, siteName, titleSuffix = true, image, imageAlt, type = 'website', noindex, alternates, xDefault, locale, twitter, published, modified, jsonLd } = Astro.props
 if (!Astro.site) throw new Error("sansolea <Seo>: define `site: 'https://tu-dominio'` en astro.config")
 const absolute = (value: string): string => new URL(value, Astro.site).href
 const canonical = absolute(Astro.props.canonical ?? Astro.url.pathname)
-const withSite = siteName && siteName !== title ? `${title} | ${siteName}` : title
+const withSite = titleSuffix && siteName && siteName !== title ? `${title} | ${siteName}` : title
 // An article's title is written by an editor who does not see the suffix: the name goes only if it fits.
 const fullTitle = type === 'article' && withSite.length > 70 ? title : withSite
 const imageUrl = image ? absolute(image) : undefined
