@@ -1,16 +1,22 @@
 # Gestionado por sansolea: `solea update` lo reescribe. La lógica vive en el paquete.
 # Necesita el secreto CLOUDFLARE_API_TOKEN (lo crea `solea provision`); NETLIFY_AUTH_TOKEN
 # solo si provision.json tiene `netlify` (espejo).
+# Un solo trabajo y sin horarios: GitHub cobra por minuto empezado de cada trabajo.
 name: Deploy
 
 on:
+  # Un guardado del CMS sin publicar lleva [skip ci] y no llega aquí.
   push:
     branches: [main]
+    # Notas para agentes y personas: no salen en la web.
+    paths-ignore: ['dna/**', AGENTS.md, CLAUDE.md, README.md]
+  # Botón «Publicar cambios» del CMS.
+  repository_dispatch:
+    types: [sveltia-cms-publish]
   workflow_dispatch:
-@@netlify_schedule@@
-# La recuperación del espejo va en otro grupo: nunca cancela un despliegue en espera.
+
 concurrency:
-  group: ${{ github.event_name == 'schedule' && 'mirror' || 'deploy' }}
+  group: deploy
   cancel-in-progress: false
 
 permissions:
@@ -19,7 +25,6 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -41,53 +46,10 @@ jobs:
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
 
-  # Publica en el espejo un commit que su límite por hora dejó sin publicar (solo con `netlify`).
-  mirror:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-      GITHUB_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec solea mirror --catch-up
-
-  # Lighthouse ≥ 95 en las cuatro categorías sobre lo recién desplegado.
-  lighthouse:
-    needs: deploy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec solea lighthouse
+      # Copia del repositorio en GitLab, también si la publicación falla, si el repositorio tiene
+      # la variable GITLAB_REPO (grupo/proyecto) y el secreto GL_DEPLOY_KEY (clave con escritura en él).
+      - if: ${{ !cancelled() && vars.GITLAB_REPO != '' }}
         env:
-          CHROME_PATH: /usr/bin/google-chrome
-
-  # Copia del repositorio en GitLab en cada push, si el repositorio tiene la variable
-  # GITLAB_REPO (grupo/proyecto) y el secreto GL_DEPLOY_KEY (clave con escritura en él).
-  backup:
-    if: vars.GITLAB_REPO != '' && github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - env:
           GL_DEPLOY_KEY: ${{ secrets.GL_DEPLOY_KEY }}
           GITLAB_REPO: ${{ vars.GITLAB_REPO }}
           GH_TOKEN: ${{ github.token }}

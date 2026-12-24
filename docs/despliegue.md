@@ -6,3 +6,14 @@
 4. Dominio propio, con el Worker ya desplegado: revisa primero `pnpm exec solea provision --production`. Acota con `--only`. Solo tras autorización añade `--apply`. Toca DNS: dominio, alias, registros de correo y, con agencia, TXT de Search Console. `--verify-mails` puede enviar correos reales. Confirma en Git el cambio de `site` y vuelve a publicar.
 
 `cloudflare.config.ts` define recursos y `src/worker.ts` las rutas. Para pruebas usa `pnpm db:migrate:local`. El comando sin sufijo actúa en remoto. Si falta D1, revisa el identificador antes de repetir.
+
+## Minutos de GitHub Actions
+
+Cada publicación es un solo trabajo de `deploy.yml`. En un repositorio privado gasta los minutos de la cuenta u organización propietaria (2.000 al mes en Free, contando cada minuto empezado). Un guardado sin publicar y los cambios que solo tocan `dna/`, `AGENTS.md`, `CLAUDE.md` o `README.md` no gastan. No añadas `schedule` al workflow: aunque no publique nada, cada ejecución cuesta un minuto.
+
+Fuera del workflow, a mano o desde una tarea programada propia:
+
+- `pnpm exec solea lighthouse`, tras cambios visuales.
+- `pnpm exec solea mirror --catch-up`, si hay espejo de Netlify, para publicar lo que dejó pendiente su límite por hora. Si no, sale con la siguiente publicación.
+
+Si se agotan los minutos o GitHub no funciona, publica desde un clon al día con `pnpm run deploy`.

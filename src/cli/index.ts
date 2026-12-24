@@ -22,7 +22,7 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       GitLab, GA4 (de la agencia, del cliente o ninguna), Search Console, Drive, Gmail y correo de
       respaldo. Las opciones de dominio y agencia se guardan en provision.json con --apply.
       --netlify activa el espejo de Netlify (sitio <sitio>.netlify.app; token en NETLIFY_AUTH_TOKEN o
-      en agency.json netlify.secret): sitio, secreto del repositorio, firma del proxy y workflow.
+      en agency.json netlify.secret): sitio, secreto del repositorio y firma del proxy.
       --verify-mails manda la verificación de Cloudflare a los destinatarios (es un correo al cliente).
       Entorno: CLOUDFLARE_API_TOKEN; CLOUDFLARE_TOKEN_MANAGER si otro token crea los de CI. gh autenticado.
 

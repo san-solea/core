@@ -7,8 +7,6 @@ import type { Project } from './project.ts'
 import type { Context } from './provision.ts'
 import { readSecretRef, readSettings } from './settings.ts'
 import type { NetlifySettings } from './settings.ts'
-import { planUpdate } from './template.ts'
-import { update } from './commands.ts'
 
 // Optional Netlify mirror (provision.json `netlify`): the same prerendered
 // assets on Netlify, with /api/* (and `netlify.proxy` paths) rewritten to
@@ -18,7 +16,7 @@ import { update } from './commands.ts'
 //   deploy): at most one deploy an hour per site and TEAM_DEPLOYS per team in
 //   any 31 days. Teams on the legacy Free plan (no credits) have no limit; the
 //   plan is read from the API on every run. A skipped commit is published by
-//   the next run or the scheduled catch-up, which only publishes a commit the
+//   the next run or `mirror --catch-up`, which only publishes a commit the
 //   Worker already runs.
 // - _redirects moves into netlify.toml after the proxy (Netlify applies
 //   _redirects first, and a splat there would swallow /api/*).
@@ -33,7 +31,6 @@ export const TEAM_DEPLOYS = 15
 export const BUDGET_WINDOW_MS = 31 * 24 * 60 * 60 * 1000
 // Netlify refuses proxied requests over 8 MiB: the form caps each file there.
 export const MIRROR_FILE_MAX = 8 * 1024 * 1024
-export const CATCH_UP_CRON = '41 */6 * * *'
 const NETLIFY_API = 'https://api.netlify.com/api/v1'
 const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4'
 // Exact paths or a trailing `/*` (on-demand pages outside /api/).
@@ -261,7 +258,8 @@ function currentSha (root: string): string {
   return run('git', ['rev-parse', 'HEAD'], { cwd: root, capture: true, allowFail: true }).stdout.trim()
 }
 
-// `solea mirror`: after `solea deploy` in CI, or `--catch-up` from the schedule
+// `solea mirror`: after `solea deploy` in CI, or `--catch-up` from a scheduled job
+// outside Actions, where each run would cost at least a minute
 // (decides first, builds only when it publishes). Without provision.json
 // `netlify` or the NETLIFY_AUTH_TOKEN secret it does nothing.
 export async function mirror (project: Project, { catchUp = false } = {}): Promise<void> {
@@ -328,7 +326,7 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
 
 // ── `solea provision` step ──────────────────────────────────────────────────
 // Site, NETLIFY_AUTH_TOKEN as a repository secret, proxy secret on both sides
-// (declared in cloudflare.config.ts) and the workflow with the catch-up.
+// (declared in cloudflare.config.ts).
 const gh = (args: string[], input?: string) => run('gh', args, { capture: true, allowFail: true, input })
 
 function netlifyToken (ctx: Context, site: string): string {
@@ -386,10 +384,4 @@ export async function netlify (ctx: Context) {
     setBinding(project.root, SECRET_NAME, 'bindings.secret()', 'Firma del espejo de Netlify (proxy de /api/*). Lo crea `solea provision`.')
     ctx.done(`${SECRET_NAME} declarado en ${FILES.cloudflare}`)
   }
-
-  // Workflow with the catch-up schedule (rendered from provision.json).
-  const stale = planUpdate(project.root, ctx.settings).map(plan => plan.file)
-  if (!stale.length) ctx.done('workflow con la recuperación programada')
-  else if (!ctx.apply) ctx.todo(`actualizar ${stale.join(', ')} (recuperación programada del espejo)`)
-  else { update(project.root, { settings: ctx.settings }); ctx.done(`${stale.join(', ')} actualizado(s)`) }
 }

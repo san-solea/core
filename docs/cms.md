@@ -2,7 +2,7 @@
 
 El blog vive en `src/content/blog/`. Mantén los campos, tipos y fechas de `src/content.config.ts` alineados con `public/admin/config.yml`. Los medios de `public/uploads/` son públicos. Comprueba la portada del blog y la página del artículo tras compilar.
 
-Sveltia en `/admin/` necesita el repositorio y la rama correctos, el relay de autenticación autorizado y permiso de escritura. Guardar puede activar el despliegue. Prueba ediciones en una rama aislada con destino revisado.
+Sveltia en `/admin/` necesita el repositorio y la rama correctos, el relay de autenticación autorizado y permiso de escritura. Prueba ediciones en una rama aislada con destino revisado.
 
 ## Que el cliente no pueda romper nada
 
@@ -13,6 +13,8 @@ Quien edita en el CMS no ve la consola ni puede arreglar una plantilla. Al crear
 - Si un campo alimenta datos estructurados, lo que Google exige es obligatorio (precio, disponibilidad, lugar y fecha del evento). Lo recomendado queda opcional y su `hint` dice qué se pierde. No ofrezcas campos para valoraciones sin reseñas reales.
 - El contenido no lleva H1: sin `heading-one` en `buttons`.
 - Pruébalo con una entrada que solo tenga lo obligatorio y otra con todos los campos al límite. `pnpm build` debe pasar sin errores ni avisos nuevos.
+
+Con `skip_ci: true` en `backend`, «Guardar» deja el cambio en el repositorio con `[skip ci]` y no publica. «Guardar y publicar» y el botón «Publicar cambios» publican todo lo guardado hasta ese momento, también lo de otras personas: guardar sin publicar no es un borrador privado. Borrar una entrada publica siempre. El botón manda a GitHub el evento `sveltia-cms-publish`, que atiende `deploy.yml`. Un sitio anterior necesita `solea update` y añadir esa línea a su `config.yml`.
 
 `commit_messages` termina cada guardado en `[cms]`. En el CI, si el último commit lleva esa marca, los errores de SEO y de datos estructurados se avisan y la web se publica. Lo que impide compilar sigue sin publicarse. Cualquier otro commit, y toda compilación fuera del CI, conserva el bloqueo. Un sitio anterior necesita copiar ese bloque de la plantilla en su `config.yml`; `seo.audit` en `astro.config.mjs` fija un modo único para todos los casos.
 

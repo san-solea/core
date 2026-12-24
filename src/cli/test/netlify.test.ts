@@ -7,7 +7,7 @@ import { after } from 'node:test'
 import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, syncSecret, teamUsesCredits, validateNetlify, workerRunsSha } from '../netlify.ts'
 import type { NetlifySite } from '../netlify.ts'
 import { mergeSettings } from '../provision.ts'
-import { CATCH_UP_CRON, planUpdate } from '../template.ts'
+import { planUpdate } from '../template.ts'
 import { mirrorOf } from '../../astro/integration.ts'
 
 // Fakes of the HTTP APIs: plain functions typed as fetch.
@@ -212,14 +212,13 @@ test('--netlify saves the site in provision.json without the netlify.app suffix'
   assert.equal(mergeSettings({}, {}).netlify, undefined)
 })
 
-test('the workflow gets the catch-up schedule only with a mirror', () => {
+test('the workflow is one job without schedules, and publishes from the CMS button', () => {
   const root = join(temp, 'workflow')
   mkdirSync(root, { recursive: true })
-  const [plain] = planUpdate(root, {}).filter(plan => plan.file.endsWith('deploy.yml'))
-  assert.doesNotMatch(plain.next, /schedule:|@@/)
-  assert.match(plain.next, /workflow_dispatch:\n\n# La recuperación/)
-  const [mirrored] = planUpdate(root, { netlify: { site: 'acme' } }).filter(plan => plan.file.endsWith('deploy.yml'))
-  assert.ok(mirrored.next.includes(`  schedule:\n    - cron: '${CATCH_UP_CRON}'\n\n# La recuperación`))
+  const [plan] = planUpdate(root)
+  assert.doesNotMatch(plan.next, /schedule:|@@/)
+  assert.match(plan.next, /types: \[sveltia-cms-publish\]/)
+  assert.equal(plan.next.match(/runs-on:/g)?.length, 1)
 })
 
 test('the build accepts the mirror origin and caps files at 8 MiB', () => {

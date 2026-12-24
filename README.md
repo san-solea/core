@@ -52,7 +52,7 @@ Todos los pasos buscan antes de crear (por nombre o por ID), así que repetir nu
 **Agencia** (`--agency`): lo que una agencia añade con sus propias cuentas, configurado fuera del proyecto en `~/.config/solea/agency.json` (o `SOLEA_AGENCY`). Las credenciales son nombres de archivo en `secretsDir`, nunca valores, y si falta una sección, sus pasos se saltan. Pasos:
 
 - `team`: owners de la organización de GitHub, miembros sin acceso por defecto, equipo de operación (admin) y del cliente (maintain; `--members`).
-- `gitlab`: copia privada en GitLab con clave de despliegue propia (secreto `GL_DEPLOY_KEY` y variable `GITLAB_REPO`); el workflow la actualiza en cada push.
+- `gitlab`: copia privada en GitLab con clave de despliegue propia (secreto `GL_DEPLOY_KEY` y variable `GITLAB_REPO`); el workflow la actualiza en cada publicación.
 - `ga4`: con `--analytics agency` (por defecto) busca la propiedad del sitio en la cuenta de la agencia (por el ID de `src/site.ts` o por nombre) y solo la crea si no hay ninguna parecida; la deja con flujo web, retención de 14 meses, evento clave `contact`, dimensiones `id`/`label`/`type` y lectura para `--mails`, y escribe el ID en `src/site.ts`. Con `client` no crea nada (la propiedad es del cliente) y con `none` no hay analítica.
 - `gsc`: propiedad de dominio en Search Console; la verificación por DNS y el sitemap, en producción.
 - `drive`: notas y hoja de accesos del cliente (`--project "Nombre"`) desde las plantillas de la agencia, compartida con `--mails`.
@@ -64,7 +64,7 @@ Otras órdenes de `solea`:
 
 - `migrate [--local]`: migraciones D1 del paquete (tabla `sansolea_migrations`) y del proyecto (`db/migrations`).
 - `deploy`: `check`, `build`, migraciones y `cf deploy` (lo ejecuta el CI).
-- `mirror [--catch-up]`: espejo de Netlify de lo ya compilado (lo ejecuta el CI tras `deploy`; `--catch-up`, desde la recuperación programada, decide antes de compilar). Sin `netlify` en `provision.json` o sin token, no hace nada.
+- `mirror [--catch-up]`: espejo de Netlify de lo ya compilado (lo ejecuta el CI tras `deploy`; `--catch-up`, desde una tarea programada propia, decide antes de compilar). Sin `netlify` en `provision.json` o sin token, no hace nada.
 - `lighthouse [URL…]`: Lighthouse sobre el sitio desplegado (mediana de 3 ejecuciones, mínimo 95; sin URLs, las toma del sitemap).
 - `update [--check]`: gestiona solo el workflow. Para sitios anteriores sigue la [migración](docs/migracion.md).
 - `eject`: copia el paquete a `vendor/sansolea` para que el proyecto no dependa de npm.

@@ -4,6 +4,8 @@ backend:
   repo: @@repo@@
   branch: main
   base_url: https://sveltia-cms-auth.sansoul.workers.dev
+  # «Guardar» no publica; «Guardar y publicar» y «Publicar cambios» sacan todo lo guardado.
+  skip_ci: true
   # La marca [cms] distingue estos guardados: un error de SEO se avisa, pero no impide publicar.
   commit_messages:
     create: 'Create {{collection}} “{{slug}}” [cms]'
