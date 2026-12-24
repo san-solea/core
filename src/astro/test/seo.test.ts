@@ -181,26 +181,28 @@ test('schema builders drop empty fields and serialization cannot close the scrip
 
 test('every address answers with and without its final slash, once and without loops', () => {
   const project = '# viejas\n/antigua /blog/ 301\n/contacto /#contacto 301\n/ficha/ /ficha 301\n/doc.pdf /u/doc.pdf 301\n/fijada /otra/ 302\n/fijada/ /otra/ 302\n/blog /noticias/ 301\n/media/* /u/:splat 301\n'
-  assert.deepEqual(slashRules(['/', '/blog/', '/cañón/', '/admin/', '/404', '/sin-barra'], project).map(({ from, to, status }) => `${from} ${to} ${status}`), [
+  assert.deepEqual(slashRules(['/', '/blog/', '/cañón/', '/admin/', '/404', '/sin-barra'], project, ORIGIN).map(({ from, to, status }) => `${from} ${to} ${status}`), [
     '/ca%C3%B1%C3%B3n /ca%C3%B1%C3%B3n/ 301', '/admin /admin/ 301', '/sin-barra/ /sin-barra 301',
     '/antigua/ /blog/ 301', '/contacto/ /#contacto 301'
   ])
 })
 
 test('the same address written in another way does not loop', () => {
-  const added = (project: string, pages: string[] = []) => slashRules(pages, project).map(({ from, to }) => `${from} ${to}`)
+  const added = (project: string, pages: string[] = []) => slashRules(pages, project, ORIGIN).map(({ from, to }) => `${from} ${to}`)
   assert.deepEqual(added('/diseño /dise%C3%B1o/ 301', ['/diseño/']), [])
   assert.deepEqual(added('/ficha/ https://example.com/ficha 301\n/vieja https://example.com/vieja/ 301'), [])
+  // The same path of another site is not a loop.
+  assert.deepEqual(added('/docs https://docs.example.org/docs/ 301'), ['/docs/ https://docs.example.org/docs/'])
   // Netlify conditions are not a rule for Cloudflare.
   assert.deepEqual(added('/vieja id=:id /nueva 301'), [])
 })
 
 test('the added rules go before the project’s, which Cloudflare reads in order', () => {
-  const { text } = withSlashRules(['/', '/a/'], '/viejo/* / 301\n')
+  const { text } = withSlashRules(['/', '/a/'], '/viejo/* / 301\n', ORIGIN)
   assert.match(text, /^# Generado[^\n]*\n\/a \/a\/ 301\n\n\/viejo\/\* \/ 301\n$/)
   assert.deepEqual(countRules('/a /b 301\n/c/* /d 301\n/e /f 301\n'), { fixed: 1, dynamic: 2 })
   const many = Array.from({ length: 2000 }, (_, index) => `/${index}.html / 301`).join('\n')
-  assert.deepEqual(withSlashRules(['/a/'], many), { text: many, added: 0, total: 2001 })
+  assert.deepEqual(withSlashRules(['/a/'], many, ORIGIN), { text: many, added: 0, total: 2001 })
 })
 
 test('the build writes them, says when Cloudflare would drop rules and can be told not to', () => {

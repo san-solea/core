@@ -30,7 +30,7 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
 
   solea import-forms --from <ID de D1> [--from-account ID] [--form antiguo=nuevo]… [--all] [--apply]
       Copia lo recibido por los formularios de la web anterior (SanSoul o Soleá) para verlo en el panel.
-      No reenvía nada. Al repetir solo entra lo recibido después de la última copia; --all lo repasa entero.
+      No reenvía nada. Al repetir solo entra lo que no se copió antes; --all lo repasa entero.
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.

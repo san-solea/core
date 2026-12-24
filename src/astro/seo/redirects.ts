@@ -17,8 +17,13 @@ const isDynamic = (path: string): boolean => /\*|\/:[A-Za-z]/.test(path)
 const isFile = (path: string): boolean => /\.[A-Za-z0-9]{1,5}\/?$/.test(path)
 // As Cloudflare compares it: `/diseño` and `/dise%C3%B1o` are the same address.
 const encoded = (path: string): string => { try { return encodeURI(decodeURI(path)) } catch { return path } }
-// The path a rule leads to, whether written with its domain or without.
-const target = (to: string): string => encoded(to.replace(/^https?:\/\/[^/?#]+/i, '').split(/[?#]/)[0] || '/')
+const bareHost = (url: string): string => (/^https?:\/\/([^/?#]+)/i.exec(url)?.[1] ?? '').toLowerCase().replace(/^www\./, '')
+// The path of this site a rule leads to, whether written with its domain or without. Empty: another site.
+const target = (to: string, origin: string): string => {
+  const host = bareHost(to)
+  if (host && host !== bareHost(origin)) return ''
+  return encoded(to.replace(/^https?:\/\/[^/?#]+/i, '').split(/[?#]/)[0] || '/')
+}
 // The other spelling of a path: with or without its final slash.
 const other = (path: string): string => path.endsWith('/') ? path.slice(0, -1) : `${path}/`
 
@@ -27,7 +32,7 @@ const other = (path: string): string => path.endsWith('/') ? path.slice(0, -1) :
 // - every page gets a 301 from its other spelling;
 // - every static rule also answers with the other spelling, unless that is a page, has a rule of
 //   its own or is where the rule leads (it would loop). Addresses of files are left alone.
-export function slashRules (paths: string[], project: string): RedirectRule[] {
+export function slashRules (paths: string[], project: string, origin: string): RedirectRule[] {
   const rules = readRules(project)
   const pages = new Set(paths.filter(path => path !== '/' && !/(^|\/)404\/?$/.test(path)).map(encoded))
   const taken = new Set([...rules.map(rule => encoded(rule.from)), ...pages])
@@ -41,7 +46,7 @@ export function slashRules (paths: string[], project: string): RedirectRule[] {
   for (const { from, to, status } of rules) {
     if (!from.startsWith('/') || from === '/' || isDynamic(from) || isFile(from)) continue
     const twin = encoded(other(from))
-    if (target(to) !== twin) add({ from: twin, to, status })
+    if (target(to, origin) !== twin) add({ from: twin, to, status })
   }
   return added
 }
@@ -54,8 +59,8 @@ export function countRules (text: string): { fixed: number, dynamic: number } {
 }
 
 // The project's file with those rules first: exact addresses, before any `*`.
-export function withSlashRules (paths: string[], project: string): { text: string, added: number, total: number } {
-  const added = slashRules(paths, project)
+export function withSlashRules (paths: string[], project: string, origin: string): { text: string, added: number, total: number } {
+  const added = slashRules(paths, project, origin)
   const total = added.length + countRules(project).fixed
   if (!added.length || total > MAX_STATIC) return { text: project, added: 0, total }
   const lines = added.map(({ from, to, status }) => `${from} ${to} ${status}`)

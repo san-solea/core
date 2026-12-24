@@ -69,7 +69,7 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   const project = existsSync(file) ? readFileSync(file, 'utf8') : ''
   if (options.slashRedirects !== false) {
     // The panels are pages too, though not audited.
-    const { text, added, total } = withSlashRules(crawl(dir).map(pagePath), project)
+    const { text, added, total } = withSlashRules(crawl(dir).map(pagePath), project, origin)
     if (added) { writeFileSync(file, text); logger.info(`_redirects: ${added} direcciones con y sin barra final`) }
     if (total > MAX_STATIC) logger.warn(`_redirects: ${total} reglas con las de barra final, y Cloudflare admite ${MAX_STATIC}; no se añaden (Workers responderá 307 a la dirección sin barra)`)
   }

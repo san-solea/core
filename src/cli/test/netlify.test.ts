@@ -287,6 +287,9 @@ test('after going back, the scheduled recovery leaves it and publishing on purpo
   assert.equal(decide('d1', true), false)
   assert.equal(decide('d1', true, 'nuevo'), false)
   assert.equal(decide('d2', true, 'nuevo'), true)
+  // More publications than the list brings: the one being served is not in it.
+  assert.equal(decide('muy-antigua', true, 'nuevo'), false)
+  assert.equal(decide('muy-antigua'), true)
 })
 
 test('the rules for the final slash stay in Cloudflare: Netlify does it by itself', () => {

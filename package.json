@@ -78,6 +78,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && cp src/astro/client.d.ts dist/astro/client.d.ts",
+    "prepack": "pnpm run build",
     "test": "vitest run && node --test 'src/cli/test/*.test.ts'",
     "typecheck": "tsc -p . && tsc -p src/astro/client",
     "test:cli": "node --test 'src/cli/test/*.test.ts'"

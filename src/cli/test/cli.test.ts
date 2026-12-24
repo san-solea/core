@@ -8,7 +8,7 @@ import { after, describe, it } from 'node:test'
 import { audit } from '../../astro/seo/audit.ts'
 import { parsePage } from '../../astro/seo/html.ts'
 import { create, fetchWhenReady, isNoindex, pickUrls, slug, update } from '../commands.ts'
-import { formMap, since, statements } from '../history.ts'
+import { formMap, statements, unseen } from '../history.ts'
 import type { History } from '../history.ts'
 import { CMS_MARK, isCmsEdit } from '../publish/report.ts'
 import { LOCAL_D1, MIGRATIONS_DIR, PACKAGE_ROOT, PACKAGE_VERSION, parseProject, readProject, setValue } from '../project.ts'
@@ -195,14 +195,14 @@ describe('forms of the previous site', () => {
     assert.throws(() => formMap(['a'], ['contacto'], ['a=cotnacto']), /no está en src\/forms\.ts/)
   })
 
-  it('repeating it starts after the last copy: what was deleted here stays deleted', () => {
-    const later = since({
-      submissions: [row('1', '/#a', { created_at: 5 }), row('2', '/#a', { created_at: 6 })],
+  it('repeating it adds only what was not copied: what was deleted here stays deleted', () => {
+    const later = unseen({
+      submissions: [row('1', '/#a', { created_at: 5 }), row('2', '/#a', { created_at: 5 })],
       drive: [{ submission_id: '1', idx: 0 }],
       labels: [{ id: 'l' }, { id: 'm' }],
       annotations: [{ submission_id: '2', note: 'x', label_id: null }],
       tagged: [{ submission_id: '1', label_id: 'l' }, { submission_id: '2', label_id: 'm' }]
-    }, 5)
+    }, new Set(['1']))
     assert.deepEqual([later.submissions.map(item => item.id), later.drive, later.labels, later.annotations.length, later.tagged.length], [['2'], [], [{ id: 'm' }], 1, 1])
   })
 
@@ -228,8 +228,10 @@ describe('forms of the previous site', () => {
       { id: '1', form_key: '/es/#contacto', reasons: '["imported:sheets","imported:d1"]', files_purged_at: null },
       { id: '2', form_key: '/#contacto', reasons: '["imported:d1"]', files_purged_at: 99 }
     ])
+    // The mark goes last: if the copy is cut, what is unmarked is copied again.
+    assert.match(statements(history, new Map(), 99).at(-1)!.sql, /forms_imported/)
     const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n
-    assert.deepEqual(['forms_jobs', 'forms_drive_files', 'forms_annotations', 'forms_submission_labels'].map(count), [0, 1, 1, 1])
+    assert.deepEqual(['forms_jobs', 'forms_drive_files', 'forms_annotations', 'forms_submission_labels', 'forms_imported'].map(count), [0, 1, 1, 1, 2])
   })
 })
 
