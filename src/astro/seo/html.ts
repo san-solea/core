@@ -41,12 +41,15 @@ function attrs (tag: string): Record<string, string> {
   return result
 }
 
+// The rest of a tag: a `>` inside an attribute is valid HTML, and Astro does not escape it.
+const REST = `(?:[^>"']|"[^"]*"|'[^']*')*>`
+
 const tags = (html: string, name: string): Array<Record<string, string>> =>
-  [...html.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'gi'))].map(match => attrs(match[0]))
+  [...html.matchAll(new RegExp(`<${name}\\b${REST}`, 'gi'))].map(match => attrs(match[0]))
 
 export function parsePage (path: string, html: string): PageInfo {
   const head = /<head\b[\s\S]*?<\/head>/i.exec(html)?.[0] ?? ''
-  const body = html.slice(head.length)
+  const body = html.slice(html.indexOf(head) + head.length)
   const metas = tags(head, 'meta')
   const meta = (key: string, value: string): string | undefined =>
     metas.find(item => item[key]?.toLowerCase() === value)?.content
@@ -73,6 +76,6 @@ export function parsePage (path: string, html: string): PageInfo {
     links: tags(withoutScripts, 'a').map(item => item.href).filter((href): href is string => href !== undefined),
     ids: new Set([...withoutScripts.matchAll(/\s(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi)].map(match => match[1] ?? match[2]!)),
     jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!),
-    text: unescape(withoutScripts.replace(/<!--[\s\S]*?-->|<(template|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '))
+    text: unescape(withoutScripts.replace(/<!--[\s\S]*?-->|<(template|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(new RegExp(`</?[a-z]${REST}`, 'gi'), ' ').replace(/<[^>]+>/g, ' '))
   }
 }

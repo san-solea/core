@@ -102,6 +102,12 @@ describe('tracking in the page', () => {
       click(new Node({ href: 'tel:+34600000000', 'data-track': 'cita' }, share))
       click(new Node({ href: '/contacto/' }))
       assert.deepEqual(sent, ['contact/whatsapp', 'cita/phone'])
+      // A form put aside as possible spam is not a contact.
+      sent.length = 0
+      const answer = (status: string) => { const event = new CustomEvent('sansolea:form-sent', { detail: { id: 'f', receipt: { status } } }); Object.defineProperty(event, 'target', { value: new Node({}) }); page.dispatchEvent(event) }
+      answer('review')
+      answer('accepted')
+      assert.deepEqual(sent, ['contact/form'])
     } finally {
       Reflect.deleteProperty(globalThis, 'document')
       Reflect.deleteProperty(globalThis, 'window')

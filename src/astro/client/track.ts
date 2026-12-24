@@ -39,8 +39,10 @@ export function initTracking () {
   })
   document.addEventListener('sansolea:form-sent', event => {
     const form = event.target as HTMLFormElement
-    if (silenced(form)) return
+    // Put aside as possible spam: not a contact until a person says so.
+    const detail = (event as CustomEvent<{ id?: string, receipt?: { status?: string } }>).detail
+    if (silenced(form) || detail?.receipt?.status === 'review') return
     const name = eventName(form.dataset.track)
-    if (name) track({ name, id: sectionId(form.parentElement), type: 'form', label: (event as CustomEvent<{ id?: string }>).detail?.id ?? '' })
+    if (name) track({ name, id: sectionId(form.parentElement), type: 'form', label: detail?.id ?? '' })
   })
 }

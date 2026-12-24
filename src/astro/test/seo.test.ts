@@ -134,6 +134,12 @@ test('llms.txt groups pages by section', () => {
   ].join('\n'))
 })
 
+test('a > inside an attribute does not cut the tag', () => {
+  const page = parse('/', { description: "Potencia > 50 kW y 'comillas' en la descripción de la página", body: '<h1 title="a > b">Hola</h1><img src="/x.png" title="1 > 0" alt="x"><a title="ver >" href="/y/">y</a>' })
+  assert.equal(page.description, "Potencia > 50 kW y 'comillas' en la descripción de la página")
+  assert.deepEqual([page.h1, page.imagesWithoutAlt, page.links, page.text.replace(/\s+/g, ' ').trim()], [1, 0, ['/y/'], 'Hola y'])
+})
+
 test('runSeoBuild writes the files, keeps the project\'s own and fails on errors', () => {
   const dir = mkdtempSync(join(tmpdir(), 'seo-'))
   mkdirSync(join(dir, 'blog'))
@@ -142,6 +148,7 @@ test('runSeoBuild writes the files, keeps the project\'s own and fails on errors
   writeFileSync(join(dir, 'blog', 'index.html'), html('/blog/', { body: '<h1>b</h1><a href="/">i</a>' }))
   writeFileSync(join(dir, 'admin', 'index.html'), '<html><body>sin SEO</body></html>')
   writeFileSync(join(dir, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
+  writeFileSync(join(dir, 'google1a2b3c.html'), 'google-site-verification: google1a2b3c.html')
   const messages: string[] = []
   const logger = { info: (m: string) => messages.push(m), warn: (m: string) => messages.push(m), error: (m: string) => messages.push(m) }
   runSeoBuild(dir, ORIGIN, {}, logger)
@@ -150,6 +157,7 @@ test('runSeoBuild writes the files, keeps the project\'s own and fails on errors
   assert.equal(readFileSync(join(dir, 'robots.txt'), 'utf8'), 'User-agent: *\nDisallow: /\n')
   assert.ok(existsSync(join(dir, 'llms.txt')))
   assert.ok(messages.some(message => message.startsWith('SEO: 2 páginas, sin errores')))
+  assert.ok(messages.some(message => message.startsWith('google1a2b3c.html: ')))
 
   writeFileSync(join(dir, 'blog', 'index.html'), html('/blog/', { title: null }))
   assert.throws(() => runSeoBuild(dir, ORIGIN, {}, logger), /1 errores de SEO/)

@@ -49,11 +49,17 @@ function crawl (dir: string, relative = ''): string[] {
   })
 }
 
+// Files a search engine or a network asks for to verify the site: not pages.
+const VERIFICATION = /^(?:google[\da-f]+|yandex_[\da-f]+|pinterest-[\da-z]+)\.html$/
+
 // Runs after the build over the prerendered HTML: audits it and writes
 // sitemap.xml, robots.txt and llms.txt (a file the project ships itself is kept).
 export function runSeoBuild (dir: string, origin: string, options: SeoOptions, logger: Logger): void {
-  const pages: PageInfo[] = crawl(dir)
-    .filter(file => !file.startsWith('admin/'))
+  const files = crawl(dir)
+  const verification = files.filter(file => VERIFICATION.test(file))
+  if (verification.length) logger.warn(`${verification.join(', ')}: Workers lo sirve con una redirección y la verificación puede fallar; usa el registro DNS o la etiqueta meta`)
+  const pages: PageInfo[] = files
+    .filter(file => !file.startsWith('admin/') && !VERIFICATION.test(file))
     .map(file => parsePage(pagePath(file), readFileSync(join(dir, file), 'utf8')))
   const write = (name: string, content: string): void => {
     if (existsSync(join(dir, name))) { logger.info(`${name}: se conserva el del proyecto`); return }
@@ -69,7 +75,7 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   const project = existsSync(file) ? readFileSync(file, 'utf8') : ''
   if (options.slashRedirects !== false) {
     // The panels are pages too, though not audited.
-    const { text, added, total } = withSlashRules(crawl(dir).map(pagePath), project, origin)
+    const { text, added, total } = withSlashRules(files.filter(file => !VERIFICATION.test(file)).map(pagePath), project, origin)
     if (added) { writeFileSync(file, text); logger.info(`_redirects: ${added} direcciones con y sin barra final`) }
     if (total > MAX_STATIC) logger.warn(`_redirects: ${total} reglas con las de barra final, y Cloudflare admite ${MAX_STATIC}; no se añaden (Workers responderá 307 a la dirección sin barra)`)
   }

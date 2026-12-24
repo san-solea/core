@@ -8,6 +8,8 @@ En `<Seo>`, `titleSuffix={false}` deja el título tal cual y `siteName` solo en 
 
 En `public/_redirects` escribe cada dirección antigua una vez, con o sin barra final: al compilar se añade la otra y un 301 de cada página sin barra (Workers respondería 307). `seo.slashRedirects: false` lo evita. Pon las reglas exactas antes de la primera con `*`: desde esa, Cloudflare solo admite 100 y descarta el resto sin avisar; la compilación lo dice.
 
+No pongas en `public/` el archivo `google….html` de Search Console: Workers lo redirige y la verificación puede fallar. Usa el registro DNS o la etiqueta meta.
+
 Decide la indexación de legales por sitio. Conserva rutas existentes o redirígelas y comprueba destino, parámetros y ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
 
 ## Datos estructurados
