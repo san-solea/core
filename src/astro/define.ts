@@ -1,5 +1,5 @@
 import { MANIFEST_VERSION, ANY_PAGE, formKey, validateManifest } from '../server/forms/manifest.ts'
-import type { ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest } from '../server/types.ts'
+import type { ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec } from '../server/types.ts'
 
 // A field as the project declares it: the first part is what the server
 // validates; the rest only feeds the `<Form>` component and never reaches the Worker.
@@ -28,6 +28,8 @@ export interface SiteDefinition {
   project?: string
   repo?: string
   origins?: string[]
+  // Who is told when a change saved in the CMS is not published (docs/cms.md).
+  publish?: PublishSpec
   forms: FormDefinition[]
 }
 
@@ -60,13 +62,14 @@ export function buildManifest (definition: SiteDefinition): Manifest {
     }
     forms[formKey(ANY_PAGE, form.id)] = form.id
   }
-  const { site, project, repo, origins } = definition
+  const { site, project, repo, origins, publish } = definition
   return validateManifest({
     version: MANIFEST_VERSION,
     site,
     ...(project === undefined ? {} : { project }),
     ...(repo === undefined ? {} : { repo }),
     ...(origins === undefined ? {} : { origins }),
+    ...(publish === undefined ? {} : { publish }),
     forms,
     specs
   })

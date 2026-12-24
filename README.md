@@ -113,7 +113,7 @@ En una página: `<Form id="contacto" />` (importado de `sansolea/astro/Form.astr
 
 El `<form>` se marca con `data-form="contacto"` (no con `id`, para no chocar con anclas de sección). `required`, `showIf` y `reqIf` se comprueban también en el servidor: un envío que no las cumple no se pierde, queda en revisión en el panel con el motivo «faltan campos obligatorios».
 
-`/admin/` carga Sveltia CMS y necesita `public/admin/config.yml` del proyecto (colecciones, medios y backend de GitHub). Si la organización de GitHub tiene restricciones de acceso para aplicaciones OAuth, hay que aprobar la app del relay de inicio de sesión para poder guardar.
+`/admin/` carga Sveltia CMS y necesita `public/admin/config.yml` del proyecto (colecciones, medios y backend de GitHub). Si un cambio guardado no se publica, explica en el propio CMS qué campo corregir y lo manda por correo ([docs/cms.md](docs/cms.md#si-un-cambio-no-se-publica)). Si la organización de GitHub tiene restricciones de acceso para aplicaciones OAuth, hay que aprobar la app del relay de inicio de sesión para poder guardar.
 
 Si la entrada del Worker tiene más rutas, anota su tipo (`const worker: ExportedHandler<Env> = { … }`) en vez de usar `satisfies`. Con `satisfies`, el tipo `Env` que se deduce de `cloudflare.config.ts` queda circular y `astro check` lo da por `any`.
 

@@ -146,13 +146,14 @@ export function run (command: string, args: string[], options: RunOptions = {}):
 
 // Cloudflare REST API with the token from the environment; errors carry the
 // API's own message, never the request headers.
-export async function cloudflare<T = any> (path: string, init: { method?: string, body?: unknown, token?: string } = {}): Promise<T> {
+export async function cloudflare<T = any> (path: string, init: { method?: string, body?: unknown, token?: string, signal?: AbortSignal } = {}): Promise<T> {
   const token = init.token ?? process.env.CLOUDFLARE_API_TOKEN
   if (!token) throw new CliError('falta CLOUDFLARE_API_TOKEN en el entorno')
   const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
     method: init.method ?? 'GET',
     headers: { authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body)
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    signal: init.signal
   })
   const data = await response.json().catch(() => null) as { success?: boolean, result?: T, errors?: Array<{ code: number, message: string }> } | null
   if (!response.ok || !data?.success) {

@@ -11,6 +11,8 @@ import { clientIp } from '../edge/proxy.ts'
 import { planJobs } from './delivery.ts'
 import { mailAdmin } from '../mail/admin.ts'
 import { createMailer } from '../mail/index.ts'
+import { publishRoute } from '../publish/admin.ts'
+import { sendNotices } from '../publish/notice.ts'
 import {
   findSubmission, hitRate, insertSubmission, loadSubmission, requireDatabase, stageUpload, stagedUploads, sweepOrphanUploads, uploadKey
 } from './store.ts'
@@ -180,7 +182,7 @@ async function confirmationAllowed (db: D1Database, manifest: Manifest, email: s
   return await hitRate(db, `c:site:${manifest.site}`, time, CONFIRM_RATE.windowMs) <= CONFIRM_RATE.perSite
 }
 
-// Returns { fetch, scheduled }. `fetch` answers /api/forms/* and /api/mail/*; compose it in
+// Returns { fetch, scheduled }. `fetch` answers /api/forms/*, /api/mail/* and /api/publish/*; compose it in
 // the project Worker before commerce/ASSETS. `enrichers` maps a spec's
 // `enrich.type` to a function (commerce/quote-request.js); the rest exist for tests.
 // `connect` replaces cloudflare:sockets (SMTP) in tests.
@@ -196,6 +198,7 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
         if (path === '/api/forms/upload') return await upload({ request, env, ctx, manifest, now })
         if (path.startsWith('/api/forms/admin/')) return await admin({ request, env, ctx, path: path.slice('/api/forms/admin/'.length), manifest, providers, fetch: send, now })
         if (path.startsWith('/api/mail/admin/')) return await mailAdmin({ request, env, ctx, path: path.slice('/api/mail/admin/'.length), manifest, mailer: providers, fetch: send, now })
+        if (path.startsWith('/api/publish/')) return await publishRoute({ request, env, ctx, path: path.slice('/api/publish/'.length), manifest, mailer: providers, fetch: send, now })
         if (path === '/api/forms/google/relay' && request.method === 'GET') return relayCallback({ request, env })
         return jsonResponse({ result: 'error', error: 'not_found' }, 404)
       } catch (error) {
@@ -206,6 +209,7 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
       const db = requireDatabase(env)
       ctx.waitUntil(dispatch({ env, db, kv: env.FORMS_FILES, providers, now, limit: 5 })
         .then(() => pruneSubmissions(db, env.FORMS_FILES, env, now, 5)))
+      ctx.waitUntil(sendNotices({ env, db, manifest, mailer: providers, now }).catch(error => console.error('publish_notice_error', error?.name, String(error?.message).slice(0, 200))))
     }
   }
 }

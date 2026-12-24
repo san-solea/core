@@ -21,6 +21,8 @@ export interface SeoOptions {
   sitemapExtra?: string[]
   robots?: boolean | RobotsOptions
   llms?: boolean | LlmsOptions
+  // File where the findings are left as JSON (`SOLEA_REPORT`, set by `solea deploy`).
+  report?: string
 }
 
 export interface Logger {
@@ -66,6 +68,7 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
     schemaOmit: options.schemaOmit,
     assetExists: path => existsSync(join(dir, path))
   })
+  if (options.report) writeFileSync(options.report, JSON.stringify(result.issues))
   for (const warning of result.warnings) logger.warn(warning)
   if (result.errors.length === 0) {
     logger.info(`SEO: ${pages.length} páginas, sin errores${result.warnings.length ? `, ${result.warnings.length} avisos` : ''}`)

@@ -4,6 +4,7 @@ import { create, deploy, eject, lighthouse, migrate, update } from './commands.t
 import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
 import { mirror } from './netlify.ts'
 import { provision } from './provision.ts'
+import { reportFailure } from './publish/report.ts'
 
 const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con sansolea
 
@@ -27,7 +28,9 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       Entorno: CLOUDFLARE_API_TOKEN; CLOUDFLARE_TOKEN_MANAGER si otro token crea los de CI. gh autenticado.
 
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
-  solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI).
+  solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
+      resultado en la D1 para el aviso de /admin/.
+  solea report workflow|mirror|copy  Último paso del CI si otro ha fallado: lo anota y avisa.
   solea mirror [--catch-up]         Espejo de Netlify de lo ya compilado (lo usa el CI); --catch-up
       decide primero y solo compila si publica. Sin provision.json netlify o sin token, nada.
   solea lighthouse [URL…] [--min 95] [--runs 3]
@@ -121,10 +124,13 @@ async function main (argv: string[]): Promise<number> {
       return values.apply && result.todos ? 1 : 0
     }
     case 'migrate':
-      migrate(readProject(), { local: values.local })
+      await migrate(readProject(), { local: values.local })
       return 0
     case 'deploy':
       await deploy(readProject(), { message: values.message, skipCheck: values['skip-check'] })
+      return 0
+    case 'report':
+      await reportFailure(readProject(), positionals[0] ?? '')
       return 0
     case 'mirror':
       await mirror(readProject(), { catchUp: values['catch-up'] })

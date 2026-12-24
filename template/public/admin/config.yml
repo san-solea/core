@@ -12,7 +12,11 @@ backend:
     update: 'Update {{collection}} “{{slug}}” [cms]'
     delete: 'Delete {{collection}} “{{slug}}” [cms]'
     uploadMedia: 'Upload “{{path}}” [cms]'
+    updateMedia: 'Update “{{path}}” [cms]'
     deleteMedia: 'Delete “{{path}}” [cms]'
+    saveTemplate: 'Save entry template “{{path}}” [cms]'
+    deleteTemplate: 'Delete entry template “{{path}}” [cms]'
+    resave: 'Re-save content with the current configuration [cms]'
 site_url: @@site@@
 media_folder: public/uploads
 public_folder: /uploads

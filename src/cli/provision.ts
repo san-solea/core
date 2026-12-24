@@ -112,10 +112,10 @@ async function database (ctx: Context) {
   ctx.done(`D1 «${project.name}» ${id}`)
 }
 
-function migrations (ctx: Context) {
+async function migrations (ctx: Context) {
   if (ctx.project.d1 === LOCAL_D1) return ctx.todo('migraciones D1 (tras crear la D1)')
   if (!ctx.apply) return ctx.todo('aplicar las migraciones D1 pendientes')
-  migrate(ctx.project)
+  await migrate(ctx.project)
   ctx.done('migraciones D1 al día')
 }
 

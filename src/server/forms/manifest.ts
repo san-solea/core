@@ -50,6 +50,13 @@ export function validateManifest (manifest: any): Manifest {
   if (manifest.origins !== undefined && (!Array.isArray(manifest.origins) || !manifest.origins.every((origin: unknown) => typeof origin === 'string' && /^https?:\/\/[^/\s]+$/.test(origin)))) {
     throw new Error('forms_manifest_invalid_origins')
   }
+  if (manifest.publish !== undefined) {
+    const { notify, maintenance, branch } = manifest.publish ?? {}
+    const addresses = (list: unknown) => list === undefined || (Array.isArray(list) && list.every((address: unknown) => typeof address === 'string' && EMAIL.test(address)))
+    if (!manifest.publish || !addresses(notify) || !addresses(maintenance) || (branch !== undefined && (typeof branch !== 'string' || !/^[\w./-]{1,200}$/.test(branch)))) {
+      throw new Error('forms_manifest_invalid_publish')
+    }
+  }
   for (const [key, ref] of Object.entries<string>(manifest.forms)) {
     if (!validSpec(manifest.specs[ref])) throw new Error(`forms_manifest_invalid_spec:${key}`)
   }

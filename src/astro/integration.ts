@@ -63,7 +63,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         const seo = options.seo ?? {}
         const cms = seo.audit === undefined && process.env.SOLEA_CMS_EDIT === '1'
         if (cms) logger.info('cambio guardado en el CMS: los errores de SEO se avisan y no impiden publicar')
-        runSeoBuild(fileURLToPath(dir.href), origin, cms ? { ...seo, audit: 'warn' } : seo, logger)
+        runSeoBuild(fileURLToPath(dir.href), origin, { ...seo, report: process.env.SOLEA_REPORT || undefined, ...(cms ? { audit: 'warn' } : {}) }, logger)
       },
       'astro:config:setup' ({ config, updateConfig, injectRoute }) {
         const root = fileURLToPath(config.root.href)

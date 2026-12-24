@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import { cloudflare, CliError, LOCAL_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run } from './project.ts'
 import type { Project } from './project.ts'
+import { isCi, isCmsEdit, openReport, step } from './publish/report.ts'
 import { copyTemplate, planUpdate } from './template.ts'
 
 export const randomKey = (): string => randomBytes(32).toString('base64')
@@ -58,15 +59,22 @@ function accountEnv (project: Project): Record<string, string> {
 }
 
 // Package migrations first (their own table, so names never collide), then the project's.
-export function migrate (project: Project, { local = false } = {}): void {
+// In the CI the output is kept, to send its end to whoever maintains the site; by hand, the terminal
+// is the command's own.
+async function cf (args: string[], options: { cwd: string, env?: Record<string, string | undefined> }): Promise<void> {
+  if (isCi()) await step(args, options, 'cf')
+  else run('cf', args, options)
+}
+
+export async function migrate (project: Project, { local = false } = {}): Promise<void> {
   if (!project.d1) throw new CliError('cloudflare.config.ts: no encuentro el binding D1 con `id`')
   if (!local && project.d1 === LOCAL_D1) throw new CliError('la D1 aún no existe en Cloudflare: ejecuta `solea provision --apply`')
   const flags = local ? ['--local'] : []
   const env = accountEnv(project)
-  run('cf', ['d1', 'migrations', 'apply', project.d1, '--dir', relative(project.root, MIGRATIONS_DIR), '--table', PACKAGE_MIGRATIONS_TABLE, ...flags], { cwd: project.root, env })
+  await cf(['d1', 'migrations', 'apply', project.d1, '--dir', relative(project.root, MIGRATIONS_DIR), '--table', PACKAGE_MIGRATIONS_TABLE, ...flags], { cwd: project.root, env })
   const own = join(project.root, 'db', 'migrations')
   if (existsSync(own) && readdirSync(own).some(file => file.endsWith('.sql'))) {
-    run('cf', ['d1', 'migrations', 'apply', project.d1, '--dir', 'db/migrations', ...flags], { cwd: project.root, env })
+    await cf(['d1', 'migrations', 'apply', project.d1, '--dir', 'db/migrations', ...flags], { cwd: project.root, env })
   }
 }
 
@@ -84,26 +92,32 @@ async function workerExists (project: Project): Promise<boolean> {
   }
 }
 
-// Ends the first line of every commit made by the CMS (`commit_messages` in public/admin/config.yml).
-export const CMS_MARK = '[cms]'
-
-// True when the CI is publishing an edit saved in the CMS. Its author cannot fix a template: an
-// SEO error must not hold back a text that builds. Never outside the CI: there, a developer is
-// working on top of whatever commit was last.
-export function isCmsEdit (root: string, env: Record<string, string | undefined> = process.env): boolean {
-  if (!env.CI || env.CI === 'false') return false
-  const { status, stdout } = run('git', ['log', '-1', '--format=%s'], { cwd: root, capture: true, allowFail: true })
-  return status === 0 && stdout.trimEnd().endsWith(CMS_MARK)
+export async function deploy (project: Project, options: { message?: string, skipCheck?: boolean } = {}): Promise<void> {
+  const report = openReport(project)
+  let stage = 'check'
+  try {
+    await report.building()
+    await publish(project, options, report.auditFile, name => { stage = name })
+    await report.published()
+  } catch (error) {
+    await report.failed(stage, error)
+    throw error
+  } finally {
+    report.close()
+  }
 }
 
-export async function deploy (project: Project, { message = '', skipCheck = false } = {}): Promise<void> {
-  if (!skipCheck) run('pnpm', ['run', 'check'], { cwd: project.root })
-  run('pnpm', ['run', 'build'], { cwd: project.root, env: { SOLEA_CMS_EDIT: isCmsEdit(project.root) ? '1' : '' } })
-  migrate(project)
+async function publish (project: Project, { message = '', skipCheck = false }: { message?: string, skipCheck?: boolean }, auditFile: string, enter: (stage: string) => void): Promise<void> {
+  if (!skipCheck) await step(['run', 'check'], { cwd: project.root })
+  enter('build')
+  await step(['run', 'build'], { cwd: project.root, env: { SOLEA_CMS_EDIT: isCmsEdit(project.root) ? '1' : '', SOLEA_REPORT: auditFile } })
+  enter('migrate')
+  await migrate(project)
+  enter('deploy')
   const args = ['deploy', '--prebuilt', ...(message ? ['--message', message] : [])]
   const env = accountEnv(project)
   if (!project.secrets.length || await workerExists(project)) {
-    run('cf', args, { cwd: project.root, env })
+    await cf(args, { cwd: project.root, env })
     return
   }
   // First deploy: declared secrets must travel with it (they persist afterwards).
@@ -114,7 +128,7 @@ export async function deploy (project: Project, { message = '', skipCheck = fals
   try {
     writeFileSync(file, project.secrets.map(name => `${name}=${process.env[name] ?? GENERATED_SECRETS[name]()}`).join('\n') + '\n', { mode: 0o600 })
     console.log(`Primer despliegue: secretos ${project.secrets.join(', ')} creados en el Worker.`)
-    run('cf', [...args, '--secrets-file', file], { cwd: project.root, env })
+    await cf([...args, '--secrets-file', file], { cwd: project.root, env })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

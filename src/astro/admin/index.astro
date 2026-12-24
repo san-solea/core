@@ -1,10 +1,11 @@
 ---
 import { site } from 'virtual:sansolea/forms'
+import publish from './publish.js?url'
 
-// Pinned: the CMS and its configuration format change often. The integrity hash
-// keeps a tampered CDN file out of a page that holds the GitHub token.
-const SVELTIA = 'https://unpkg.com/@sveltia/cms@0.245.1/dist/sveltia-cms.js'
-const SVELTIA_INTEGRITY = 'sha384-WtLM0kE6Istn0n75BQVe+QHHleDS926pjdktjJ16OITlVqpJFAiD69ErfPcwrBvB'
+// Always the latest version: its fixes and news arrive on their own, at the cost of some
+// change breaking something for a while. Without `integrity`, which would block every release.
+// What this page adds must never keep the CMS from opening: if Sveltia changes, it is left out.
+const SVELTIA = 'https://unpkg.com/@sveltia/cms/dist/sveltia-cms.js'
 const lang = site.forms[0]?.lang ?? 'es'
 ---
 <!doctype html>
@@ -15,7 +16,7 @@ const lang = site.forms[0]?.lang ?? 'es'
   <meta name="robots" content="noindex">
   <title>CMS · {site.project ?? site.site}</title>
   <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
-  <script is:inline src={SVELTIA} integrity={SVELTIA_INTEGRITY} crossorigin="anonymous"></script>
+  <script is:inline src={SVELTIA}></script>
   <script is:inline>
     // Adds the project's panels to the Sveltia CMS menu (Forms, Mail). The panels
     // live at /admin/forms/ and /admin/mail/ and share the CMS GitHub session.
@@ -28,12 +29,20 @@ const lang = site.forms[0]?.lang ?? 'es'
     function register () {
       const CMS = window.CMS
       if (typeof CMS?.registerCustomPage !== 'function') return
-      for (const page of pages) CMS.registerCustomPage({ id: page.id, label: page.label[lang], icon: page.icon, url: `/admin/${page.id}/` })
+      for (const page of pages) {
+        try {
+          CMS.registerCustomPage({ id: page.id, label: page.label[lang], icon: page.icon, url: `/admin/${page.id}/` })
+        } catch (error) {
+          console.error(`${page.id} panel left out of the menu (open /admin/${page.id}/)`, error)
+        }
+      }
     }
 
     if (window.CMS) register()
     else window.addEventListener('load', register, { once: true })
   </script>
+  <!-- Why a change was not published, and what to improve in what was. -->
+  <script src={publish} defer></script>
 </head>
 <body></body>
 </html>

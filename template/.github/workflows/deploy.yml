@@ -30,6 +30,10 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Solo los nombres de lo cambiado desde la última publicación, para el aviso del CMS.
+          fetch-depth: 50
+          filter: blob:none
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: package.json
@@ -41,14 +45,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Tipos, compilación (con auditoría SEO), migraciones D1 y despliegue.
       - run: pnpm exec solea deploy --message "${{ github.sha }}"
+      # Desde aquí la web ya está publicada: un fallo no puede marcar el trabajo como fallido, porque
+      # el CMS diría que la web no se ha publicado. De avisar se encarga el último paso.
       # Espejo de Netlify (si provision.json tiene `netlify`): lo ya compilado, /api/* al Worker.
-      - run: pnpm exec solea mirror
+      - id: mirror
+        continue-on-error: true
+        run: pnpm exec solea mirror
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
 
       # Copia del repositorio en GitLab, también si la publicación falla, si el repositorio tiene
       # la variable GITLAB_REPO (grupo/proyecto) y el secreto GL_DEPLOY_KEY (clave con escritura en él).
-      - if: ${{ !cancelled() && vars.GITLAB_REPO != '' }}
+      - id: copy
+        if: ${{ !cancelled() && vars.GITLAB_REPO != '' }}
+        continue-on-error: true
         env:
           GL_DEPLOY_KEY: ${{ secrets.GL_DEPLOY_KEY }}
           GITLAB_REPO: ${{ vars.GITLAB_REPO }}
@@ -62,3 +72,10 @@ jobs:
           cd "$dir/repo"
           GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/known_hosts" \
             git push --mirror "git@gitlab.com:${GITLAB_REPO}.git"
+
+      # Lo que `solea deploy` no puede contar por sí mismo: la instalación, el espejo y la copia.
+      - if: ${{ !cancelled() && (job.status == 'failure' || steps.mirror.outcome == 'failure' || steps.copy.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          STAGE: ${{ job.status == 'failure' && 'workflow' || steps.mirror.outcome == 'failure' && 'mirror' || 'copy' }}
+        run: pnpm exec solea report "$STAGE" || pnpm --package="sansolea@$(jq -r '.dependencies.sansolea' package.json)" dlx solea report "$STAGE"

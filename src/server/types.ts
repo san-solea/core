@@ -76,12 +76,23 @@ export interface FormSpec {
   enrich?: { type: string, cart: string, fields?: Record<string, string> }
 }
 
+// Notices about publications of the CMS (server/publish/).
+export interface PublishSpec {
+  // Who edits the site: gets the notice when the commit has no usable address.
+  notify?: string[]
+  // Who maintains it: gets what the editor cannot fix. Default: `notify`.
+  maintenance?: string[]
+  // Branch the CMS writes to and the site is published from. Default: main.
+  branch?: string
+}
+
 export interface Manifest {
   version: number
   site: string
   project?: string
   repo?: string
   origins?: string[]
+  publish?: PublishSpec
   // `<page>#<form id>` (or `*#<form id>` for any page) → spec reference.
   forms: Record<string, string>
   specs: Record<string, FormSpec>

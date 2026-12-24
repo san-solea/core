@@ -17,3 +17,5 @@ Fuera del workflow, a mano o desde una tarea programada propia:
 - `pnpm exec solea mirror --catch-up`, si hay espejo de Netlify, para publicar lo que dejó pendiente su límite por hora. Si no, sale con la siguiente publicación.
 
 Si se agotan los minutos o GitHub no funciona, publica desde un clon al día con `pnpm run deploy`.
+
+`deploy.yml` anota en la D1 el resultado de cada publicación y avisa si falla: [CMS](cms.md#si-un-cambio-no-se-publica).

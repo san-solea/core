@@ -10,6 +10,8 @@ Pinta cualquier correo visible con `<Email address="…" />` (`sansolea/astro/Em
 
 Configura un remitente en `/admin/mail/` o el envío del dominio en Cloudflare. Comprueba el destinatario verificado y los permisos del proveedor. Activar correo de dominio puede modificar DNS. Consulta [despliegue](despliegue.md).
 
+El mismo remitente avisa de los cambios del CMS que no se publican: destinos en [CMS](cms.md#si-un-cambio-no-se-publica).
+
 ## Si falta un aviso
 
 Busca el recibo y el estado del trabajo en `/admin/forms/`. Sin remitente, el contacto queda guardado y su aviso espera. Revisa la cuenta, la cuota y el último error. Tras un rechazo temporal respeta la espera de la cola. Si el proveedor pudo aceptar el mensaje, verifica la entrega antes de reenviar. En pruebas usa destinatarios y proveedores simulados.

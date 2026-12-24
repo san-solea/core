@@ -208,7 +208,9 @@ function adoptTheme () {
     if (name.startsWith('--sui-')) document.documentElement.style.setProperty(name, style.getPropertyValue(name))
   }
   const lightness = Number(style.getPropertyValue('--sui-background-color-1-hsl').trim().split(/\s+/)[2]?.replace('%', ''))
-  if (Number.isFinite(lightness)) document.documentElement.dataset.theme = lightness < 50 ? 'dark' : 'light'
+  const declared = window.parent.document.documentElement.dataset.theme
+  if (declared === 'dark' || declared === 'light') document.documentElement.dataset.theme = declared
+  else if (Number.isFinite(lightness)) document.documentElement.dataset.theme = lightness < 50 ? 'dark' : 'light'
   document.documentElement.dataset.embedded = 'true'
 }
 

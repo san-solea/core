@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'vitest'
 import { audit } from '../seo/audit.ts'
+import type { AuditResult } from '../seo/audit.ts'
 import { runSeoBuild } from '../seo/build.ts'
 import { llms, robots, sitemap } from '../seo/files.ts'
 import { parsePage } from '../seo/html.ts'
@@ -26,7 +27,8 @@ function html (path: string, head: Head = {}): string {
 }
 
 const parse = (path: string, head?: Head) => parsePage(path, html(path, head))
-const run = (pages: ReturnType<typeof parse>[], assets: string[] = []) => audit(pages, { origin: ORIGIN, ignoreLinks: ['/api/'], assetExists: path => assets.includes(path) })
+const lines = ({ errors, warnings }: AuditResult) => ({ errors, warnings })
+const run = (pages: ReturnType<typeof parse>[], assets: string[] = []) => lines(audit(pages, { origin: ORIGIN, ignoreLinks: ['/api/'], assetExists: path => assets.includes(path) }))
 
 test('parsePage reads the head, links, ids and structured data', () => {
   const page = parse('/', {
@@ -65,6 +67,11 @@ test('the audit rejects a canonical outside the site or pointing nowhere', () =>
   assert.equal(errors.length, 2)
   assert.match(errors[0]!, /fuera del sitio/)
   assert.match(errors[1]!, /no existe/)
+})
+
+test('an address that cannot be decoded is a broken link, not a broken build', () => {
+  const { errors } = run([parse('/', { body: '<h1>a</h1><a href="/categor%EDa/">c</a><a href="#50%">d</a>' })])
+  assert.deepEqual(errors, ['/: enlace roto «/categor%EDa/»', '/: el ancla «#50%» no existe en /'])
 })
 
 test('the audit finds broken links and anchors, and accepts assets and ignored prefixes', () => {

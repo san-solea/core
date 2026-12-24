@@ -184,10 +184,14 @@ settings:
 importers:
 
   .:
+    dependencies:
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.11.3
-        version: 1.11.3(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(esbuild@0.28.2))
+        version: 1.11.3(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1))
       '@cloudflare/workers-types':
         specifier: 5.20261214.1
         version: 5.20261214.1
@@ -202,7 +206,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@types/node@24.19.5)(esbuild@0.28.2)
+        version: 4.1.12(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1)
 
 packages:
 
@@ -1349,6 +1353,11 @@ packages:
       utf-8-validate:
         optional: true
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   youch-core@0.3.3:
     resolution: {integrity: sha512-ho7XuGjLaJ2hWHoK8yFnsUGy2Y5uDpqSTq1FkHLK4/oqKtyUU1AFbOOxY4IpC9f0fTLjwYbslUz0Po5BpD1wrA==}
 
@@ -1360,12 +1369,12 @@ packages:
 
 snapshots:
 
-  '@cloudflare/vitest-plugin@1.11.3(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(esbuild@0.28.2))':
+  '@cloudflare/vitest-plugin@1.11.3(@types/node@24.19.5)(vitest@4.1.12(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1))':
     dependencies:
       cjs-module-lexer: 1.2.3
       esbuild: 0.28.2
       miniflare: 5.20261208.1(@types/node@24.19.5)
-      vitest: 4.1.12(@types/node@24.19.5)(esbuild@0.28.2)
+      vitest: 4.1.12(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@types/node'
@@ -1752,13 +1761,13 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.1
 
-  '@vitest/mocker@4.1.12(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2))':
+  '@vitest/mocker@4.1.12(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.4.3(@types/node@24.19.5)(esbuild@0.28.2)
+      vite: 8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -2042,7 +2051,7 @@ snapshots:
 
   undici@8.13.1: {}
 
-  vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2):
+  vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -2054,11 +2063,12 @@ snapshots:
       esbuild: 0.28.2
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
+      yaml: 2.9.1
 
-  vitest@4.1.12(@types/node@24.19.5)(esbuild@0.28.2):
+  vitest@4.1.12(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2))
+      '@vitest/mocker': 4.1.12(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -2075,7 +2085,7 @@ snapshots:
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.1
-      vite: 8.4.3(@types/node@24.19.5)(esbuild@0.28.2)
+      vite: 8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.19.5
@@ -2107,6 +2117,8 @@ snapshots:
       '@cloudflare/workerd-windows-64': 1.20261208.1
 
   ws@8.23.1: {}
+
+  yaml@2.9.1: {}
 
   youch-core@0.3.3:
     dependencies:

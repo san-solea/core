@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { audit } from '../seo/audit.ts'
+import type { AuditResult } from '../seo/audit.ts'
 import { parsePage } from '../seo/html.ts'
 import * as schema from '../seo/jsonld.ts'
 import type { JsonLd } from '../seo/jsonld.ts'
@@ -11,7 +12,8 @@ const IMG = `${ORIGIN}/i.png`
 function page (path: string, jsonLd: JsonLd | JsonLd[], body = '', head = '') {
   return parsePage(path, `<!doctype html><html lang="es"><head><title>Título ${path}</title><meta name="description" content="Una descripción suficientemente larga para no recibir el aviso, de ${path}"><link rel="canonical" href="${ORIGIN}${path}"><meta property="og:title" content="t"><meta property="og:description" content="d"><meta property="og:image" content="${IMG}">${head}<script type="application/ld+json">${schema.serializeJsonLd(jsonLd)}</script></head><body><h1>T</h1>${body}</body></html>`)
 }
-const run = (pages: ReturnType<typeof page>[], schemaOmit?: Record<string, string>) => audit(pages, { origin: ORIGIN, ignoreLinks: ['/api/'], assetExists: path => path === '/i.png', schemaOmit })
+const lines = ({ errors, warnings }: AuditResult) => ({ errors, warnings })
+const run = (pages: ReturnType<typeof page>[], schemaOmit?: Record<string, string>) => lines(audit(pages, { origin: ORIGIN, ignoreLinks: ['/api/'], assetExists: path => path === '/i.png', schemaOmit }))
 const one = (jsonLd: JsonLd | JsonLd[], body = '', schemaOmit?: Record<string, string>) => run([page('/', jsonLd, body)], schemaOmit)
 const has = (messages: string[], pattern: RegExp) => assert.ok(messages.some(message => pattern.test(message)), `${pattern} no está en:\n${messages.join('\n')}`)
 const clean = (result: { errors: string[], warnings: string[] }) => assert.deepEqual(result, { errors: [], warnings: [] })

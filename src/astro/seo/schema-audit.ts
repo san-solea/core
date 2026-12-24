@@ -649,5 +649,8 @@ export function auditSchema (pages: PageInfo[], options: AuditOptions, find: Sit
     const more = others.length === 0 ? '' : ` (también en ${others.slice(0, 4).join(', ')}${others.length > 4 ? ` y ${others.length - 4} páginas más` : ''})`
     return `${page}: ${key}${label ? ` de «${label}»` : ''} ${text}${more}`
   })
-  return { errors: [...new Set(errors)], warnings }
+  const found = issues
+    .filter(issue => issue.level === 'error' || !(options.schemaOmit && Object.hasOwn(options.schemaOmit, issue.key)))
+    .map(({ level, page, key, text }) => ({ level, page, code: 'schema' as const, key, text }))
+  return { errors: [...new Set(errors)], warnings, issues: found }
 }

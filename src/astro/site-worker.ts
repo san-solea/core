@@ -10,7 +10,7 @@ export interface SiteOptions {
   enrichers?: FormsOptions['enrichers']
 }
 
-// `/api/forms/*` and `/api/mail/*` go to the sansolea server; the rest, to Astro.
+// `/api/forms/*`, `/api/mail/*` and `/api/publish/*` go to the sansolea server; the rest, to Astro.
 // `handle` is Astro's Cloudflare handler (injected so the routing is testable
 // in workerd, where Astro's virtual modules do not exist).
 export function composeSiteWorker ({ forms, enrichers }: SiteOptions, handle: Handle) {
@@ -18,7 +18,7 @@ export function composeSiteWorker ({ forms, enrichers }: SiteOptions, handle: Ha
   return {
     async fetch (request: Request, env: Env, ctx: ExecutionContext) {
       const { pathname } = new URL(request.url)
-      if (pathname.startsWith('/api/forms/') || pathname.startsWith('/api/mail/')) return server.fetch(request, env, ctx as unknown as WaitContext)
+      if (/^\/api\/(forms|mail|publish)\//.test(pathname)) return server.fetch(request, env, ctx as unknown as WaitContext)
       return handle(request, env, ctx)
     },
     async scheduled (controller: ScheduledController, env: Env, ctx: ExecutionContext) {
