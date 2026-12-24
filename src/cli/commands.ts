@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { cloudflare, CliError, LOCAL_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run } from './project.ts'
 import type { Project } from './project.ts'
 import { isCi, isCmsEdit, openReport, step } from './publish/report.ts'
@@ -136,7 +136,12 @@ async function publish (project: Project, { message = '', skipCheck = false }: {
 
 export function update (root: string, { check = false }: { check?: boolean } = {}): string[] {
   const plans = planUpdate(root)
-  if (!check) for (const plan of plans) writeFileSync(join(root, plan.file), plan.next)
+  if (!check) {
+    for (const plan of plans) {
+      mkdirSync(dirname(join(root, plan.file)), { recursive: true })
+      writeFileSync(join(root, plan.file), plan.next)
+    }
+  }
   return plans.map(plan => plan.file)
 }
 

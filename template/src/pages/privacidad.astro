@@ -12,6 +12,7 @@ const missing = (value: string) => value || '[pendiente]'
     <p>{missing(legal.owner)}, NIF {missing(legal.taxId)}, {missing(legal.address)}. Contacto: {legal.email ? <Email address={legal.email} /> : '[correo público pendiente]'}.</p>
     <h2>Qué datos tratamos y para qué</h2>
     <p>Los que envías en los formularios (nombre, correo, mensaje y archivos adjuntos), solo para responder a tu solicitud y, si la pides, para preparar un presupuesto o prestar el servicio.</p>
+    <p>Si un mensaje no se puede enviar por falta de conexión, queda guardado en tu navegador (almacenamiento local) hasta que se envíe o durante siete días como máximo. Solo sirve para no perderlo.</p>
     <h2>Base legal</h2>
     <p>Tu consentimiento al enviar el formulario y, cuando corresponda, la ejecución de un contrato o de medidas precontractuales.</p>
     <h2>Conservación</h2>

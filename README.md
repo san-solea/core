@@ -64,6 +64,8 @@ Otras órdenes de `solea`:
 
 - `migrate [--local]`: migraciones D1 del paquete (tabla `sansolea_migrations`) y del proyecto (`db/migrations`).
 - `deploy`: `check`, `build`, migraciones y `cf deploy` (lo ejecuta el CI).
+- `import-forms --from <ID de D1>`: histórico de formularios de la web anterior ([docs/formularios.md](docs/formularios.md#traer-el-histórico-de-la-web-anterior)).
+- `mirror --rollback [--previous-site]`: Netlify vuelve a servir una publicación anterior ([docs/despliegue.md](docs/despliegue.md#dominio-servido-por-netlify)).
 - `mirror [--catch-up]`: espejo de Netlify de lo ya compilado (lo ejecuta el CI tras `deploy`; `--catch-up`, desde una tarea programada propia, decide antes de compilar). Sin `netlify` en `provision.json` o sin token, no hace nada.
 - `lighthouse [URL…]`: Lighthouse sobre el sitio desplegado (mediana de 3 ejecuciones, mínimo 95; sin URLs, las toma del sitemap).
 - `update [--check]`: gestiona solo el workflow. Para sitios anteriores sigue la [migración](docs/migracion.md).
@@ -139,9 +141,9 @@ La auditoría (`sansolea({ seo: { … } })`) lee el HTML compilado y **falla el 
 
 ## Analítica
 
-En el `<head>`, `<Analytics {...analytics} />` con `analytics` de `src/site.ts`: `ga4` (ID de medición `G-…`) y/o `custom` (el HTML de cualquier otro sistema). Vacío, sin analítica. Solo en producción; GA4 se carga cuando la página queda libre y no para bots.
+En el `<head>`, `<Analytics {...analytics} />` con `analytics` de `src/site.ts`: `ga4` (ID de medición `G-…`) y/o `custom` (el HTML de cualquier otro sistema). Vacío, sin analítica. Solo en producción y, en GA4, solo en el dominio de `site` (`domain` indica otros; `false`, todos): una vista previa no mide. `custom` se inserta tal cual en cualquier dirección. GA4 se carga cuando la página queda libre y no para bots.
 
-Eventos de contacto: clics en enlaces de teléfono, WhatsApp, correo y mapas, elementos con `data-track` (`data-track="cita"` cambia el nombre; `"none"` lo silencia) y formularios enviados. Cada uno llega a GA4 (`contact`, con `id` de la sección, `type` y `label`) y se emite como `sansolea:track` en `document`, de modo que cualquier otro sistema lo recoge con un `addEventListener`.
+Eventos de contacto: clics en enlaces de teléfono, WhatsApp, correo y mapas, elementos con `data-track` (`data-track="cita"` cambia el nombre; `"none"` lo silencia, también puesto en un contenedor) y formularios enviados. Cada uno llega a GA4 (`contact`, con `id` de la sección, `type` y `label`) y se emite como `sansolea:track` en `document`, de modo que cualquier otro sistema lo recoge con un `addEventListener`.
 
 ## Desarrollo
 

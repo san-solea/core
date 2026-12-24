@@ -11,7 +11,8 @@ export const site = {
 }
 
 // Analítica (solo en producción): `ga4` con el ID de medición (G-…) y/o `custom` con el HTML
-// de otro sistema para <head>. Vacío: sin analítica. `solea provision --agency` rellena `ga4`.
+// de otro sistema para <head>. Vacío: sin analítica. GA4 solo mide en el dominio de `site` (astro.config.mjs),
+// no en vistas previas; `domain` indica otros. `solea provision --agency` rellena `ga4`.
 export const analytics: AnalyticsOptions = {}
 
 // Titular de la web (aviso legal y privacidad). Completar antes de pasar al dominio propio.

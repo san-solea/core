@@ -4,6 +4,10 @@ Consulta la fila de la URL en `dna/seo.md`. Define título y descripción en la 
 
 Ejecuta `pnpm build`. Revisa HTML, enlaces, canonical, idiomas, H1, textos alternativos, JSON-LD, sitemap, robots.txt y llms.txt. El auditor avisa si el título supera 70 caracteres o la descripción queda por debajo de 50 o supera 175. Distingue avisos de errores de compilación.
 
+En `<Seo>`, `titleSuffix={false}` deja el título tal cual y `siteName` solo en `og:site_name`.
+
+En `public/_redirects` escribe cada dirección antigua una vez, con o sin barra final: al compilar se añade la otra y un 301 de cada página sin barra (Workers respondería 307). `seo.slashRedirects: false` lo evita. Pon las reglas exactas antes de la primera con `*`: desde esa, Cloudflare solo admite 100 y descarta el resto sin avisar; la compilación lo dice.
+
 Decide la indexación de legales por sitio. Conserva rutas existentes o redirígelas y comprueba destino, parámetros y ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
 
 ## Datos estructurados

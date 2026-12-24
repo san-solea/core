@@ -127,7 +127,7 @@ async function apply (ctx: Context) {
   else if (!ctx.apply) ctx.todo(`${canonical} → Worker ${project.name}${main ? ` (ahora ${main.service})` : ''}`)
   else {
     await cloudflare(`/accounts/${project.account}/workers/domains`, { method: 'PUT', body: { hostname: canonical, service: project.name, zone_id: zone.id, environment: 'production' } })
-    ctx.done(`${canonical} → Worker ${project.name}`)
+    ctx.done(`${canonical} → Worker ${project.name}${main ? ` (antes ${main.service}: para volver, reasígnalo a ese Worker)` : ''}`)
     ctx.domainLive = true
   }
   for (const alias of aliases) {

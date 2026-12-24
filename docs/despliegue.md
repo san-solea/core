@@ -5,6 +5,16 @@
 3. Publica: revisa el diff, comprueba `git status --porcelain`, rama y destino de push. Si quedan cambios, detente. Pasa `pnpm check` y `pnpm build`. Con autorización explícita, publica el commit revisado en main con el workflow habilitado o ejecuta `pnpm run deploy` (no `pnpm deploy`, que es otro comando de pnpm) contra la cuenta confirmada. Comprueba la URL de workers.dev y los formularios.
 4. Dominio propio, con el Worker ya desplegado: revisa primero `pnpm exec solea provision --production`. Acota con `--only`. Solo tras autorización añade `--apply`. Toca DNS: dominio, alias, registros de correo y, con agencia, TXT de Search Console. `--verify-mails` puede enviar correos reales. Confirma en Git el cambio de `site` y vuelve a publicar.
 
+## Dominio servido por Netlify
+
+Si el dominio ya apunta a Netlify, se queda ahí: `provision` lo detecta y no toca DNS ni Worker. La web cambia cuando `solea mirror` publica en ese sitio de Netlify, así que **no pongas `--netlify <sitio de producción>` hasta el día del cambio**: desde entonces, cada publicación del CI sale en el dominio. Para ensayar usa otro nombre de sitio.
+
+`pnpm exec solea mirror --rollback` dice a qué publicación se volvería y con `--apply` la sirve en segundos, sin compilar. Con `--previous-site` vuelve a la web que había antes de Soleá, con sus formularios en su Worker. Mientras la web antigua esté puesta, lo que reciba queda en su D1: al volver a Soleá, repite `solea import-forms`. Detén antes el workflow de una de las dos, o la siguiente publicación deshace la vuelta atrás.
+
+## Vuelta atrás con el dominio en el Worker
+
+No borres el Worker ni la D1 anteriores hasta dar el cambio por bueno. El dominio vuelve reasignándolo a su Worker en Cloudflare (Workers → *worker anterior* → Domains), y `provision --production` dice cuál era antes de cambiarlo.
+
 `cloudflare.config.ts` define recursos y `src/worker.ts` las rutas. Para pruebas usa `pnpm db:migrate:local`. El comando sin sufijo actúa en remoto. Si falta D1, revisa el identificador antes de repetir.
 
 ## Minutos de GitHub Actions
