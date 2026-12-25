@@ -1,27 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { parse } from 'yaml'
+import { applies, messagesOf } from '../../astro/admin/rules.ts'
+import type { CmsField, CmsRule } from '../../astro/admin/rules.ts'
 import { FILES } from '../project.ts'
 
 // What the CMS lets a person edit: the entries of `public/admin/config.yml` with the labels they
 // see there. The notices speak in those terms, never in paths or field names.
 
-export interface CmsField {
-  name: string
-  label?: string
-  widget?: string
-  required?: boolean
-  multiple?: boolean
-  fields?: CmsField[]
-  field?: CmsField
-  types?: CmsField[]
-  typeKey?: string
-  options?: Array<string | number | { label: string, value: unknown }>
-  min?: number
-  max?: number
-  media_folder?: string
-  public_folder?: string
-}
+export type { CmsField }
 
 interface CmsCollection {
   name: string
@@ -177,6 +164,33 @@ const bodyImages = (text: string): string[] => [
   ...[...text.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)].map(match => match[1]!)
 ]
 
+// One file with every language: the fields hang from each locale.
+function groupsOf (content: Content, entry: Entry): Array<{ data: Record<string, unknown>, locale?: string, prefix: string, tag: string }> {
+  const { data } = entry
+  if (!data) return []
+  const locales = content.config.i18n?.locales ?? []
+  const single = content.config.i18n?.structure === 'single_file' || locales.some(locale => isObject(data[locale]))
+  return single ? locales.filter(locale => isObject(data[locale])).map(locale => ({ data: data[locale] as Record<string, unknown>, locale, prefix: `${locale}.`, tag: ` (${locale})` })) : [{ data, prefix: '', tag: '' }]
+}
+
+export interface Broken {
+  path: string
+  // Null: it is about the entry, or about something the CMS does not have.
+  label: string | null
+  text: string
+}
+
+// What the rules of the package and of the project say of an entry: the same as the CMS before saving.
+export function brokenRules (content: Content, entry: Entry, rules: CmsRule[]): Broken[] {
+  const file = entry.slug === undefined ? entry.id : undefined
+  const own = rules.filter(rule => applies(rule, entry.collection, file))
+  return groupsOf(content, entry).flatMap(({ data, locale, prefix, tag }) => own.flatMap(rule =>
+    Object.entries(messagesOf(rule, { data, collection: entry.collection, file, locale: locale ?? '_default', lang: 'es' })).map(([path, text]) => {
+      const label = path ? labelAt(entry.fields, path) : null
+      return { path: `${prefix}${path}`, label: label && `${label}${tag}`, text }
+    })))
+}
+
 // Values that the fields of the CMS would not accept today, whatever the build thinks of them.
 export function problems (root: string, content: Content, entry: Entry): Problem[] {
   const found: Problem[] = []
@@ -240,10 +254,7 @@ export function problems (root: string, content: Content, entry: Entry): Problem
         })
     }
   }
-  // One file with every language: the fields hang from each locale.
-  const single = content.config.i18n?.structure === 'single_file' || (locales.length > 0 && locales.some(locale => isObject(entry.data![locale])))
-  const groups = single ? locales.filter(locale => isObject(entry.data![locale])).map(locale => ({ data: entry.data![locale] as Record<string, unknown>, prefix: `${locale}.`, tag: ` (${locale})` })) : [{ data: entry.data, prefix: '', tag: '' }]
-  for (const { data, prefix, tag } of groups) for (const field of entry.fields) check(field, data[field.name], `${prefix}${field.name}`, `${labelOf(field)}${tag}`)
+  for (const { data, prefix, tag } of groupsOf(content, entry)) for (const field of entry.fields) check(field, data[field.name], `${prefix}${field.name}`, `${labelOf(field)}${tag}`)
   // A translation only has the translated fields: what it lacks is not a mistake.
   return locales.length > 1 ? found.filter(problem => problem.kind !== 'missing') : found
 }

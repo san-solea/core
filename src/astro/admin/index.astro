@@ -41,6 +41,14 @@ const lang = site.forms[0]?.lang ?? 'es'
     if (window.CMS) register()
     else window.addEventListener('load', register, { once: true })
   </script>
+  <!-- Rules about several fields, before saving. Apart: if it fails, the CMS opens without them. -->
+  <script>
+    import { pairs, rules } from 'virtual:sansolea/cms'
+    import { ownRules } from './rules.ts'
+    import { registerValidators } from './validators.ts'
+    const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
+    registerValidators(window.CMS, [...ownRules(pairs), ...rules], lang)
+  </script>
   <!-- Why a change was not published, and what to improve in what was. -->
   <script src={publish} defer></script>
 </head>

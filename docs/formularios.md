@@ -6,6 +6,8 @@ Importa `Form` de `sansolea/astro/Form.astro` y monta `<Form id="contacto" />`. 
 
 En un campo `tel`, `prefix: '+34'` añade el prefijo al enviar si el visitante no escribió otro. Con un selector de país, escribe el elegido en `data-prefix` del control. No lo añadas en `submit`: el número se valida sin él.
 
+En un `select`, `placeholder: 'Elige una opción'` es el texto de la primera opción, la vacía; sin él sale en blanco.
+
 Los textos de la interfaz están en español, inglés, alemán y catalán, según `lang`; en otro idioma salen en inglés salvo que los pases en `messages`. El visitante lee qué puede hacer (sin conexión, demasiados envíos, archivo rechazado). El código del fallo va en `detail.errors` del evento `sansolea:form-error`.
 
 ## Si algo falla en el navegador

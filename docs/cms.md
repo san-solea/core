@@ -20,6 +20,36 @@ Con `skip_ci: true` en `backend`, «Guardar» deja el cambio en el repositorio c
 
 `commit_messages` termina cada guardado en `[cms]`. En el CI, si el último commit lleva esa marca, los errores de SEO y de datos estructurados se avisan y la web se publica. Lo que impide compilar sigue sin publicarse. Cualquier otro commit, y toda compilación fuera del CI, conserva el bloqueo. Un sitio anterior necesita copiar ese bloque de la plantilla en su `config.yml`; `seo.audit` en `astro.config.mjs` fija un modo único para todos los casos.
 
+## Reglas entre varios campos
+
+Lo que depende de un solo campo se limita en `config.yml` (arriba): `required`, `pattern`, `min`, `unique` (no vale dentro de listas ni en colecciones de archivos) o `condition`, que esconde un campo según otro. Ojo con `condition`: al guardar una entrada, borra lo que tenga escrito un campo escondido.
+
+Lo que depende de varios campos se comprueba al guardar, con el mensaje en el propio campo. El paquete trae una regla, sin configurar nada: una fecha de modificación no puede ser anterior a la de publicación, ni la de fin a la de inicio. La aplica a los campos `datetime` que se llamen `updated`, `actualizado`, `modified` o `lastmod` junto a `date`, `fecha`, `published` o `publicado`; y `end`, `fin`, `end_date` o `fecha_fin` junto a `start`, `inicio`, `start_date`, `fecha_inicio`, `date` o `fecha`, también dentro de una lista.
+
+Las del sitio van en `src/cms.ts` (opcional):
+
+```ts
+import type { CmsRule } from 'sansolea/astro'
+
+export default [
+  {
+    collection: 'agenda',               // sin ella, todas; en una de archivos, también `file`
+    check: ({ data }) => data.precio && !data.moneda ? { moneda: 'Hay un precio: elige su moneda.' } : null
+  },
+  {
+    collection: 'agenda',
+    warn: true,                         // deja guardar; se avisa al publicar
+    check: ({ data }) => data.cartel && !data.cartelAlt ? { cartelAlt: 'Describe el cartel en una frase.' } : null
+  }
+] satisfies CmsRule[]
+```
+
+- **Sin `warn` se bloquea el guardado:** solo para lo que impediría compilar. Lo demás, con `warn`, o déjalo a la auditoría, que ya avisa.
+- La clave es la ruta del campo (`precio`, `sesiones.0.fin`); el mensaje dice qué pasa y cómo se arregla. Un texto suelto se refiere a toda la entrada. Una clave que no está en `config.yml` bloquearía sin que nadie pueda corregirlo.
+- Comprueba que el valor existe: un campo opcional puede faltar. Una regla que falla se ignora y queda en la consola. No puede ser asíncrona.
+- Una imagen recién añadida llega como `blob:`: no mires su nombre ni su formato.
+- `solea deploy` ejecuta las mismas reglas sobre todo el contenido y las explica igual en el panel, porque el CMS no las pasa al editar en bloque, al volver a guardar todo ni al actualizar referencias. Para que las lea, `src/cms.ts` solo puede importar tipos o archivos con su extensión. No detienen la publicación: si la plantilla no soporta ese dato, exígelo también en `src/content.config.ts`.
+
 ## Si un cambio no se publica
 
 Sveltia enseña en su barra si la web se está compilando, está actualizada o ha fallado; lo lee de las ejecuciones de GitHub y no hay que configurarlo. Encima, `/admin/` explica lo que hace falta explicar, con el nombre de la entrada y la etiqueta del campo que tiene en `config.yml`:
@@ -47,7 +77,7 @@ Un sitio anterior necesita `solea update` (trae `deploy.yml` y la migración), c
 
 ## Versión de Sveltia
 
-`/admin/` carga siempre la última, sin fijarla ni `integrity`. Lo que añade el paquete (menú de Formularios y Correo, aviso de publicación) se omite si Sveltia cambia, y el CMS abre igual. Los paneles siguen en `/admin/forms/` y `/admin/mail/`.
+`/admin/` carga siempre la última, sin fijarla ni `integrity`. Lo que añade el paquete (menú de Formularios y Correo, reglas entre campos, aviso de publicación) se omite si Sveltia cambia, y el CMS abre igual. Los paneles siguen en `/admin/forms/` y `/admin/mail/`.
 
 ## Paneles
 

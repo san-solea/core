@@ -9,7 +9,7 @@ import type { PublishIssue, RunRow } from '../../server/publish/store.ts'
 import type { Project } from '../project.ts'
 import { labelAt, parseEntry, readContent } from '../publish/content.ts'
 import { explainFailure, explainWarnings, schemaErrors } from '../publish/explain.ts'
-import { logTail, openReport, reportFailure, StepError } from '../publish/report.ts'
+import { logTail, openReport, projectRules, reportFailure, StepError } from '../publish/report.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'solea-publish-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
@@ -202,6 +202,46 @@ describe('notices of a published change', () => {
     for (const code of ['og', 'canonical', 'hreflang', 'lang', 'h1'] as const) assert.deepEqual(warn(root, { code, text: 'x' }), [])
     const { issues } = explainWarnings(input(root, ['/blog/otra/', page].map(at => ({ level: 'warning', page: at, code: 'description-short', text: 'description de 9 caracteres' }))))
     assert.deepEqual(issues.map(issue => [issue.id, issue.own]), [['fiesta', true], ['otra', undefined]])
+  })
+})
+
+describe('rules about several fields', () => {
+  const config = CONFIG.replace("      - { name: price,", "      - { name: updated, label: Actualizado, widget: datetime, required: false }\n      - { name: price,")
+  const files = { 'public/admin/config.yml': config }
+  const failure = (root: string, output: string) => explainFailure(output, input(root))
+  const DATE = 'Es anterior a la fecha de publicación (01/12/2026). Cambia una de las dos.'
+
+  it('says the same as the CMS, once, when the audit has seen it too', () => {
+    const root = post({ updated: '2026-11-30' }, undefined, files)
+    const audit: AuditIssue[] = [{ level: 'error', page: '/blog/fiesta/', code: 'schema', key: 'Article.dateModified', text: 'es anterior a datePublished' }]
+    const expected = [{ ...base, own: true, level: 'warning', field: 'Actualizado', text: DATE, fix: '' }]
+    assert.deepEqual(explainWarnings(input(root)).issues, expected)
+    assert.deepEqual(explainWarnings(input(root, audit)).issues, expected)
+    assert.deepEqual(explainWarnings(input(post({ updated: '2026-12-01' }, undefined, files))).issues, [])
+  })
+
+  it('explains a build that stops for the same reason', () => {
+    const root = post({ updated: '2026-11-30' }, undefined, files)
+    assert.equal(one(failure(root, astro('  updated**: **updated: Invalid', root)).issues).text, DATE)
+    assert.equal(one(failure(root, 'RangeError: Invalid time value').issues).text, DATE)
+  })
+
+  it('reads those of the project, and one that fails or cannot be read stops nothing', async () => {
+    const rules = `import type { CmsRule } from 'sansolea/astro'
+export default [
+  { collection: 'blog', warn: true, check: ({ data }) => data.price && !data.tema ? { tema: 'Con precio, di el tema.' } : null },
+  { collection: 'datos', check: () => 'No es de esta colección.' },
+  { check: () => { throw new Error('x') } }
+] satisfies CmsRule[]
+`
+    const root = post({ price: '5' }, undefined, { 'src/cms.ts': rules })
+    const own = await projectRules(root)
+    assert.equal(own.length, 3)
+    const { issues } = explainWarnings({ ...input(root), rules: own })
+    assert.deepEqual(issues.map(issue => [issue.level, issue.field, issue.text]), [['warning', 'Tema', 'Con precio, di el tema.']])
+    assert.deepEqual(await projectRules(post({}, undefined, { 'src/cms.ts': 'export default {' })), [])
+    assert.deepEqual(await projectRules(post({}, undefined, { 'src/cms.ts': 'export default 3' })), [])
+    assert.deepEqual(await projectRules(post({})), [])
   })
 })
 

@@ -1,6 +1,8 @@
 import type { AuditIssue } from '../../astro/seo/audit.ts'
 import type { Fault, PublishIssue } from '../../server/publish/store.ts'
-import { isEmpty, labelAt, labelOf, problems, texts, valueAt } from './content.ts'
+import { DATE_FIELDS, datePairs, ownRules, plainName } from '../../astro/admin/rules.ts'
+import type { CmsRule } from '../../astro/admin/rules.ts'
+import { brokenRules, isEmpty, labelAt, labelOf, problems, texts, valueAt } from './content.ts'
 import type { Content, Entry, Problem } from './content.ts'
 
 // Turns what a build says (Astro's output, the SEO audit) into what a person who edits in the CMS
@@ -14,6 +16,8 @@ export interface Input {
   audit: AuditIssue[]
   // Files this publication changes, or null if unknown.
   changed: string[] | null
+  // Rules of the project (`src/cms.ts`).
+  rules?: CmsRule[]
 }
 
 export interface Explanation {
@@ -71,16 +75,13 @@ const at = (entry: Entry, field?: string | null): Partial<PublishIssue> => ({ co
 
 // Candidates of the CMS for what the audit names; the first one the entry has.
 const FIELDS: Record<string, string[]> = {
+  ...DATE_FIELDS,
   title: ['seo_title', 'meta_title', 'title', 'titulo', 'name', 'nombre', 'headline'],
   description: ['seo_description', 'meta_description', 'description', 'descripcion', 'excerpt', 'extracto', 'resumen', 'summary'],
   image: ['image', 'imagen', 'foto', 'photo', 'cover', 'portada', 'thumbnail'],
   name: ['name', 'nombre', 'title', 'titulo'],
   headline: ['title', 'titulo', 'headline'],
   author: ['author', 'autor'],
-  datePublished: ['date', 'fecha', 'published', 'publicado'],
-  dateModified: ['updated', 'actualizado', 'modified', 'lastmod'],
-  startDate: ['start', 'inicio', 'start_date', 'startDate', 'date', 'fecha'],
-  endDate: ['end', 'fin', 'end_date', 'endDate'],
   location: ['location', 'lugar', 'place', 'venue'],
   address: ['address', 'direccion'],
   offers: ['price', 'precio', 'offers', 'entradas'],
@@ -99,9 +100,8 @@ const FIELDS: Record<string, string[]> = {
 }
 
 function fieldFor (entry: Entry, key: string): { name: string, label: string } | null {
-  const plain = (name: string) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   for (const name of [...(FIELDS[key] ?? []), key]) {
-    const field = entry.fields.find(candidate => plain(candidate.name) === plain(name))
+    const field = entry.fields.find(candidate => plainName(candidate.name) === plainName(name))
     if (field) return { name: field.name, label: labelOf(field) }
   }
   return null
@@ -129,6 +129,7 @@ function holder (content: Content | null, first: Entry | null, needle: string): 
 
 // ---- What the audit found ---------------------------------------------------
 
+const DATE_TEXT: Text = { text: 'La fecha no es válida o no cuadra con las demás.', fix: 'Revísala.' }
 const pageName = (page: string): string => page === '/' ? 'la portada' : `la página ${page}`
 
 // Null: not something that can be changed from the CMS.
@@ -185,7 +186,7 @@ function fromAudit (issue: AuditIssue, content: Content | null): PublishIssue | 
           ? { text: 'Está vacío y Google lo exige para mostrar esta página con detalle en los resultados.', fix: 'Rellénalo.' }
           : { text: 'Está vacío. Google lo recomienda para mostrar mejor esta página en los resultados.', fix: 'Rellénalo si lo tienes.', minor: true })
       }
-      if (/no es una fecha|anterior a|ya ha pasado/.test(issue.text)) return make(entry, field.label, { text: 'La fecha no es válida o no cuadra con las demás.', fix: 'Revísala.' })
+      if (/no es una fecha|anterior a|ya ha pasado/.test(issue.text)) return make(entry, field.label, DATE_TEXT)
       if (/no es un (número|precio)|es negativo/.test(issue.text)) return make(entry, field.label, { text: `«${show(entry.data?.[field.name])}» no vale como precio o número para Google.`, fix: 'Escribe solo el número, sin símbolos.' })
       return null
     }
@@ -215,13 +216,24 @@ function finish (issues: PublishIssue[], input: Input): PublishIssue[] {
 
 const fromProblem = (problem: Problem, level: PublishIssue['level']): PublishIssue => ({ level, ...at(problem.entry, problem.label), ...describe(problem) })
 
+// What breaks a rule, in the same words the CMS uses before saving.
+function fromRules (input: Input, level: PublishIssue['level'], only?: (entry: Entry) => boolean): PublishIssue[] {
+  const { content } = input
+  if (!content) return []
+  const rules = [...ownRules(datePairs(content.config)), ...(input.rules ?? [])]
+  return content.entries.filter(entry => only?.(entry) ?? true).flatMap(entry => brokenRules(content, entry, rules).map(({ label, text }) => ({ level, ...at(entry, label), text, fix: '' })))
+}
+
 // Of a build that went well: nothing here stops the publication.
 export function explainWarnings (input: Input): Explanation {
   const { root, content } = input
   const images = content ? content.entries.flatMap(entry => problems(root, content, entry)).filter(problem => ['image', 'format'].includes(problem.kind)) : []
+  const broken = fromRules(input, 'warning')
+  // The audit sees the same dates on the page, without knowing which is the other one.
+  const told = (issue: PublishIssue) => issue.text === DATE_TEXT.text && broken.some(other => other.collection === issue.collection && other.id === issue.id && other.field === issue.field)
   return {
     fault: null,
-    issues: finish([...images.map(problem => fromProblem(problem, 'warning')), ...input.audit.flatMap(issue => fromAudit(issue, content) ?? [])].map(issue => ({ ...issue, level: 'warning' as const })), input)
+    issues: finish([...images.map(problem => fromProblem(problem, 'warning')), ...broken, ...input.audit.flatMap(issue => fromAudit(issue, content) ?? []).filter(issue => !told(issue))].map(issue => ({ ...issue, level: 'warning' as const })), input)
   }
 }
 
@@ -250,17 +262,21 @@ export function schemaErrors (output: string): SchemaError[] {
   })
 }
 
-function fromSchema (error: SchemaError, { root, content }: Input): PublishIssue[] {
+function fromSchema (error: SchemaError, { root, content, rules = [] }: Input): PublishIssue[] {
   const entry = content?.entries.find(candidate => error.file.endsWith(`/${candidate.file}`)) ??
     content?.entries.find(candidate => candidate.collection === error.collection && (candidate.id === error.id || candidate.slug === error.id))
   if (!content || !entry) return []
   const known = problems(root, content, entry)
+  const broken = brokenRules(content, entry, [...ownRules(datePairs(content.config)), ...rules])
   return error.fields.flatMap(({ path, message }) => {
     const label = labelAt(entry.fields, path)
     // Not in the CMS: the person has nowhere to write it.
     if (!label) return []
     const own = known.filter(problem => problem.path === path || problem.path.startsWith(`${path}.`))
     if (own.length) return own.map(problem => fromProblem(problem, 'error'))
+    // The schema of the project says the same as one of its rules.
+    const rule = broken.find(item => item.path === path)
+    if (rule) return [{ level: 'error' as const, ...at(entry, label), text: rule.text, fix: '' }]
     const value = valueAt(entry.data, path)
     const kind: Problem['kind'] = isEmpty(value) ? 'missing' : /image/i.test(message) ? 'image' : /date/i.test(message) ? 'date' : /number/i.test(message) ? 'number' : 'type'
     return [{ level: 'error' as const, ...at(entry, label), ...describe({ kind, value }) }]
@@ -292,6 +308,7 @@ export function explainFailure (output: string, input: Input): Explanation {
   // Not for types, network or anything else that the content does not cause.
   if (!issues.length && content && changed && BREAKS_WITH_DATA.test(plain(output))) {
     issues = content.entries.filter(entry => changed.includes(entry.file)).flatMap(entry => problems(root, content, entry)).map(problem => fromProblem(problem, 'error'))
+    if (!issues.length) issues = fromRules(input, 'error', entry => changed.includes(entry.file))
   }
   return issues.length ? { fault: 'content', issues: finish(issues, input) } : { fault: 'system', issues: [] }
 }

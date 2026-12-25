@@ -7,6 +7,7 @@ import type { ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec
 export interface FormField extends Omit<FieldSpec, 'type'> {
   type: Exclude<FieldType, 'geo'>
   label?: string
+  // In a select, the text of its first option, the empty one.
   placeholder?: string
   // select / radio choices; a text is both value and label.
   options?: Array<string | { value: string, label: string }>

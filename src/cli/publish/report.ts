@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { CmsRule } from '../../astro/admin/rules.ts'
 import type { AuditIssue } from '../../astro/seo/audit.ts'
 import { FLAG_RUN, PRUNE_RUNS, SETTLE_RUNS, UPSERT_RUN, runParams } from '../../server/publish/store.ts'
 import type { Fault, PublishIssue, RunInput, RunState } from '../../server/publish/store.ts'
@@ -72,6 +74,20 @@ export function logTail (output: string, env: Record<string, string | undefined>
   return text.slice(-DETAIL_MAX)
 }
 
+// Rules of `src/cms.ts`. Node reads its types away; what it imports needs its extension.
+export async function projectRules (root: string): Promise<CmsRule[]> {
+  const file = join(root, 'src/cms.ts')
+  if (!existsSync(file)) return []
+  try {
+    const { default: rules } = await import(pathToFileURL(file).href) as { default?: unknown }
+    if (!Array.isArray(rules)) throw new Error('tiene que exportar una lista')
+    return rules.filter(rule => typeof rule?.check === 'function')
+  } catch (error) {
+    console.warn(`solea: no se han podido leer las reglas de src/cms.ts (${(error as Error).message}). La publicación sigue.`)
+    return []
+  }
+}
+
 export interface Report {
   // File where the build leaves the findings of the SEO audit.
   auditFile: string
@@ -128,7 +144,7 @@ export function openReport (project: Project, { env = process.env, query, fetch 
   const input = async () => {
     let audit: AuditIssue[] = []
     try { audit = JSON.parse(readFileSync(auditFile, 'utf8')) as AuditIssue[] } catch {}
-    return { root, content: readContent(root), audit, changed: await changedFiles().catch(() => null) }
+    return { root, content: readContent(root), audit, changed: await changedFiles().catch(() => null), rules: await projectRules(root) }
   }
 
   const save = async (state: RunState, rest: { fault?: Fault | null, issues?: PublishIssue[], stage?: string, detail?: string, file?: string } = {}) => {

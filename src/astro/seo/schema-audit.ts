@@ -2,6 +2,7 @@
 // (docs/seo.md has the table, the links and the date it was checked), plus what
 // makes any schema.org markup wrong. Errors are what Google rejects or what is
 // false; warnings, what it recommends and the project may have to ask for.
+import { isBefore } from '../admin/rules.ts'
 import type { AuditOptions, AuditResult } from './audit.ts'
 import type { PageInfo } from './html.ts'
 import { PROPERTIES, TYPES } from './vocabulary.ts'
@@ -52,13 +53,6 @@ function isDate (value: unknown): boolean {
   // `2026-02-30` parses as 2 March in some engines.
   const day = value.slice(0, 10)
   return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
-}
-
-// A date without an hour is the whole day: it is not before an hour of that day.
-function isBefore (end: unknown, start: unknown): boolean {
-  if (!isDate(end) || !isDate(start)) return false
-  const [to, from] = [end as string, start as string]
-  return to.includes('T') && from.includes('T') ? Date.parse(to) < Date.parse(from) : to.slice(0, 10) < from.slice(0, 10)
 }
 
 // Numbers with a dot for decimals and nothing else: no symbols, no comma.
@@ -115,6 +109,8 @@ interface Issue {
   text: string
   // Name of the thing, to find it on the page.
   label: string
+  // `@id` defined only in another page.
+  target?: string
 }
 
 interface Site {
@@ -196,9 +192,9 @@ function auditPage ({ page, roots, nodes, hung, reviewed, variants }: Parsed, si
     return typeof name === 'string' ? name : ''
   }
   const seen = new Set<string>()
-  const report = (level: Issue['level'], node: Node, field: string, message: string, owner = node): void => {
+  const report = (level: Issue['level'], node: Node, field: string, message: string, owner = node, target?: string): void => {
     const key = field ? `${typesOf(node)[0] ?? 'Thing'}.${field}` : typesOf(node)[0] ?? 'Thing'
-    const entry = { level, page: page.path, key, text: message, label: label(owner) }
+    const entry = { level, page: page.path, key, text: message, label: label(owner), ...(target ? { target } : {}) }
     const id = [level, key, message, entry.label].join('|')
     if (seen.has(id)) return
     seen.add(id)
@@ -259,7 +255,7 @@ function auditPage ({ page, roots, nodes, hung, reviewed, variants }: Parsed, si
       else if (url?.origin === site.options.origin && !id.startsWith('_:')) {
         const elsewhere = site.ids.get(id)
         const from = parent ?? node
-        if (elsewhere) report('warning', from, field, `apunta a «${id}», definido solo en ${elsewhere}: Google no une páginas, repite aquí sus datos`)
+        if (elsewhere) report('warning', from, field, `apunta a «${id}», definido solo en ${elsewhere}: Google no une páginas, repite aquí sus datos`, from, id)
         else if (site.options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) { /* server page: not in the build */ }
         else if (!onSite(url) || (fragment !== undefined && site.find(decode(url.pathname)))) report('error', from, field, `apunta a «${id}», que no existe`)
       }
@@ -527,7 +523,7 @@ function auditPage ({ page, roots, nodes, hung, reviewed, variants }: Parsed, si
       see(node, 'headline')
       zoned(node, ['datePublished', 'dateModified'], false)
       const [from, to] = [node.datePublished, node.dateModified]
-      if (isBefore(to, from)) report('error', node, 'dateModified', 'es anterior a datePublished')
+      if (isDate(to) && isDate(from) && isBefore(to, from)) report('error', node, 'dateModified', 'es anterior a datePublished')
     }
     if (is(node, 'Event')) {
       need(node, ['name', 'startDate', 'location'])
@@ -552,7 +548,7 @@ function auditPage ({ page, roots, nodes, hung, reviewed, variants }: Parsed, si
       checkPersonOrOrganization(node, 'performer')
       see(node, 'name')
       zoned(node, ['startDate', 'endDate'], false)
-      if (isBefore(node.endDate, node.startDate)) report('error', node, 'endDate', 'es anterior a startDate')
+      if (isDate(node.endDate) && isDate(node.startDate) && isBefore(node.endDate, node.startDate)) report('error', node, 'endDate', 'es anterior a startDate')
     }
     if (is(node, 'ImageObject')) want(node, ['contentUrl'])
     if (is(node, 'VideoObject')) {
@@ -638,13 +634,20 @@ export function auditSchema (pages: PageInfo[], options: AuditOptions, find: Sit
   const errors = issues.filter(issue => issue.level === 'error').map(issue => `${issue.page}: ${issue.key === 'JSON-LD' ? '' : `${issue.key}${issue.label ? ` de «${issue.label}»` : ''} `}${issue.text}`)
   // The same gap on fifty products is one decision: one line, with where it happens.
   const groups = new Map<string, Issue[]>()
+  // Many `@id` of other pages in one property are one mistake of its template, not one per link.
+  const from = (issue: Issue): string => [issue.page, issue.key, issue.label].join('|')
+  const targets = new Map<string, Set<string>>()
+  for (const issue of issues) if (issue.target) targets.set(from(issue), (targets.get(from(issue)) ?? new Set()).add(issue.target))
   for (const issue of issues) {
     if (issue.level === 'error' || (options.schemaOmit && Object.hasOwn(options.schemaOmit, issue.key))) continue
-    const id = `${issue.key}|${issue.text}`
+    const many = issue.target ? targets.get(from(issue))! : undefined
+    const id = many && many.size > 1 ? `${issue.key}|${[...many].sort().join(' ')}` : `${issue.key}|${issue.text}`
     groups.set(id, [...(groups.get(id) ?? []), issue])
   }
   const warnings = [...groups.values()].map(group => {
-    const { page, key, text, label } = group[0]!
+    const { page, key, label } = group[0]!
+    const elsewhere = [...new Set(group.flatMap(issue => issue.target ?? []))]
+    const text = elsewhere.length < 2 ? group[0]!.text : `apunta a ${elsewhere.length} elementos definidos solo en otras páginas (${elsewhere.slice(0, 3).join(', ')}${elsewhere.length > 3 ? '…' : ''}): Google no une páginas, repite aquí sus datos`
     const others = [...new Set(group.map(issue => issue.page))].slice(1)
     const more = others.length === 0 ? '' : ` (también en ${others.slice(0, 4).join(', ')}${others.length > 4 ? ` y ${others.length - 4} páginas más` : ''})`
     return `${page}: ${key}${label ? ` de «${label}»` : ''} ${text}${more}`

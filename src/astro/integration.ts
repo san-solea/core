@@ -1,11 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parse } from 'yaml'
+import { datePairs } from './admin/rules.ts'
 import { runSeoBuild } from './seo/build.ts'
 import type { Logger, SeoOptions } from './seo/build.ts'
 
 export const VIRTUAL_FORMS = 'virtual:sansolea/forms'
 const RESOLVED = `\0${VIRTUAL_FORMS}`
+export const VIRTUAL_CMS = 'virtual:sansolea/cms'
+const RESOLVED_CMS = `\0${VIRTUAL_CMS}`
 
 export interface SoleaOptions {
   // Project file with `export default defineSite({...})`, relative to the root.
@@ -42,6 +46,15 @@ export function mirrorOf (root: string): { origins: string[], fileMax: number } 
   if (!existsSync(file)) return null
   const site = (JSON.parse(readFileSync(file, 'utf8')) as { netlify?: { site?: string } }).netlify?.site
   return site ? { origins: [`https://${site}.netlify.app`], fileMax: 8 * 1024 * 1024 } : null
+}
+
+// `virtual:sansolea/cms`, for /admin/: the pairs of dates of the CMS configuration and the rules of
+// the project (`src/cms.ts`, optional). A site without CMS or with an unreadable `config.yml` has none.
+function cmsModule (root: string): string {
+  let pairs: ReturnType<typeof datePairs> = []
+  try { pairs = datePairs(parse(readFileSync(resolve(root, 'public/admin/config.yml'), 'utf8'))) } catch {}
+  const file = resolve(root, 'src/cms.ts')
+  return `${existsSync(file) ? `import rules from ${JSON.stringify(file)}` : 'const rules = []'}\nexport { rules }\nexport const pairs = ${JSON.stringify(pairs)}\n`
 }
 
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the
@@ -82,6 +95,10 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
               load: id => id === RESOLVED
                 ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport const mirror = ${JSON.stringify(mirror)}\nexport default ${manifest}\n`
                 : undefined
+            }, {
+              name: 'sansolea:cms',
+              resolveId: id => id === VIRTUAL_CMS ? RESOLVED_CMS : undefined,
+              load: id => id === RESOLVED_CMS ? cmsModule(root) : undefined
             }]
           }
         })

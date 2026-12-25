@@ -177,6 +177,12 @@ test('@id: links within the page, warns across pages and fails when nobody defin
   const across = run([page('/', org), page('/s/', { ...service, url: `${ORIGIN}/s/` })])
   assert.deepEqual(across.errors, [])
   has(across.warnings, /^\/s\/: Service\.provider .*definido solo en \/:/)
+  // A list that points to other pages is one line, also when several pages carry it.
+  const parts = ['a', 'b', 'c', 'd'].map(name => page(`/${name}/`, schema.service({ id: `${ORIGIN}/${name}/#s`, name: 'S', url: `${ORIGIN}/${name}/` } as Parameters<typeof schema.service>[0])))
+  const list = (path: string) => page(path, { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'S', hasPart: ['a', 'b', 'c', 'd'].map(name => ({ '@id': `${ORIGIN}/${name}/#s` })) } as unknown as JsonLd)
+  const lines = run([...parts, list('/x/'), list('/y/')]).warnings.filter(line => line.includes('hasPart'))
+  assert.equal(lines.length, 1)
+  assert.match(lines[0]!, /^\/x\/: CollectionPage\.hasPart de «S» apunta a 4 elementos .*\/c\/#s…\).* \(también en \/y\/\)$/)
   has(one({ ...service, provider: { '@id': '#org' } }).errors, /Service\.provider .*«#org», que no existe/)
   has(one(schema.graph({ ...org, '@id': '#org' }, { ...service, provider: { '@id': '#org' } })).warnings, /@id .*URL absoluta/)
   // A page of the site, or something outside it, is a fine target.

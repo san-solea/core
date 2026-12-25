@@ -14,6 +14,16 @@ test('the virtual module builds the manifest from the Node-free entry', () => {
   assert.match(code, /import site from "\/project\/src\/forms\.ts"/)
 })
 
+test('the CMS module has no rules in a project without src/cms.ts nor config.yml', () => {
+  let load: ((id: string) => string | undefined) | undefined
+  sansolea().hooks['astro:config:setup']({
+    config: { root: { href: 'file:///project/' } },
+    updateConfig: config => { load = config.vite.plugins[1]?.load },
+    injectRoute: () => {}
+  })
+  assert.equal(load?.('\0virtual:sansolea/cms'), 'const rules = []\nexport { rules }\nexport const pairs = []\n')
+})
+
 test('injects the admin panels and an on-demand route that keeps the Worker', () => {
   const routes: { pattern: string, entrypoint: string, prerender: boolean }[] = []
   sansolea().hooks['astro:config:setup']({

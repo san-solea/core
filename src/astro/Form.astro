@@ -71,7 +71,7 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
             {field.type === 'area' && <textarea id={controlId(field)} name={field.name} placeholder={field.placeholder} data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs}></textarea>}
             {field.type === 'select' && (
               <select id={controlId(field)} name={field.name} data-required={field.required ? '' : undefined} required={native(field)} data-req-if={field.reqIf} {...field.attrs}>
-                <option value=""></option>
+                <option value="">{field.placeholder}</option>
                 {(field.options ?? []).map(option => <option value={choice(option).value}>{choice(option).label}</option>)}
               </select>
             )}
