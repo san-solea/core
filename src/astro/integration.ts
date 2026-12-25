@@ -54,7 +54,7 @@ function cmsModule (root: string): string {
   let pairs: ReturnType<typeof datePairs> = []
   try { pairs = datePairs(parse(readFileSync(resolve(root, 'public/admin/config.yml'), 'utf8'))) } catch {}
   const file = resolve(root, 'src/cms.ts')
-  return `${existsSync(file) ? `import rules from ${JSON.stringify(file)}` : 'const rules = []'}\nexport { rules }\nexport const pairs = ${JSON.stringify(pairs)}\n`
+  return `${existsSync(file) ? `import * as project from ${JSON.stringify(file)}` : 'const project = {}'}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = ${JSON.stringify(pairs)}\n`
 }
 
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the

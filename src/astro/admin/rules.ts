@@ -42,7 +42,7 @@ export type CmsResult = Record<string, string | undefined> | string | null | und
 
 // A rule of the project: `src/cms.ts` exports a list of them (docs/cms.md).
 export interface CmsRule {
-  // Without collection, all of them; `file` needs its collection.
+  // Without collection, all of them; with `file` and no collection, none.
   collection?: string
   file?: string
   // Does not stop saving: it is told once published. For whatever would not stop the build.
@@ -51,7 +51,7 @@ export interface CmsRule {
 }
 
 export const applies = (rule: Pick<CmsRule, 'collection' | 'file'>, collection: string, file?: string): boolean =>
-  (!rule.collection || rule.collection === collection) && (!rule.file || rule.file === file)
+  rule.collection ? rule.collection === collection && (!rule.file || rule.file === file) : !rule.file
 
 // Said once: publishing runs every rule on every entry.
 const failed = new WeakSet<CmsRule>()
@@ -61,7 +61,7 @@ export function messagesOf (rule: CmsRule, entry: CmsEntry): Record<string, stri
   try {
     const result: unknown = rule.check(entry)
     if (typeof result === 'string') return result.trim() ? { '': result } : {}
-    if (typeof result !== 'object' || result === null) return {}
+    if (typeof result !== 'object' || result === null || Array.isArray(result)) return {}
     // Not supported: waiting for a network that does not answer would stop saving.
     if (result instanceof Promise) { result.catch(() => {}); throw new Error('a rule cannot be async') }
     return Object.fromEntries(Object.entries(result).filter((item): item is [string, string] => typeof item[1] === 'string' && item[1].trim() !== ''))
@@ -84,7 +84,7 @@ export function isBefore (end: unknown, start: unknown): boolean {
   const [to, from] = [read(end), read(start)]
   if (!to || !from) return false
   if (!to[2] || !from[2]) return to[1]! < from[1]!
-  const time = (date: RegExpExecArray) => Date.parse(`${date[1]}T${date[2]}${date[3] ?? 'Z'}`)
+  const time = (date: RegExpExecArray) => Date.parse(`${date[1]}T${date[2]}${(date[3] ?? 'Z').replace(/^(...)(\d\d)$/, '$1:$2')}`)
   // Only one says its zone: the other may be up to 14 hours away.
   return time(to) < time(from) - (Boolean(to[3]) === Boolean(from[3]) ? 0 : 14 * HOURS)
 }
@@ -123,7 +123,7 @@ export function datePairs (config: Collections | null | undefined): DatePair[] {
       const [end, start] = [find(DATE_FIELDS[last]), find(DATE_FIELDS[first])]
       if (end && start) pairs.push({ ...at, within, start: start.name, end: end.name, of })
     }
-    for (const field of fields) for (const inner of [field.fields, ...(field.types ?? []).map(type => type.fields)]) if (inner) visit(inner, at, [...within, field.name])
+    for (const field of fields) if (!field.readonly) for (const inner of [field.fields, ...(field.types ?? []).map(type => type.fields)]) if (inner) visit(inner, at, [...within, field.name])
   }
   if (!Array.isArray(config?.collections)) return pairs
   for (const collection of config.collections) {
@@ -131,7 +131,8 @@ export function datePairs (config: Collections | null | undefined): DatePair[] {
     visit(collection.fields ?? [], { collection: collection.name }, [])
     for (const file of collection.files ?? []) visit(file.fields ?? [], { collection: collection.name, file: file.name }, [])
   }
-  return pairs
+  // Two types of a list may have the same dates.
+  return [...new Map(pairs.map(pair => [JSON.stringify(pair), pair])).values()]
 }
 
 const TEXTS = {

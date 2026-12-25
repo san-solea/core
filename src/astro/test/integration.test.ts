@@ -21,7 +21,7 @@ test('the CMS module has no rules in a project without src/cms.ts nor config.yml
     updateConfig: config => { load = config.vite.plugins[1]?.load },
     injectRoute: () => {}
   })
-  assert.equal(load?.('\0virtual:sansolea/cms'), 'const rules = []\nexport { rules }\nexport const pairs = []\n')
+  assert.equal(load?.('\0virtual:sansolea/cms'), 'const project = {}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = []\n')
 })
 
 test('injects the admin panels and an on-demand route that keeps the Worker', () => {

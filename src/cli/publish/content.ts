@@ -42,6 +42,8 @@ export interface Entry {
   file: string
   // Folder entry: it usually is a page whose address ends in this slug.
   slug?: string
+  // Language of its file, when each one has its own.
+  locale?: string
   fields: CmsField[]
   // Null when the file cannot be read.
   data: Record<string, unknown> | null
@@ -124,14 +126,14 @@ export function readContent (root: string): Content | null {
     if (!collection.folder) continue
     const extension = `.${collection.extension || (collection.format && EXTENSIONS[collection.format]) || (/^(json|yml|yaml)$/.test(collection.format ?? '') ? collection.format : 'md')}`
     // `multiple_root_folders`: `es/blog/`, `en/blog/`.
-    for (const [dir, path] of [collection.folder, ...locales.map(locale => `${locale}/${collection.folder}`)].flatMap(folder => { const dir = join(root, folder); return walk(dir, extension).map(path => [dir, path] as const) })) {
+    for (const [dir, path, own] of [collection.folder, ...locales.map(locale => `${locale}/${collection.folder}`)].flatMap((folder, index) => { const dir = join(root, folder); return walk(dir, extension).map(path => [dir, path, index ? locales[index - 1] : undefined] as const) })) {
       let id = relative(dir, path).replaceAll('\\', '/').slice(0, -extension.length)
       // Translated entries are one entry in the CMS: `es/hola` and `hola.es` are «hola».
       const [first, ...rest] = id.split('/')
       if (rest.length && locales.includes(first!)) id = rest.join('/')
       const suffix = locales.find(locale => id.endsWith(`.${locale}`))
       if (suffix) id = id.slice(0, -suffix.length - 1)
-      add(path, { collection: collection.name, id, kind, slug: basename(id), fields: collection.fields ?? [] }, collection.identifier_field)
+      add(path, { collection: collection.name, id, kind, slug: basename(id), locale: own ?? (rest.length && locales.includes(first!) ? first : suffix), fields: collection.fields ?? [] }, collection.identifier_field)
     }
   }
   return { config, entries }
@@ -170,7 +172,7 @@ function groupsOf (content: Content, entry: Entry): Array<{ data: Record<string,
   if (!data) return []
   const locales = content.config.i18n?.locales ?? []
   const single = content.config.i18n?.structure === 'single_file' || locales.some(locale => isObject(data[locale]))
-  return single ? locales.filter(locale => isObject(data[locale])).map(locale => ({ data: data[locale] as Record<string, unknown>, locale, prefix: `${locale}.`, tag: ` (${locale})` })) : [{ data, prefix: '', tag: '' }]
+  return single ? locales.filter(locale => isObject(data[locale])).map(locale => ({ data: data[locale] as Record<string, unknown>, locale, prefix: `${locale}.`, tag: ` (${locale})` })) : [{ data, locale: entry.locale, prefix: '', tag: '' }]
 }
 
 export interface Broken {

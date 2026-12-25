@@ -239,6 +239,8 @@ export default [
     assert.equal(own.length, 3)
     const { issues } = explainWarnings({ ...input(root), rules: own })
     assert.deepEqual(issues.map(issue => [issue.level, issue.field, issue.text]), [['warning', 'Tema', 'Con precio, di el tema.']])
+    // A notice is not why the build stopped.
+    assert.deepEqual(explainFailure('TypeError: x', { ...input(root), rules: own }), { fault: 'system', issues: [] })
     assert.deepEqual(await projectRules(post({}, undefined, { 'src/cms.ts': 'export default {' })), [])
     assert.deepEqual(await projectRules(post({}, undefined, { 'src/cms.ts': 'export default 3' })), [])
     assert.deepEqual(await projectRules(post({})), [])

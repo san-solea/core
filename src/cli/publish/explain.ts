@@ -129,7 +129,6 @@ function holder (content: Content | null, first: Entry | null, needle: string): 
 
 // ---- What the audit found ---------------------------------------------------
 
-const DATE_TEXT: Text = { text: 'La fecha no es válida o no cuadra con las demás.', fix: 'Revísala.' }
 const pageName = (page: string): string => page === '/' ? 'la portada' : `la página ${page}`
 
 // Null: not something that can be changed from the CMS.
@@ -186,7 +185,7 @@ function fromAudit (issue: AuditIssue, content: Content | null): PublishIssue | 
           ? { text: 'Está vacío y Google lo exige para mostrar esta página con detalle en los resultados.', fix: 'Rellénalo.' }
           : { text: 'Está vacío. Google lo recomienda para mostrar mejor esta página en los resultados.', fix: 'Rellénalo si lo tienes.', minor: true })
       }
-      if (/no es una fecha|anterior a|ya ha pasado/.test(issue.text)) return make(entry, field.label, DATE_TEXT)
+      if (/no es una fecha|anterior a|ya ha pasado/.test(issue.text)) return make(entry, field.label, { text: 'La fecha no es válida o no cuadra con las demás.', fix: 'Revísala.' })
       if (/no es un (número|precio)|es negativo/.test(issue.text)) return make(entry, field.label, { text: `«${show(entry.data?.[field.name])}» no vale como precio o número para Google.`, fix: 'Escribe solo el número, sin símbolos.' })
       return null
     }
@@ -216,12 +215,16 @@ function finish (issues: PublishIssue[], input: Input): PublishIssue[] {
 
 const fromProblem = (problem: Problem, level: PublishIssue['level']): PublishIssue => ({ level, ...at(problem.entry, problem.label), ...describe(problem) })
 
+const rulesOf = ({ content, rules = [] }: Input): CmsRule[] => [...ownRules(datePairs(content?.config)), ...rules]
+
 // What breaks a rule, in the same words the CMS uses before saving.
 function fromRules (input: Input, level: PublishIssue['level'], only?: (entry: Entry) => boolean): PublishIssue[] {
   const { content } = input
   if (!content) return []
-  const rules = [...ownRules(datePairs(content.config)), ...(input.rules ?? [])]
-  return content.entries.filter(entry => only?.(entry) ?? true).flatMap(entry => brokenRules(content, entry, rules).map(({ label, text }) => ({ level, ...at(entry, label), text, fix: '' })))
+  const rules = rulesOf(input)
+  // What only warns has not stopped anything.
+  const stops = level === 'error' ? rules.filter(rule => !rule.warn) : rules
+  return content.entries.filter(entry => only?.(entry) ?? true).flatMap(entry => brokenRules(content, entry, stops).map(({ label, text }) => ({ level, ...at(entry, label), text, fix: '' })))
 }
 
 // Of a build that went well: nothing here stops the publication.
@@ -230,10 +233,11 @@ export function explainWarnings (input: Input): Explanation {
   const images = content ? content.entries.flatMap(entry => problems(root, content, entry)).filter(problem => ['image', 'format'].includes(problem.kind)) : []
   const broken = fromRules(input, 'warning')
   // The audit sees the same dates on the page, without knowing which is the other one.
-  const told = (issue: PublishIssue) => issue.text === DATE_TEXT.text && broken.some(other => other.collection === issue.collection && other.id === issue.id && other.field === issue.field)
+  const told = (issue: PublishIssue) => broken.some(other => other.text.startsWith('Es anterior a ') && other.collection === issue.collection && other.id === issue.id && other.field?.startsWith(issue.field ?? ' '))
+  const audited = input.audit.flatMap(issue => { const found = fromAudit(issue, content); return !found || (issue.code === 'schema' && /es anterior a/.test(issue.text) && told(found)) ? [] : found })
   return {
     fault: null,
-    issues: finish([...images.map(problem => fromProblem(problem, 'warning')), ...broken, ...input.audit.flatMap(issue => fromAudit(issue, content) ?? []).filter(issue => !told(issue))].map(issue => ({ ...issue, level: 'warning' as const })), input)
+    issues: finish([...images.map(problem => fromProblem(problem, 'warning')), ...broken, ...audited].map(issue => ({ ...issue, level: 'warning' as const })), input)
   }
 }
 
@@ -262,12 +266,13 @@ export function schemaErrors (output: string): SchemaError[] {
   })
 }
 
-function fromSchema (error: SchemaError, { root, content, rules = [] }: Input): PublishIssue[] {
+function fromSchema (error: SchemaError, input: Input): PublishIssue[] {
+  const { root, content } = input
   const entry = content?.entries.find(candidate => error.file.endsWith(`/${candidate.file}`)) ??
     content?.entries.find(candidate => candidate.collection === error.collection && (candidate.id === error.id || candidate.slug === error.id))
   if (!content || !entry) return []
   const known = problems(root, content, entry)
-  const broken = brokenRules(content, entry, [...ownRules(datePairs(content.config)), ...rules])
+  const broken = brokenRules(content, entry, rulesOf(input).filter(rule => !rule.warn))
   return error.fields.flatMap(({ path, message }) => {
     const label = labelAt(entry.fields, path)
     // Not in the CMS: the person has nowhere to write it.

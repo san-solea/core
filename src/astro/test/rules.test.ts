@@ -21,7 +21,7 @@ function cms (rules: CmsRule[], lang: 'es' | 'en' = 'es') {
 }
 
 test('compares days, hours and zones, and nothing it does not understand', () => {
-  for (const [end, start] of [['2026-01-04', '2026-01-05'], ['2026-01-05 10:00:00', '2026-01-05 10:30:00'], ['2026-01-05T10:00Z', '2026-01-05T10:00-03:00'], ['2026-01-03T10:00Z', '2026-01-05 10:00'], [new Date('2026-01-04'), '2026-01-05']]) assert.equal(isBefore(end, start), true, `${end} < ${start}`)
+  for (const [end, start] of [['2026-01-04', '2026-01-05'], ['2026-01-05 10:00:00', '2026-01-05 10:30:00'], ['2026-01-05T10:00Z', '2026-01-05T10:00-03:00'], ['2026-01-05T10:00+0200', '2026-01-05T09:00Z'], ['2026-01-03T10:00Z', '2026-01-05 10:00'], [new Date('2026-01-04'), '2026-01-05']]) assert.equal(isBefore(end, start), true, `${end} < ${start}`)
   for (const [end, start] of [['2026-01-05', '2026-01-05 18:00'], ['2026-01-05', '2026-01-05'], ['2026-01-05T10:00Z', '2026-01-05 12:00'], ['01/01/2026', '2026-01-05'], ['09:00', '18:00'], ['', '2026-01-05'], [undefined, '2026-01-05'], ['2026-01-05', null], [3, 5]]) assert.equal(isBefore(end, start), false, `${end} >= ${start}`)
 })
 
@@ -30,6 +30,8 @@ test('finds in the configuration the dates that have an order', () => {
     { collection: 'blog', within: [], start: 'fecha', end: 'Actualizado', of: 'published' },
     { collection: 'web', file: 'agenda', within: ['curso', 'sesiones'], start: 'fechaInicio', end: 'fecha_fin', of: 'start' }
   ])
+  const inside = [{ name: 'inicio', widget: 'datetime' }, { name: 'fin', widget: 'datetime' }]
+  assert.equal(datePairs({ collections: [{ name: 'x', fields: [{ name: 'l', widget: 'list', types: [{ name: 'a', fields: inside }, { name: 'b', fields: inside }] }, { name: 'o', widget: 'object', readonly: true, fields: inside }] }] }).length, 1)
   for (const odd of [null, undefined, {}, { collections: null }, { collections: [null, { name: 'x' }] }] as any[]) assert.deepEqual(datePairs(odd), [])
 })
 
@@ -50,14 +52,14 @@ test('only what a rule says clearly stops saving', () => {
   const says = (check: any) => cms([{ check }]).registered[0].validate({ data: { a: 1 }, collection: 'blog' })
   assert.deepEqual(says(() => ({ a: 'No.', b: '', c: 3 })), { a: 'No.' })
   assert.deepEqual(says(() => 'Falta algo.'), { '': 'Falta algo.' })
-  for (const result of [undefined, null, true, false, '', {}, 3, Promise.reject(new Error('red'))]) assert.equal(says(() => result), undefined)
+  for (const result of [['No.'], undefined, null, true, false, '', {}, 3, Promise.reject(new Error('red'))]) assert.equal(says(() => result), undefined)
   assert.equal(says(() => { throw new Error('x') }), undefined)
   assert.equal(says(({ data }: any) => data.x.y), undefined)
   assert.equal(cms([{ check: () => 'x' }]).registered[0].validate(undefined), undefined)
 })
 
 test('a notice is not registered, and the CMS opens without the function or with another one', () => {
-  assert.deepEqual(cms([{ warn: true, check: () => 'x' }, {} as CmsRule, null as unknown as CmsRule]), { count: 0, registered: [] })
+  assert.deepEqual(cms([{ warn: true, check: () => 'x' }, { file: 'agenda', check: () => 'x' }, {} as CmsRule, null as unknown as CmsRule]), { count: 0, registered: [] })
   const rules: CmsRule[] = [{ collection: 'blog', check: () => 'x' }]
   assert.equal(registerValidators(undefined, rules, 'es'), 0)
   assert.equal(registerValidators({}, rules, 'es'), 0)

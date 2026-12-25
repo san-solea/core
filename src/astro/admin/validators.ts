@@ -12,11 +12,11 @@ export function registerValidators (CMS: SveltiaCms | undefined, rules: CmsRule[
   if (typeof CMS?.registerValidator !== 'function' || !Array.isArray(rules)) return 0
   let count = 0
   for (const rule of rules) {
-    if (typeof rule?.check !== 'function' || rule.warn) continue
+    if (typeof rule?.check !== 'function' || rule.warn || (rule.file && !rule.collection)) continue
     try {
       CMS.registerValidator({
         ...(rule.collection ? { collection: rule.collection } : {}),
-        ...(rule.collection && rule.file ? { file: rule.file } : {}),
+        ...(rule.file ? { file: rule.file } : {}),
         validate (entry) {
           if (!entry?.data) return undefined
           const errors = messagesOf(rule, { data: entry.data, collection: entry.collection ?? rule.collection ?? '', file: entry.file, locale: entry.locale ?? '_default', lang })
