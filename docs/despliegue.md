@@ -17,13 +17,27 @@ No borres el Worker ni la D1 anteriores hasta dar el cambio por bueno. El domini
 
 `cloudflare.config.ts` define recursos y `src/worker.ts` las rutas. Para pruebas usa `pnpm db:migrate:local`. El comando sin sufijo actúa en remoto. Si falta D1, revisa el identificador antes de repetir.
 
+## Velocidad
+
+La nota que vale es la de PageSpeed Insights en **móvil**: servidores de Google, móvil de gama media, 4G lenta y CPU frenada. `pnpm exec solea lighthouse [URL…]` la pide tres veces por página y da la mediana, con LCP, TBT y CLS. Exige 95 en rendimiento, accesibilidad, buenas prácticas y SEO; con `noindex`, el SEO no cuenta la indexación. No hay opciones para suavizar CPU ni red. `--desktop` mide en escritorio y no sustituye a la de móvil.
+
+Necesita una clave gratuita de Google, sin facturación:
+
+1. En un proyecto de [Google Cloud](https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com), habilita «PageSpeed Insights API».
+2. En «Credenciales», crea una clave de API y restríngela a esa API.
+3. Defínela como `PAGESPEED_API_KEY` en el entorno de quien mide. No va en el repositorio ni en el Worker.
+
+Sin clave, o si Google no puede abrir la URL (`localhost`, una red privada), mide el Lighthouse instalado con sus valores por defecto y lo avisa: esa nota depende de la CPU de la máquina y no es la de Google. Una clave incorrecta o la cuota agotada son un error, no un cambio a la medida local.
+
+**Repite la medida en producción.** En las vistas previas GA4 está apagado, así que su nota no incluye ese script. Con el dominio definitivo publicado, mide otra vez la portada y una página de cada tipo antes de dar la velocidad por buena.
+
 ## Minutos de GitHub Actions
 
 Cada publicación es un solo trabajo de `deploy.yml`. En un repositorio privado gasta los minutos de la cuenta u organización propietaria (2.000 al mes en Free, contando cada minuto empezado). Un guardado sin publicar y los cambios que solo tocan `dna/`, `AGENTS.md`, `CLAUDE.md` o `README.md` no gastan. No añadas `schedule` al workflow: aunque no publique nada, cada ejecución cuesta un minuto.
 
 Fuera del workflow, a mano o desde una tarea programada propia:
 
-- `pnpm exec solea lighthouse`, tras cambios visuales.
+- `pnpm exec solea lighthouse`, tras cambios visuales ([velocidad](#velocidad)).
 - `pnpm exec solea mirror --catch-up`, si hay espejo de Netlify, para publicar lo que dejó pendiente su límite por hora. Si no, sale con la siguiente publicación.
 
 Si se agotan los minutos o GitHub no funciona, publica desde un clon al día con `pnpm run deploy`.

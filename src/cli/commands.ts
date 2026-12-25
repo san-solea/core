@@ -156,25 +156,6 @@ export function eject (root: string): string {
   return target
 }
 
-// One URL per first path segment from the deployed sitemap, the home page first.
-export function pickUrls (sitemap: string, max = 5): string[] {
-  const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].trim())
-  const seen = new Set<string>()
-  const picked: string[] = []
-  for (const url of urls.toSorted((a, b) => new URL(a).pathname.length - new URL(b).pathname.length)) {
-    const segments = new URL(url).pathname.split('/').filter(Boolean)
-    // Section index and one detail page per section.
-    const key = segments.length > 1 ? `${segments[0]}/*` : segments[0] ?? ''
-    if (seen.has(key)) continue
-    seen.add(key)
-    picked.push(url)
-    if (picked.length >= max) break
-  }
-  return picked
-}
-
-const median = (values: number[]): number => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
-
 // A workers.dev subdomain registered in the same run takes a minute or two to resolve:
 // retry network errors (not HTTP errors) before giving up.
 export async function fetchWhenReady (url: URL, { attempts = 12, delay = 15_000 } = {}): Promise<Response> {
@@ -187,37 +168,4 @@ export async function fetchWhenReady (url: URL, { attempts = 12, delay = 15_000 
       await new Promise(resolve => setTimeout(resolve, delay))
     }
   }
-}
-
-export async function isNoindex (url: string, fetch = globalThis.fetch): Promise<boolean> {
-  const response = await fetch(url)
-  if (/\bnoindex\b/i.test(response.headers.get('x-robots-tag') ?? '')) return true
-  return [...(await response.text()).split(/<\/head>/i)[0]!.matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => /\bname\s*=\s*["']?robots\b/i.test(tag) && /\bnoindex\b/i.test(tag))
-}
-
-export async function lighthouse (project: Project, { urls = [] as string[], minimum = 95, runs = 3, max = 5 } = {}): Promise<boolean> {
-  let targets = urls
-  const response = await fetchWhenReady(new URL('/sitemap.xml', project.site))
-  if (!targets.length) {
-    if (!response.ok) throw new CliError(`sitemap.xml: HTTP ${response.status}`)
-    targets = pickUrls(await response.text(), max)
-  }
-  const failed: string[] = []
-  for (const url of targets) {
-    const results: Array<Record<string, number>> = []
-    // A preview is out of search engines on purpose: that audit alone would take SEO down to 69.
-    const hidden = await isNoindex(url)
-    if (hidden) console.log(`${new URL(url).pathname}: noindex, SEO sin contar la indexación (is-crawlable)`)
-    for (let i = 0; i < runs; i++) {
-      // A loaded runner gives blocking-time spikes that are not the page's: median of several runs.
-      const { stdout } = run('lighthouse', [url, '--quiet', '--output=json', '--chrome-flags=--headless=new --no-sandbox', '--only-categories=performance,accessibility,best-practices,seo', ...(hidden ? ['--skip-audits=is-crawlable'] : [])], { cwd: project.root, capture: true })
-      const categories = JSON.parse(stdout).categories as Record<string, { score: number }>
-      results.push(Object.fromEntries(Object.entries(categories).map(([id, category]) => [id, Math.round(category.score * 100)])))
-    }
-    const scores = Object.keys(results[0]).map(id => [id, median(results.map(result => result[id]))] as const)
-    console.log(new URL(url).pathname.padEnd(30), scores.map(([id, score]) => `${id} ${score}`).join(' · '))
-    if (scores.some(([, score]) => score < minimum)) failed.push(new URL(url).pathname)
-  }
-  if (failed.length) console.error(`Por debajo de ${minimum}: ${failed.join(', ')}`)
-  return !failed.length
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
-import { create, deploy, eject, lighthouse, migrate, update } from './commands.ts'
+import { create, deploy, eject, migrate, update } from './commands.ts'
 import { importForms } from './history.ts'
+import { lighthouse } from './lighthouse.ts'
 import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
 import { mirror, rollback } from './netlify.ts'
 import { provision } from './provision.ts'
@@ -40,8 +41,9 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
   solea mirror --rollback [--previous-site] [--apply]
       Netlify vuelve a servir la publicación anterior o, con --previous-site, la web que había antes
       de Soleá. Sin --apply solo dice cuál.
-  solea lighthouse [URL…] [--min 95] [--runs 3]
-      Lighthouse sobre el sitio desplegado (URLs del sitemap si no se indican).
+  solea lighthouse [URL…] [--min 95] [--runs 3] [--desktop]
+      Nota de PageSpeed Insights en móvil, mediana de 3, del sitio desplegado (URLs del sitemap si no
+      se indican). Entorno: PAGESPEED_API_KEY; sin ella mide en esta máquina y la nota no es la de Google.
   solea update [--check]            Actualiza solo el workflow. --check informa sin escribir.
   solea eject                       Copia el paquete a vendor/sansolea y deja de depender de npm.
 `
@@ -66,6 +68,7 @@ async function main (argv: string[]): Promise<number> {
       'skip-check': { type: 'boolean' },
       min: { type: 'string' },
       runs: { type: 'string' },
+      desktop: { type: 'boolean' },
       check: { type: 'boolean' },
       production: { type: 'boolean' },
       agency: { type: 'boolean' },
@@ -153,7 +156,7 @@ async function main (argv: string[]): Promise<number> {
       else await mirror(readProject(), { catchUp: values['catch-up'] })
       return 0
     case 'lighthouse':
-      return await lighthouse(readProject(), { urls: positionals, minimum: Number(values.min ?? 95), runs: Number(values.runs ?? 3) }) ? 0 : 1
+      return await lighthouse(readProject(), { urls: positionals, minimum: Number(values.min ?? 95), runs: Number(values.runs ?? 3), desktop: values.desktop }) ? 0 : 1
     case 'update': {
       const files = update(process.cwd(), { check: values.check })
       if (!files.length) console.log('Archivos gestionados al día.')
