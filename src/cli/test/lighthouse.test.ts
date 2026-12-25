@@ -37,12 +37,17 @@ describe('readReport', () => {
     const report = sample()
     report.categories.performance.score = null
     assert.throws(() => readReport(report), /performance/)
+    const broken = sample(1, { crawlable: 0 })
+    broken.audits.canonical.score = null
+    assert.throws(() => readReport(broken, true), /seo/)
     assert.throws(() => readReport({ ...sample(), runtimeError: { code: 'NO_FCP' } }), /NO_FCP/)
   })
 
-  it('the median of an even number of runs is the lower one', () => {
+  it('the median of an even number of runs is the worse one', () => {
     assert.equal(median([97, 80, 99]), 97)
     assert.equal(median([99, 80]), 80)
+    assert.equal(median([1000, 6000], 'high'), 6000)
+    assert.equal(median([1, 3, 2], 'high'), 2)
   })
 })
 
@@ -79,6 +84,9 @@ describe('pageSpeed', () => {
     await assert.rejects(pageSpeed('https://a.es/', { key: 'k', delay: 1, fetch: api(() => failure(400, 'API key not valid.')) }), /HTTP 400.*API key not valid/)
     assert.equal(calls.length, 1)
     await assert.rejects(pageSpeed('https://a.es/', { key: 'k', delay: 1, fetch: api(() => failure(429, 'Quota exceeded')) }), /HTTP 429.*Quota/)
+    calls.length = 0
+    await assert.rejects(pageSpeed('https://a.es/', { key: 'sec\nreta', delay: 1, fetch: api(unreachable) }), (error: Error) => /formato/.test(error.message) && !/reta/.test(error.message))
+    assert.equal(calls.length, 0)
   })
 })
 
@@ -116,6 +124,18 @@ describe('solea lighthouse', () => {
     const copy = sample()
     google = () => json({ lighthouseResult: copy })
     await assert.rejects(lighthouse(project, { urls: ['/'], key: 'k' }), /repetido/)
+  })
+
+  it('a public page that Google cannot open does not pass with a local score', async () => {
+    mock.method(globalThis, 'setTimeout', (retry: () => void) => setImmediate(retry))
+    const responses = [unreachable, unreachable, unreachable]
+    google = () => (responses.shift() ?? unreachable)()
+    assert.equal(await lighthouse(project, { urls: ['/'], key: 'k' }), false)
+    assert.match(output, /Google no puede abrir/)
+    assert.match(output, /local móvil · performance 97/)
+    // Nor are bad runs already given by Google thrown away.
+    responses.push(() => json({ lighthouseResult: sample(0.6) }))
+    await assert.rejects(lighthouse(project, { urls: ['/'], key: 'k' }), /a mitad/)
   })
 
   it('without a key, or on localhost, measures here with the defaults and says so', async () => {
