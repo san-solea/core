@@ -105,7 +105,7 @@ describe('solea lighthouse', () => {
     const scores = [0.99, 0.6, 0.96]
     google = () => json({ lighthouseResult: sample(scores.shift(), { lcp: 1000 + scores.length * 500 }) })
     assert.equal(await lighthouse(project, { urls: ['/'], key: 'k' }), true)
-    assert.match(output, /PageSpeed móvil · performance 96 · .*seo 100 · LCP 1\.5 s · TBT 12 ms · CLS 0\.012/)
+    assert.match(output, /PageSpeed móvil · performance 96 \(60-99\) · .*seo 100 · LCP 1\.5 s · TBT 12 ms · CLS 0\.012/)
     assert.doesNotMatch(output, /Aviso/)
     assert.equal(localRuns().length, 0)
   })

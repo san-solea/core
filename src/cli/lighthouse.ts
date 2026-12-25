@@ -146,9 +146,12 @@ export async function lighthouse (project: Project, { urls = [], minimum = 95, r
     const measures = reports.map(report => readReport(report, hidden))
     const scores = CATEGORIES.map(id => [id, median(measures.map(measure => measure.scores[id]))] as const)
     const metric = (id: 'lcp' | 'tbt' | 'cls'): number => median(measures.map(measure => measure[id]))
+    // A page that is sometimes slow hides behind its median: say between which scores it moves.
+    const speeds = measures.map(measure => measure.scores.performance)
+    const [low, high] = [Math.min(...speeds), Math.max(...speeds)]
     console.log([
       `${path.padEnd(30)} ${google ? 'PageSpeed' : 'local'} ${device}`,
-      ...scores.map(([id, score]) => `${id} ${score}`),
+      ...scores.map(([id, score]) => `${id} ${score}${id === 'performance' && low < high ? ` (${low}-${high})` : ''}`),
       `LCP ${(metric('lcp') / 1000).toFixed(1)} s`, `TBT ${Math.round(metric('tbt'))} ms`, `CLS ${metric('cls').toFixed(3)}`
     ].join(' · '))
     if (scores.some(([, score]) => score < minimum)) failed.push(path)

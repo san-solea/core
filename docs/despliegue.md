@@ -19,7 +19,7 @@ No borres el Worker ni la D1 anteriores hasta dar el cambio por bueno. El domini
 
 ## Velocidad
 
-La nota que vale es la de PageSpeed Insights en **móvil**: servidores de Google, móvil de gama media, 4G lenta y CPU frenada. `pnpm exec solea lighthouse [URL…]` la pide tres veces por página y da la mediana, con LCP, TBT y CLS. Exige 95 en rendimiento, accesibilidad, buenas prácticas y SEO; con `noindex`, el SEO no cuenta la indexación. No hay opciones para suavizar CPU ni red. `--desktop` mide en escritorio y no sustituye a la de móvil.
+La nota que vale es la de PageSpeed Insights en **móvil**: servidores de Google, móvil de gama media, 4G lenta y CPU frenada. `pnpm exec solea lighthouse [URL…]` la pide tres veces por página y da la mediana, con LCP, TBT y CLS. Si las pasadas difieren, añade entre paréntesis la peor y la mejor: una diferencia grande suele ser un fallo intermitente de la página (fuentes, scripts de terceros), no ruido. Exige 95 en rendimiento, accesibilidad, buenas prácticas y SEO; con `noindex`, el SEO no cuenta la indexación. No hay opciones para suavizar CPU ni red. `--desktop` mide en escritorio y no sustituye a la de móvil.
 
 Necesita una clave gratuita de Google, sin facturación:
 
