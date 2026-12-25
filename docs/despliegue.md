@@ -27,7 +27,7 @@ Necesita una clave gratuita de Google, sin facturación:
 2. En «Credenciales», crea una clave de API y restríngela a esa API.
 3. Defínela como `PAGESPEED_API_KEY` en el entorno de quien mide. No va en el repositorio ni en el Worker.
 
-Sin clave, o en `localhost`, mide el Lighthouse instalado con sus valores por defecto y lo avisa: esa nota depende de la CPU de la máquina y no es la de Google, aunque la orden termine bien. Si hay clave y Google no puede abrir la URL (red privada, cortafuegos, DNS), da la nota local como orientación y termina con error. Una clave incorrecta o la cuota agotada también son un error, sin medida local.
+Sin clave, o en `localhost`, mide el Lighthouse instalado con sus valores por defecto y lo avisa: esa nota depende de la CPU de la máquina y no es la de Google, aunque la orden termine bien. Si hay clave y Google no puede abrir la URL (red privada, conexión cortada, DNS), da la nota local como orientación y termina con error. Una clave incorrecta o la cuota agotada también son un error, sin medida local.
 
 **Repite la medida en producción.** En las vistas previas GA4 está apagado, así que su nota no incluye ese script. Con el dominio definitivo publicado, mide otra vez la portada y una página de cada tipo antes de dar la velocidad por buena.
 

@@ -71,7 +71,7 @@ export interface PageSpeedOptions { key: string, desktop?: boolean, fetch?: type
 // that it never shows up in a URL or an error.
 export async function pageSpeed (url: string, { key, desktop = false, fetch = globalThis.fetch, attempts = 3, delay = 5000 }: PageSpeedOptions): Promise<Report | null> {
   // `fetch` would print the whole value in its error.
-  if (!/^[\w-]+$/.test(key)) throw new CliError('PAGESPEED_API_KEY no tiene el formato de una clave de Google')
+  if (!/^[\w.-]+$/.test(key)) throw new CliError('PAGESPEED_API_KEY no tiene el formato de una clave de Google')
   for (let attempt = 1; ; attempt++) {
     // Google repeats its last result for about a minute, which would make a median of copies. A new
     // fragment forces a new run and never reaches the server: the page measured is the same.
