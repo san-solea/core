@@ -110,6 +110,9 @@ function localLighthouse (project: Project, url: string, desktop: boolean): Repo
 
 const isLocal = (url: string): boolean => /^(?:localhost|.+\.localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/.test(new URL(url).hostname)
 
+// The same measure in Google's website, which needs no key and no account.
+export const webReport = (url: string, desktop = false): string => `https://pagespeed.web.dev/analysis?${new URLSearchParams({ url, form_factor: desktop ? 'desktop' : 'mobile' })}`
+
 export interface LighthouseOptions { urls?: string[], minimum?: number, runs?: number, max?: number, desktop?: boolean, key?: string }
 
 export async function lighthouse (project: Project, { urls = [], minimum = 95, runs = 3, max = 5, desktop = false, key = process.env.PAGESPEED_API_KEY?.trim() }: LighthouseOptions = {}): Promise<boolean> {
@@ -163,6 +166,8 @@ export async function lighthouse (project: Project, { urls = [], minimum = 95, r
     if (scores.some(([, score]) => score < minimum)) failed.add(url)
   }
   if (local) console.warn(`Aviso: las notas marcadas «local» no son las de Google, dependen de la CPU de esta máquina.${key ? '' : ' Define PAGESPEED_API_KEY para medir con PageSpeed Insights (docs/despliegue.md#velocidad).'}`)
+  const links = key ? [] : targets.filter(url => !isLocal(url))
+  if (links.length) console.warn(['Sin clave ni cuenta, la nota de Google sale en el navegador:', ...links.map(url => webReport(url, desktop))].join('\n  '))
   if (desktop) console.warn('Aviso: la nota que se exige es la de móvil; repite sin --desktop.')
   if (failed.size) console.error(`Sin el ${minimum} exigido: ${[...failed].join(', ')}`)
   return !failed.size

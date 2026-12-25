@@ -67,7 +67,7 @@ Otras órdenes de `solea`:
 - `import-forms --from <ID de D1>`: histórico de formularios de la web anterior ([docs/formularios.md](docs/formularios.md#traer-el-histórico-de-la-web-anterior)).
 - `mirror --rollback [--previous-site]`: Netlify vuelve a servir una publicación anterior ([docs/despliegue.md](docs/despliegue.md#dominio-servido-por-netlify)).
 - `mirror [--catch-up]`: espejo de Netlify de lo ya compilado (lo ejecuta el CI tras `deploy`; `--catch-up`, desde una tarea programada propia, decide antes de compilar). Sin `netlify` en `provision.json` o sin token, no hace nada.
-- `lighthouse [URL…] [--desktop]`: nota de PageSpeed Insights en móvil del sitio desplegado (mediana de 3, mínimo 95; sin URLs, las toma del sitemap). Necesita `PAGESPEED_API_KEY` ([velocidad](docs/despliegue.md#velocidad)).
+- `lighthouse [URL…] [--desktop]`: nota de PageSpeed Insights en móvil del sitio desplegado (mediana de 3, mínimo 95; sin URLs, las toma del sitemap). Necesita `PAGESPEED_API_KEY`; sin ella mide en local y da el enlace a la nota de Google ([velocidad](docs/despliegue.md#velocidad)).
 - `update [--check]`: gestiona solo el workflow. Para sitios anteriores sigue la [migración](docs/migracion.md).
 - `eject`: copia el paquete a `vendor/sansolea` para que el proyecto no dependa de npm.
 

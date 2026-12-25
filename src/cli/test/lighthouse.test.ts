@@ -143,10 +143,14 @@ describe('solea lighthouse', () => {
     assert.equal(await lighthouse(project, { urls: ['/'], key: '' }), true)
     assert.match(output, /local móvil · performance 97/)
     assert.match(output, /no son las de Google.*PAGESPEED_API_KEY/)
+    assert.ok(output.includes('https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fa.es%2F&form_factor=mobile'))
+    output = ''
     assert.equal(localRuns().length, 3)
     assert.doesNotMatch(localRuns().join(), /throttl|preset|config/)
     assert.equal(await lighthouse(project, { urls: ['http://localhost:4321/'], key: 'k', runs: 1 }), true)
     assert.equal(localRuns().length, 4)
+    assert.equal(await lighthouse(project, { urls: ['http://localhost:4321/'], key: '', runs: 1 }), true)
+    assert.doesNotMatch(output, /pagespeed\.web\.dev/)
   })
 
   it('rejects counts and minimums that would let anything pass', async () => {
