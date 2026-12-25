@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CliError, FILES, hasBinding, run, setBinding } from './project.ts'
@@ -262,6 +262,27 @@ export function assetsDir (root: string): string {
   throw new CliError('no encuentro los archivos compilados (.cloudflare/output/v1/workers/default/assets): compila antes (solea deploy o pnpm run build)')
 }
 
+export function stageNetlifyAssets (source: string, destination: string): void {
+  const headersFile = join(source, '_headers')
+  const redirectsFile = join(source, '_redirects')
+  cpSync(source, destination, {
+    recursive: true,
+    filter: path => path !== headersFile && path !== redirectsFile
+  })
+  if (!existsSync(headersFile)) return
+
+  // Netlify ignores absolute URL lines and attaches their headers to the previous path.
+  let absoluteBlock = false
+  const headers = readFileSync(headersFile, 'utf8').split('\n').filter(line => {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) return true
+    if (trimmed.startsWith('/')) absoluteBlock = false
+    else if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) absoluteBlock = true
+    return !absoluteBlock
+  })
+  writeFileSync(join(destination, '_headers'), headers.join('\n'))
+}
+
 function currentSha (root: string): string {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA
   return run('git', ['rev-parse', 'HEAD'], { cwd: root, capture: true, allowFail: true }).stdout.trim()
@@ -315,19 +336,18 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
     return
   }
 
-  // Clean staging: only netlify.toml, no functions folder to autodiscover.
-  // The built _redirects steps aside (its rules now live in netlify.toml).
+  // Isolate Netlify's config and assets from the Cloudflare build.
+  // _redirects has already been moved into netlify.toml.
   const staging = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'solea-netlify-'))
-  const parked = join(staging, '_redirects.dist')
+  const publishDir = join(staging, 'web')
   try {
+    stageNetlifyAssets(dir, publishDir)
     writeFileSync(join(staging, 'netlify.toml'), toml)
     mkdirSync(join(staging, 'no-functions'))
-    if (redirects) renameSync(redirectsFile, parked)
     run('npx', ['--yes', `netlify-cli@${NETLIFY_CLI_VERSION}`, 'deploy', '--prod', '--no-build',
-      '--dir', dir, '--functions', join(staging, 'no-functions'),
+      '--dir', publishDir, '--functions', join(staging, 'no-functions'),
       '--site', site.id, '--message', `sansolea ${sha || 'local'}`], { cwd: staging, env: { NETLIFY_SITE_ID: site.id, NETLIFY_AUTH_TOKEN: token } })
   } finally {
-    if (existsSync(parked)) renameSync(parked, redirectsFile)
     rmSync(staging, { recursive: true, force: true })
   }
   console.log(`Espejo de Netlify: ${site.ssl_url || site.url} (${decision.reason})`)

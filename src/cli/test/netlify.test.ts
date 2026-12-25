@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after } from 'node:test'
-import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, syncSecret, teamUsesCredits, validateNetlify, workerRunsSha } from '../netlify.ts'
+import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, stageNetlifyAssets, syncSecret, teamUsesCredits, validateNetlify, workerRunsSha } from '../netlify.ts'
 import type { NetlifyDeploy, NetlifySite } from '../netlify.ts'
 import { mergeSettings } from '../provision.ts'
 import { planUpdate } from '../template.ts'
@@ -37,6 +37,31 @@ test('_redirects rules move into netlify.toml after the /api/* proxy', () => {
   assert.ok(toml.indexOf('from = "/api/*"') < toml.indexOf('from = "https://es.example.com/*"'))
   assert.match(toml, /from = "\/old"\nto = "\/new"\nstatus = 302\nforce = true/)
   assert.throws(() => parseRedirects('/a /b 301 Country=es\n'), /línea 1/)
+})
+
+test('Netlify staging strips absolute header blocks and preserves the Cloudflare output', () => {
+  const source = join(temp, 'cloudflare-assets')
+  const destination = join(temp, 'netlify-assets')
+  mkdirSync(join(source, 'u'), { recursive: true })
+  writeFileSync(join(source, 'u', 'guide.pdf'), 'PDF fixture')
+  const headersFile = join(source, '_headers')
+  const redirectsFile = join(source, '_redirects')
+  const redirects = '/old /new 301\n'
+  writeFileSync(redirectsFile, redirects)
+  const assetHeaders = '# Asset cache\r\n/u/*\r\n  Cache-Control: public, max-age=604800\r\n'
+  const adminHeaders = '/admin/*\r\n  X-Robots-Tag: noindex\r\n'
+  const headers = assetHeaders +
+    'https://solea.acme.workers.dev/*\r\n  X-Robots-Tag: noindex\r\n\r\n  X-Preview: yes\r\n' +
+    adminHeaders + 'HTTP://:version.:account.workers.dev/*\r\n\tX-Robots-Tag: noindex\r\n'
+  writeFileSync(headersFile, headers)
+
+  stageNetlifyAssets(source, destination)
+
+  assert.equal(readFileSync(join(destination, '_headers'), 'utf8'), assetHeaders + '\r\n' + adminHeaders)
+  assert.equal(readFileSync(join(destination, 'u', 'guide.pdf'), 'utf8'), 'PDF fixture')
+  assert.equal(existsSync(join(destination, '_redirects')), false)
+  assert.equal(readFileSync(headersFile, 'utf8'), headers)
+  assert.equal(readFileSync(redirectsFile, 'utf8'), redirects)
 })
 
 test('deploy decision: current commit, hourly throttle and rolling team budget', () => {
