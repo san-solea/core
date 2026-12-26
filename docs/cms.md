@@ -73,6 +73,8 @@ Los correos salen con las cuentas de `/admin/mail/`. En el plan Free de Cloudfla
 
 El resultado lo anota `solea deploy` en la tabla `publish_runs` de la D1. Los demás pasos de `deploy.yml` llaman a `solea report workflow|mirror|copy`. Nada de esto detiene una publicación. Si la ejecución ni siquiera arranca (Actions sin minutos), lo descubre el panel: el aviso y el correo salen cuando alguien abre `/admin/`. Si la dirección de una colección no lleva su nombre ni el de su carpeta, indícala en `preview_path` para que los avisos de SEO den con la entrada. Un cambio que no viene del CMS también queda anotado, sin correo si falla: lo ve quien lo hizo.
 
+Si tu renderizador convierte `![](/ruta/video.mp4)` en un reproductor, añade `export const markdownVideo = true` a `src/cms.ts`. Soleá trata esas referencias Markdown con destino terminado en `.mp4` como vídeos al generar el informe de publicación.
+
 Un sitio anterior necesita `solea update` (trae `deploy.yml` y la migración), copiar `commit_messages` de la plantilla y, si quiere, `publish`. En la primera publicación tras actualizar no se anota el inicio, porque la tabla aún no existe.
 
 ## Versión de Sveltia

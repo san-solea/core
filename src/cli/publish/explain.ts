@@ -2,7 +2,7 @@ import type { AuditIssue } from '../../astro/seo/audit.ts'
 import type { Fault, PublishIssue } from '../../server/publish/store.ts'
 import { DATE_FIELDS, datePairs, ownRules, plainName } from '../../astro/admin/rules.ts'
 import type { CmsRule } from '../../astro/admin/rules.ts'
-import { brokenRules, isEmpty, labelAt, labelOf, problems, texts, valueAt } from './content.ts'
+import { bodyHasImageWithoutAlt, brokenRules, isEmpty, labelAt, labelOf, problems, texts, valueAt } from './content.ts'
 import type { Content, Entry, Problem } from './content.ts'
 
 // Turns what a build says (Astro's output, the SEO audit) into what a person who edits in the CMS
@@ -42,6 +42,7 @@ export function describe (problem: Pick<Problem, 'kind' | 'value' | 'detail'>): 
     case 'range': return { text: `${value} no está permitido: tiene que ser un número ${problem.detail ?? 'dentro de los límites'}.`, fix: 'Cámbialo.' }
     case 'option': return { text: `«${value}» no es una de las opciones.`, fix: `Elige una de la lista${problem.detail ? ` (${problem.detail})` : ''}.` }
     case 'image': return { text: `La imagen «${fileName(value)}» no existe: puede que se haya borrado o cambiado de nombre.`, fix: 'Vuelve a subirla o elige otra.' }
+    case 'video': return { text: `El vídeo «${fileName(value)}» no existe: puede que se haya borrado o cambiado de nombre.`, fix: 'Vuelve a subirlo o elige otro.' }
     case 'format': return { text: `«${fileName(value)}» no tiene un formato de imagen que admita la web.`, fix: 'Súbela en JPG, PNG o WebP.' }
     case 'type': return { text: `«${value}» no es un valor válido para este campo.`, fix: 'Bórralo y escríbelo de nuevo.' }
   }
@@ -171,7 +172,7 @@ function fromAudit (issue: AuditIssue, content: Content | null): PublishIssue | 
     }
     case 'alt': {
       const field = entry && body(entry)
-      if (!field || !/!\[\s*\]\(|<img\b/.test(String(entry.data?.[field.name] ?? ''))) return null
+      if (!content || !field || !bodyHasImageWithoutAlt(content, String(entry.data?.[field.name] ?? ''))) return null
       return make(entry, labelOf(field), { text: 'Hay imágenes sin texto alternativo: Google y quien no ve la pantalla no saben qué muestran.', fix: 'Pulsa la imagen y describe en una frase lo que se ve.' })
     }
     case 'schema': {
@@ -214,6 +215,7 @@ function finish (issues: PublishIssue[], input: Input): PublishIssue[] {
 }
 
 const fromProblem = (problem: Problem, level: PublishIssue['level']): PublishIssue => ({ level, ...at(problem.entry, problem.label), ...describe(problem) })
+const isMediaProblem = ({ kind }: Problem): boolean => kind === 'image' || kind === 'format' || kind === 'video'
 
 const rulesOf = ({ content, rules = [] }: Input): CmsRule[] => [...ownRules(datePairs(content?.config)), ...rules]
 
@@ -230,14 +232,14 @@ function fromRules (input: Input, level: PublishIssue['level'], only?: (entry: E
 // Of a build that went well: nothing here stops the publication.
 export function explainWarnings (input: Input): Explanation {
   const { root, content } = input
-  const images = content ? content.entries.flatMap(entry => problems(root, content, entry)).filter(problem => ['image', 'format'].includes(problem.kind)) : []
+  const media = content ? content.entries.flatMap(entry => problems(root, content, entry)).filter(isMediaProblem) : []
   const broken = fromRules(input, 'warning')
   // The audit sees the same dates on the page, without knowing which is the other one.
   const told = (issue: PublishIssue) => broken.some(other => other.text.startsWith('Es anterior a ') && other.collection === issue.collection && other.id === issue.id && other.field?.startsWith(issue.field ?? ' '))
   const audited = input.audit.flatMap(issue => { const found = fromAudit(issue, content); return !found || (issue.code === 'schema' && /es anterior a/.test(issue.text) && told(found)) ? [] : found })
   return {
     fault: null,
-    issues: finish([...images.map(problem => fromProblem(problem, 'warning')), ...broken, ...audited].map(issue => ({ ...issue, level: 'warning' as const })), input)
+    issues: finish([...media.map(problem => fromProblem(problem, 'warning')), ...broken, ...audited].map(issue => ({ ...issue, level: 'warning' as const })), input)
   }
 }
 
@@ -288,14 +290,16 @@ function fromSchema (error: SchemaError, input: Input): PublishIssue[] {
   })
 }
 
-// Images a failed build names (`Could not find requested image …`, metadata, unsupported format).
-function fromImages (output: string, { root, content }: Input): PublishIssue[] {
+// Media a failed build names (`Could not find requested image …`, metadata, unsupported format).
+function fromMedia (output: string, { root, content }: Input): PublishIssue[] {
   if (!content) return []
   const lines = plain(output).split('\n').filter(line => !/^\s+at |node_modules/.test(line) && /could not|cannot|not found|unsupported|no such|unable|invalid|fail|does it exist|no existe|falta/i.test(line))
   const names = new Set(lines.flatMap(line => [...line.matchAll(/[^\s"'`«»()<>]+\.(?:avif|webp|png|jpe?g|gif|svg|heic|heif|tiff?|bmp|ico|pdf|mp4)\b/gi)].map(match => fileName(match[0]))))
   return [...names].flatMap(name => content.entries.flatMap(entry => {
-    const missing = problems(root, content, entry).filter(problem => ['image', 'format'].includes(problem.kind) && fileName(String(problem.value)) === name)
-    if (missing.length) return missing.map(problem => fromProblem(problem, 'error'))
+    const known = problems(root, content, entry).filter(problem => isMediaProblem(problem) && fileName(String(problem.value)) === name)
+    if (known.length) return known.map(problem => fromProblem(problem, 'error'))
+    // An MP4 in the entry may be a valid video embed. Its name alone does not identify a bad image.
+    if (content.markdownVideo && /\.mp4$/i.test(name)) return []
     // It is there, but the build cannot use it.
     const used = texts(entry.data).find(({ path, text }) => text.includes(name) && labelAt(entry.fields, path))
     return used ? [{ level: 'error' as const, ...at(entry, labelAt(entry.fields, used.path)), text: `La web no puede usar la imagen «${name}»: el archivo está dañado o su formato no se admite.`, fix: 'Súbela otra vez en JPG, PNG o WebP.' }] : []
@@ -306,7 +310,7 @@ const BREAKS_WITH_DATA = /\b(TypeError|RangeError)\b|Cannot read propert|is not 
 
 export function explainFailure (output: string, input: Input): Explanation {
   const { root, content, changed } = input
-  let issues = [...schemaErrors(output).flatMap(error => fromSchema(error, input)), ...fromImages(output, input)]
+  let issues = [...schemaErrors(output).flatMap(error => fromSchema(error, input)), ...fromMedia(output, input)]
   // `seo.audit: 'error'` in the project: the audit is what stops it.
   if (!issues.length && /\d+ errores de SEO/.test(output)) issues = input.audit.filter(issue => issue.level === 'error').flatMap(issue => fromAudit(issue, content) ?? [])
   // A template that breaks with the data (`undefined.map`): the field this publication left wrong.

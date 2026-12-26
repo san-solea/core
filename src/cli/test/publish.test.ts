@@ -9,7 +9,7 @@ import type { PublishIssue, RunRow } from '../../server/publish/store.ts'
 import type { Project } from '../project.ts'
 import { labelAt, parseEntry, readContent } from '../publish/content.ts'
 import { explainFailure, explainWarnings, schemaErrors } from '../publish/explain.ts'
-import { logTail, openReport, projectRules, reportFailure, StepError } from '../publish/report.ts'
+import { logTail, openReport, projectCms, reportFailure, StepError } from '../publish/report.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'solea-publish-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
@@ -54,6 +54,7 @@ const entry = (values: Record<string, string>, body = 'Hola') => `---\n${Object.
 const FILE = 'src/content/blog/fiesta.md'
 const post = (values: Record<string, string>, body?: string, more: Record<string, string> = {}) => site({ [FILE]: entry(values, body), ...more })
 const input = (root: string, audit: AuditIssue[] = [], changed: string[] | null = [FILE]) => ({ root, content: readContent(root), audit, changed })
+const videoInput = (root: string, audit: AuditIssue[] = []) => ({ ...input(root, audit), content: readContent(root, true) })
 // Literal output of Astro 7.5.3.
 const astro = (lines: string, root: string) => `04:47:21 [content] Syncing content
 [InvalidContentEntryDataError] blog → fiesta data does not match collection schema.
@@ -197,6 +198,40 @@ describe('notices of a published change', () => {
     assert.deepEqual(issues.map(issue => [issue.level, issue.field, issue.text.slice(0, 32)]), [['warning', 'Imagen', 'La imagen «nohay.webp» no existe'], ['warning', 'Contenido', 'Hay imágenes sin texto alternati']])
   })
 
+  it('accepts a Markdown video while warning about an unsupported image in the same body', () => {
+    const root = post({}, '![](/uploads/video.mp4)\n\n![Foto](/uploads/foto.heic)', {
+      'public/uploads/video.mp4': 'x',
+      'public/uploads/foto.heic': 'x'
+    })
+    const expected = {
+      ...base, level: 'warning', field: 'Contenido',
+      text: '«foto.heic» no tiene un formato de imagen que admita la web.', fix: 'Súbela en JPG, PNG o WebP.'
+    }
+    assert.deepEqual(one(explainWarnings(videoInput(root)).issues), expected)
+    assert.deepEqual(explainFailure('Error: cannot process /uploads/video.mp4', videoInput(root)), { fault: 'system', issues: [] })
+    assert.deepEqual(explainWarnings(videoInput(root, [{ page, code: 'alt', text: '1 imagen(es) sin alt', level: 'warning' }])).issues, [expected])
+
+    const standard = post({}, '![](/uploads/video.mp4)', { 'public/uploads/video.mp4': 'x' })
+    assert.match(one(explainWarnings(input(standard)).issues).text, /formato de imagen/)
+
+    const named = post({}, '![](</uploads/mi vídeo.mp4>)\n\n![](/uploads/video(1).mp4 "Título")', {
+      'public/uploads/mi vídeo.mp4': 'x',
+      'public/uploads/video(1).mp4': 'x'
+    })
+    assert.deepEqual(explainWarnings(videoInput(named)).issues, [])
+  })
+
+  it('warns about a missing Markdown video and still validates explicit images', () => {
+    const missing = post({}, '![](/uploads/video.mp4)')
+    assert.equal(one(explainWarnings(videoInput(missing)).issues).text, 'El vídeo «video.mp4» no existe: puede que se haya borrado o cambiado de nombre.')
+    assert.match(one(explainFailure('Error: file not found /uploads/video.mp4', videoInput(missing)).issues).text, /^El vídeo/)
+    const image = post({ image: '/uploads/video.mp4' }, undefined, { 'public/uploads/video.mp4': 'x' })
+    assert.match(one(explainWarnings(videoInput(image)).issues).text, /formato de imagen/)
+    assert.equal(one(explainFailure('Error: unsupported image /uploads/video.mp4', videoInput(image)).issues).field, 'Imagen')
+    const html = post({}, '<img src="/uploads/video.mp4" alt="">', { 'public/uploads/video.mp4': 'x' })
+    assert.match(one(explainWarnings(videoInput(html)).issues).text, /formato de imagen/)
+  })
+
   it('technical notices are not for the person who edits; what they changed goes first', () => {
     const root = post({}, undefined, { 'src/content/blog/otra.md': entry({ title: '"Otra"' }) })
     for (const code of ['og', 'canonical', 'hreflang', 'lang', 'h1'] as const) assert.deepEqual(warn(root, { code, text: 'x' }), [])
@@ -235,15 +270,17 @@ export default [
 ] satisfies CmsRule[]
 `
     const root = post({ price: '5' }, undefined, { 'src/cms.ts': rules })
-    const own = await projectRules(root)
+    const { rules: own } = await projectCms(root)
     assert.equal(own.length, 3)
     const { issues } = explainWarnings({ ...input(root), rules: own })
     assert.deepEqual(issues.map(issue => [issue.level, issue.field, issue.text]), [['warning', 'Tema', 'Con precio, di el tema.']])
     // A notice is not why the build stopped.
     assert.deepEqual(explainFailure('TypeError: x', { ...input(root), rules: own }), { fault: 'system', issues: [] })
-    assert.deepEqual(await projectRules(post({}, undefined, { 'src/cms.ts': 'export default {' })), [])
-    assert.deepEqual(await projectRules(post({}, undefined, { 'src/cms.ts': 'export default 3' })), [])
-    assert.deepEqual(await projectRules(post({})), [])
+    const defaults = { rules: [], markdownVideo: false }
+    assert.deepEqual(await projectCms(post({}, undefined, { 'src/cms.ts': 'export default {' })), defaults)
+    assert.deepEqual(await projectCms(post({}, undefined, { 'src/cms.ts': 'export default 3' })), defaults)
+    assert.deepEqual(await projectCms(post({})), defaults)
+    assert.deepEqual(await projectCms(post({}, undefined, { 'src/cms.ts': 'export const markdownVideo = true' })), { ...defaults, markdownVideo: true })
   })
 })
 

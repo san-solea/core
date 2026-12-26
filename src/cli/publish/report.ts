@@ -74,17 +74,18 @@ export function logTail (output: string, env: Record<string, string | undefined>
   return text.slice(-DETAIL_MAX)
 }
 
-// Rules of `src/cms.ts`. Node reads its types away; what it imports needs its extension.
-export async function projectRules (root: string): Promise<CmsRule[]> {
+// Settings in `src/cms.ts`. Node reads its types away; what it imports needs its extension.
+export async function projectCms (root: string): Promise<{ rules: CmsRule[], markdownVideo: boolean }> {
   const file = join(root, 'src/cms.ts')
-  if (!existsSync(file)) return []
+  const defaults = { rules: [], markdownVideo: false }
+  if (!existsSync(file)) return defaults
   try {
-    const { default: rules } = await import(pathToFileURL(file).href) as { default?: unknown }
-    if (!Array.isArray(rules)) throw new Error('tiene que exportar una lista')
-    return rules.filter(rule => typeof rule?.check === 'function')
+    const { default: rules = [], markdownVideo } = await import(pathToFileURL(file).href) as { default?: unknown, markdownVideo?: unknown }
+    if (!Array.isArray(rules)) throw new Error('la exportación por defecto tiene que ser una lista')
+    return { rules: rules.filter(rule => typeof rule?.check === 'function'), markdownVideo: markdownVideo === true }
   } catch (error) {
-    console.warn(`solea: no se han podido leer las reglas de src/cms.ts (${(error as Error).message}). La publicación sigue.`)
-    return []
+    console.warn(`solea: no se ha podido leer src/cms.ts (${(error as Error).message}). La publicación sigue.`)
+    return defaults
   }
 }
 
@@ -144,7 +145,8 @@ export function openReport (project: Project, { env = process.env, query, fetch 
   const input = async () => {
     let audit: AuditIssue[] = []
     try { audit = JSON.parse(readFileSync(auditFile, 'utf8')) as AuditIssue[] } catch {}
-    return { root, content: readContent(root), audit, changed: await changedFiles().catch(() => null), rules: await projectRules(root) }
+    const { rules, markdownVideo } = await projectCms(root)
+    return { root, content: readContent(root, markdownVideo), audit, changed: await changedFiles().catch(() => null), rules }
   }
 
   const save = async (state: RunState, rest: { fault?: Fault | null, issues?: PublishIssue[], stage?: string, detail?: string, file?: string } = {}) => {

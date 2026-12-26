@@ -54,7 +54,7 @@ export interface Problem {
   // Data path (`resenas.0.foto`) and what the person sees («Reseñas 1 › Foto»).
   path: string
   label: string
-  kind: 'missing' | 'type' | 'date' | 'number' | 'range' | 'option' | 'image' | 'format'
+  kind: 'missing' | 'type' | 'date' | 'number' | 'range' | 'option' | 'image' | 'format' | 'video'
   value?: unknown
   // Range: the limits; option: the labels.
   detail?: string
@@ -63,6 +63,7 @@ export interface Problem {
 export interface Content {
   config: CmsConfig
   entries: Entry[]
+  markdownVideo?: boolean
 }
 
 const IMAGES = new Set(['.avif', '.webp', '.png', '.jpg', '.jpeg', '.gif', '.svg'])
@@ -106,7 +107,7 @@ function walk (dir: string, extension: string): string[] {
 }
 
 // Null when the project has no CMS or its configuration cannot be read.
-export function readContent (root: string): Content | null {
+export function readContent (root: string, markdownVideo = false): Content | null {
   let config: CmsConfig
   try { config = parse(readFileSync(join(root, FILES.cms), 'utf8')) as CmsConfig } catch { return null }
   if (!config || typeof config !== 'object') return null
@@ -136,7 +137,7 @@ export function readContent (root: string): Content | null {
       add(path, { collection: collection.name, id, kind, slug: basename(id), locale: own ?? (rest.length && locales.includes(first!) ? first : suffix), fields: collection.fields ?? [] }, collection.identifier_field)
     }
   }
-  return { config, entries }
+  return { config, entries, markdownVideo }
 }
 
 // File of the repository behind an image value: the one that exists or, if none does, the one it
@@ -161,10 +162,18 @@ export function imageFile (root: string, config: CmsConfig, entry: Entry, value:
   return candidates.find(file => existsSync(file)) ?? candidates[0]!
 }
 
-const bodyImages = (text: string): string[] => [
-  ...[...text.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g)].map(match => match[1]!),
-  ...[...text.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)].map(match => match[1]!)
-]
+function bodyMedia (text: string, markdownVideo: boolean): Array<{ source: string, video: boolean, missingAlt: boolean }> {
+  const markdown = [...text.matchAll(/!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|((?:[^)\s(>]|\([^()\n]*\))+))/g)].map(([, alt, angle, bare]) => {
+    const source = (angle ?? bare)!
+    return { source, video: markdownVideo && source.endsWith('.mp4'), missingAlt: !alt!.trim() }
+  })
+  const html = [...text.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)].map(([, source]) => ({ source: source!, video: false, missingAlt: true }))
+  return [...markdown, ...html]
+}
+
+export function bodyHasImageWithoutAlt (content: Content, text: string): boolean {
+  return bodyMedia(text, content.markdownVideo === true).some(({ video, missingAlt }) => !video && missingAlt)
+}
 
 // One file with every language: the fields hang from each locale.
 function groupsOf (content: Content, entry: Entry): Array<{ data: Record<string, unknown>, locale?: string, prefix: string, tag: string }> {
@@ -198,11 +207,11 @@ export function problems (root: string, content: Content, entry: Entry): Problem
   const found: Problem[] = []
   if (!entry.data) return found
   const locales = content.config.i18n?.locales ?? []
-  const image = (value: string, add: (kind: Problem['kind'], value: unknown) => void, field: CmsField) => {
+  const media = (value: string, add: (kind: Problem['kind'], value: unknown) => void, field: CmsField, video = false) => {
     const file = imageFile(root, content.config, entry, value, field)
     if (!file) return
-    if (!existsSync(file)) add('image', value)
-    else if (!IMAGES.has(extname(file).toLowerCase())) add('format', value)
+    if (!existsSync(file)) add(video ? 'video' : 'image', value)
+    else if (!video && !IMAGES.has(extname(file).toLowerCase())) add('format', value)
   }
   const check = (field: CmsField, value: unknown, path: string, label: string): void => {
     const add = (kind: Problem['kind'], bad: unknown = value, detail?: string) => { found.push({ entry, path, label, kind, value: bad, ...(detail ? { detail } : {}) }) }
@@ -218,7 +227,7 @@ export function problems (root: string, content: Content, entry: Entry): Problem
         return
       case 'markdown': case 'richtext':
         if (typeof value !== 'string') add('type')
-        else for (const source of bodyImages(value)) image(source, add, field)
+        else for (const { source, video } of bodyMedia(value, content.markdownVideo === true)) media(source, add, field, video)
         return
       case 'number': {
         const number = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
@@ -233,7 +242,7 @@ export function problems (root: string, content: Content, entry: Entry): Problem
         if (!(value instanceof Date) && !/^\d{1,2}:\d{2}/.test(String(value)) && Number.isNaN(Date.parse(String(value)))) add('date')
         return
       case 'image':
-        for (const source of Array.isArray(value) ? value : [value]) if (typeof source === 'string') image(source, add, field)
+        for (const source of Array.isArray(value) ? value : [value]) if (typeof source === 'string') media(source, add, field)
         return
       case 'select': {
         const options = (field.options ?? []).map(option => isObject(option) ? { label: String(option.label), value: option.value } : { label: String(option), value: option as unknown })
