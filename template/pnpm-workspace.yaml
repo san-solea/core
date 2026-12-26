@@ -2,6 +2,8 @@ allowBuilds:
   esbuild: true
   sharp: true
   workerd: true
+# Una semana de margen antes de adoptar una versión; excepciones, solo por seguridad.
+minimumReleaseAge: 10080
 # sansolea se publica con procedencia desde su propio CI: sus versiones nuevas no esperan.
 minimumReleaseAgeExclude:
   - sansolea

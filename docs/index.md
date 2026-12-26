@@ -9,5 +9,6 @@ Abre solo el tema que afecta a tu cambio. Las rutas de código parten de la raí
 - [Interfaz](interfaz.md) · accesibilidad, movimiento y pruebas.
 - [Despliegue](despliegue.md) · alta, DNS, D1, publicación y velocidad.
 - [Migración](migracion.md) · instrucciones antiguas, actualización y eject.
+- [Dependencias](dependencias.md) · cuándo y cómo actualizar paquetes, y qué hacer con un aviso de seguridad.
 
 Para voz, marca y objetivos abre `dna/index.md` en la web. El [manual de la CLI](../README.md) amplía las opciones de infraestructura.

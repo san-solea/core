@@ -19,7 +19,9 @@ for (const base of ['.', pkg]) {
     ...readdirSync(join(base, base === '.' ? 'dna' : 'docs'), { recursive: true })
       .filter(name => name.endsWith('.md')).map(name => join(base === '.' ? 'dna' : 'docs', name))]) {
     const path = join(base, file)
-    for (const [, href] of read(path).matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+    // Examples inside code spans or fences are not links.
+    const prose = read(path).replace(/```[\s\S]*?```|`[^`\n]*`/g, '')
+    for (const [, href] of prose.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
       if (!/^[a-z]+:/i.test(href)) assert.ok(existsSync(resolve(dirname(path), href)), path + ' → ' + href)
     }
   }
