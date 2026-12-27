@@ -11,11 +11,11 @@ export default defineConfig({
     triggers: [triggers.scheduled({ schedule: '*/30 * * * *' })],
     env: {
       ASSETS: bindings.assets(),
-      FORMS_DB: bindings.d1({ id: '00000000-0000-4000-8000-000000000000' }),
+      FORMS_DB: bindings.d1({ id: 'c3b20409-21db-4bbb-9199-25d1fb661ebd' }),
       FORMS_FILES: bindings.kv(),
       FORMS_GRANT_KEY: bindings.secret(),
       // Pedidos, en su propia base.
-      COMMERCE_DB: bindings.d1({ id: '00000000-0000-4000-8000-000000000001' }),
+      COMMERCE_DB: bindings.d1({ id: '334e1e44-d011-4307-bed7-57e55ccbe24c' }),
       COMMERCE_ENV: bindings.text('test'),
       COMMERCE_CHECKOUT_APPROVED: bindings.text('true'),
       COMMERCE_RATE_LIMIT_SALT: bindings.secret(),
