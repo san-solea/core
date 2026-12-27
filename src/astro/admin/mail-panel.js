@@ -84,7 +84,9 @@ const T = {
     releasePending: 'Enviar pendientes',
     released: (n, left) => `${n} ${n === 1 ? 'aviso puesto' : 'avisos puestos'} en cola.${left ? ` Quedan ${left} pendientes de liberar.` : ''}`,
     grantKey: 'Falta el secreto FORMS_GRANT_KEY en el Worker: no se pueden guardar cuentas desde aquí.',
-    signin: 'Entra en el CMS con GitHub para ver el correo.',
+    signin: 'Entra en el panel para ver el correo.',
+    enter: 'Entrar',
+    limited: 'Tu acceso es solo a los formularios.',
     openCms: 'Abrir el CMS',
     denied: 'Tu cuenta de GitHub no tiene permiso de escritura en el repositorio de esta web.',
     unavailable: 'El correo de esta web no responde ahora.',
@@ -164,7 +166,9 @@ const T = {
     releasePending: 'Send pending',
     released: (n, left) => `${n} ${n === 1 ? 'notice' : 'notices'} queued.${left ? ` ${left} still awaiting release.` : ''}`,
     grantKey: 'The Worker lacks the FORMS_GRANT_KEY secret: accounts cannot be saved from here.',
-    signin: 'Sign in to the CMS with GitHub to see the mail settings.',
+    signin: 'Sign in to the panel to see the mail settings.',
+    enter: 'Sign in',
+    limited: 'Your access is only to the forms.',
     openCms: 'Open the CMS',
     denied: 'Your GitHub account has no write access to the repository of this site.',
     unavailable: 'The site mail is not responding right now.',
@@ -414,7 +418,9 @@ function fullScreenMessage (text, action) {
 
 function fail (error) {
   state.busy = false
-  if (error.code === 'signin') return fullScreenMessage(T.signin, h('a', { class: 'button primary', href: '/admin/', target: '_top' }, T.openCms))
+  if (error.code === 'session_expired') try { localStorage.removeItem('sveltia-cms.user') } catch {}
+  if (error.code === 'signin' || error.code === 'session_expired') return fullScreenMessage(T.signin, h('a', { class: 'button primary', href: '/admin/', target: '_top' }, T.enter))
+  if (error.code === 'forbidden') return fullScreenMessage(T.limited)
   if (error.status === 401) return fullScreenMessage(T.denied, h('a', { class: 'button', href: '/admin/', target: '_top' }, T.openCms))
   if (error.code === 'not_enabled' || error.code === 'not_found') return fullScreenMessage(T.notEnabled)
   if (!state.summary) return fullScreenMessage(T.unavailable)

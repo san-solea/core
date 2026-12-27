@@ -4,12 +4,12 @@
 import type { Env, Fetch, GoogleCredential, GoogleTokenInfo, Now } from '../types.ts'
 import { FormsError, sha256Hex, timingSafeEqual } from './http.ts'
 
-const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
-const TOKEN_URL = 'https://oauth2.googleapis.com/token'
+export const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
+export const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo'
 const SCOPES = ['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/drive.file', 'openid', 'https://www.googleapis.com/auth/userinfo.email']
 const REQUIRED = [SCOPES[0], SCOPES[1]]
-const STATE_TTL_MS = 10 * 60 * 1000
+export const STATE_TTL_MS = 10 * 60 * 1000
 const REF = /^[A-Za-z0-9_.-]{1,64}$/
 const encoder = new TextEncoder()
 
@@ -19,6 +19,9 @@ interface OAuthState {
   e: number
   u: string
   s?: string
+  // What the state is for. An 'access' one is given to anyone who asks to sign in: it must never
+  // finish the connection of a Gmail account, which is for whoever is already inside.
+  k?: 'access'
 }
 
 const b64 = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -109,13 +112,13 @@ export async function listGrants (env: Env) {
   return rows.map(row => ({ ref: row.ref, account: row.account, scopes: row.scopes.split(' '), created_at: row.created_at, displayName: row.display_name || '' }))
 }
 
-async function signState (env: Env, payload: OAuthState) {
+export async function signState (env: Env, payload: OAuthState) {
   const { hmac } = await keys(env)
   const body = b64(encoder.encode(JSON.stringify(payload)))
   return `${body}.${b64(await crypto.subtle.sign('HMAC', hmac, encoder.encode(body)))}`
 }
 
-async function verifyState (env: Env, state: string | null, now: number): Promise<OAuthState> {
+export async function verifyState (env: Env, state: string | null, now: number, kind?: 'access'): Promise<OAuthState> {
   const [body, signature] = String(state || '').split('.')
   if (!body || !signature) throw new FormsError('invalid_state', 400)
   const { hmac } = await keys(env)
@@ -125,13 +128,17 @@ async function verifyState (env: Env, state: string | null, now: number): Promis
   } catch {}
   if (!valid) throw new FormsError('invalid_state', 400)
   const payload: OAuthState = JSON.parse(new TextDecoder().decode(unb64(body)))
-  if (!REF.test(payload.r) || typeof payload.n !== 'string' || typeof payload.u !== 'string' || !(payload.e > now)) throw new FormsError('invalid_state', 400)
+  if (!REF.test(payload.r) || typeof payload.n !== 'string' || typeof payload.u !== 'string' || !(payload.e > now) || payload.k !== kind) throw new FormsError('invalid_state', 400)
   return payload
 }
 
-async function verifier (env: Env, nonce: string) {
+export async function verifier (env: Env, nonce: string) {
   const { hmac } = await keys(env)
   return b64(await crypto.subtle.sign('HMAC', hmac, encoder.encode(`pkce:${nonce}`)))
+}
+
+export async function codeChallenge (env: Env, nonce: string) {
+  return b64(await crypto.subtle.digest('SHA-256', encoder.encode(await verifier(env, nonce))))
 }
 
 // The public origin the browser used: behind a mirror (Netlify proxy) the Worker sees
@@ -152,6 +159,21 @@ function relayUri (env: Env) {
     return url.protocol === 'https:' && url.pathname === '/api/forms/google/relay' && !url.search ? url.href : null
   } catch {
     return null
+  }
+}
+
+// Own return address and the one given to Google (the shared relay, if there is one).
+export function returnUris (request: Request, env: Env, origins?: string[]) {
+  const own = redirectUri(request, origins)
+  return { own, redirect: relayUri(env) || own }
+}
+
+// What a returning state says it is for, before checking it: it only chooses who checks it.
+export function stateKind (request: Request): string | undefined {
+  try {
+    return (JSON.parse(new TextDecoder().decode(unb64(String(new URL(request.url).searchParams.get('state') || '').split('.')[0]))) as OAuthState).k
+  } catch {
+    return undefined
   }
 }
 
@@ -200,10 +222,9 @@ export async function startConnect ({ request, env, now, origins }: { request: R
     if (error instanceof FormsError) throw error
   }
   const nonce = b64(crypto.getRandomValues(new Uint8Array(16)))
-  const own = redirectUri(request, origins)
-  const redirect = relayUri(env) || own
+  const { own, redirect } = returnUris(request, env, origins)
   const state = await signState(env, { r: ref, n: nonce, e: now() + STATE_TTL_MS, u: redirect, ...(redirect !== own ? { s: own } : {}) })
-  const challenge = b64(await crypto.subtle.digest('SHA-256', encoder.encode(await verifier(env, nonce))))
+  const challenge = await codeChallenge(env, nonce)
   const params = new URLSearchParams({
     client_id: env.FORMS_GOOGLE_CLIENT_ID,
     redirect_uri: redirect,

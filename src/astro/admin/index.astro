@@ -1,12 +1,15 @@
 ---
 import { site } from 'virtual:sansolea/forms'
 import publish from './publish.js?url'
+import session from './session.js?url'
 
 // Always the latest version: its fixes and news arrive on their own, at the cost of some
 // change breaking something for a while. Without `integrity`, which would block every release.
 // What this page adds must never keep the CMS from opening: if Sveltia changes, it is left out.
 const SVELTIA = 'https://unpkg.com/@sveltia/cms/dist/sveltia-cms.js'
 const lang = site.forms[0]?.lang ?? 'es'
+// Google or a code by mail besides GitHub (docs/cms.md, «Entrar sin GitHub»).
+const access = Boolean(site.access)
 ---
 <!doctype html>
 <html lang={lang}>
@@ -16,6 +19,7 @@ const lang = site.forms[0]?.lang ?? 'es'
   <meta name="robots" content="noindex">
   <title>CMS · {site.project ?? site.site}</title>
   <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
+  {access && <script is:inline src={session}></script>}
   <script is:inline src={SVELTIA}></script>
   <script is:inline>
     // Adds the project's panels to the Sveltia CMS menu (Forms, Mail). The panels
@@ -36,6 +40,8 @@ const lang = site.forms[0]?.lang ?? 'es'
           console.error(`${page.id} panel left out of the menu (open /admin/${page.id}/)`, error)
         }
       }
+      // Session of the site: the CMS starts with its own server instead of GitHub's (session.js).
+      if (window.soleaCms) CMS.init({ config: window.soleaCms })
     }
 
     if (window.CMS) register()

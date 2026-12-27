@@ -1,5 +1,6 @@
 // Mail of a publication that failed: one per commit. What the person can fix goes to whoever
 // saved the change; the rest, to whoever maintains the site.
+import { commitAuthor } from '../access/people.ts'
 import { DeliveryError } from '../mail/index.ts'
 import { escapeHtml } from '../forms/render.ts'
 import { validAddress } from '../forms/mime.ts'
@@ -89,6 +90,9 @@ export async function sendNotices ({ env, db, manifest, mailer, now }: NoticeCon
     const run = await db.prepare(`UPDATE publish_runs SET notice = 'sending', notice_fault = fault, notice_at = ?1, notice_attempts = notice_attempts + 1
       WHERE sha = ?2 AND ${DUE} AND fault IS NOT NULL RETURNING *`).bind(now(), sha).first<RunRow>()
     if (!run) continue
+    // Saved without a GitHub account: the commit belongs to the site's token, not to who wrote it.
+    const saved = await commitAuthor(db, sha).catch(() => null)
+    if (saved) Object.assign(run, { email: saved.email, author: saved.name || saved.email })
     let to = recipients(manifest, run)
     const finish = (state: 'pending' | 'sent' | 'failed') => db.prepare("UPDATE publish_runs SET notice = ?2, notice_to = ?3, notice_at = ?4 WHERE sha = ?1 AND notice = 'sending'").bind(sha, state, to.join(', '), now()).run()
     const again = run.notice_attempts < ATTEMPTS ? 'pending' as const : 'failed' as const

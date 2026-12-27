@@ -1,5 +1,5 @@
 // /api/publish/*: what the notice in /admin/ reads and the bell the CI rings.
-import { adminRepo, authorize } from '../forms/admin.ts'
+import { adminRepo, authorize, isEditor } from '../forms/admin.ts'
 import { FormsError, jsonResponse } from '../forms/http.ts'
 import { requireDatabase } from '../forms/store.ts'
 import { recipients, sendNotices } from './notice.ts'
@@ -28,10 +28,11 @@ export async function publishRoute ({ request, env, ctx, path, manifest, mailer,
   if (path !== 'admin/status') throw new FormsError('not_found', 404)
   // Same people as the other panels.
   const actor = await authorize(request, env, { manifest, fetch, now })
-  if (actor !== 'github') throw new FormsError('forbidden', 403)
+  if (!isEditor(actor)) throw new FormsError('forbidden', 403)
   if (request.method !== 'GET') return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET' })
   const db = requireDatabase(env)
-  const credential = request.headers.get('authorization')!.split(/\s+/)[1]!
+  // GitHub only knows the person's token if they came in with it.
+  const credential = actor === 'github' ? request.headers.get('authorization')!.split(/\s+/)[1]! : env.CMS_GITHUB_TOKEN ?? ''
   const [rows, found] = await Promise.all([latestRuns(db), evidence(manifest, adminRepo(env, manifest)!, credential, fetch)])
   const { record, ...status } = publishStatus(rows, found, now())
   if (record) {

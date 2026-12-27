@@ -1,7 +1,7 @@
 // Why a change saved in the CMS was not published, and what to improve in what was. Sveltia shows
 // in its toolbar whether the site is being built, updated or failed; this only appears when there
 // is something to explain, and never repeats that state.
-// Same session as the panels: the GitHub token the CMS keeps in localStorage (same origin).
+// Same session as the panels: the one the CMS keeps in localStorage (same origin).
 
 // Wrapped: a global of this script would hide the browser's or Sveltia's own.
 ;(() => {

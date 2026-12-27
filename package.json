@@ -51,6 +51,7 @@
     "./astro/client/track": "./src/astro/client/track.ts",
     "./astro/admin/index.astro": "./src/astro/admin/index.astro",
     "./astro/admin/forms.astro": "./src/astro/admin/forms.astro",
+    "./astro/admin/login.astro": "./src/astro/admin/login.astro",
     "./astro/admin/mail.astro": "./src/astro/admin/mail.astro",
     "./astro/schema": {
       "types": "./dist/astro/seo/jsonld.d.ts",

@@ -49,7 +49,9 @@ const T = {
     driveOpen: 'Abrir en Drive',
     drivePending: 'Drive: pendiente de subir',
     purged: 'Ya no está guardado en la web',
-    signin: 'Entra en el CMS con GitHub para ver los formularios.',
+    signin: 'Entra en el panel para ver los formularios.',
+    enter: 'Entrar',
+    signout: 'Cerrar sesión',
     openCms: 'Abrir el CMS',
     denied: 'Tu cuenta de GitHub no tiene permiso de escritura en el repositorio de esta web.',
     unavailable: 'Los formularios de esta web no responden ahora.',
@@ -172,7 +174,9 @@ const T = {
     driveOpen: 'Open in Drive',
     drivePending: 'Drive: upload pending',
     purged: 'No longer stored on the site',
-    signin: 'Sign in to the CMS with GitHub to see the forms.',
+    signin: 'Sign in to the panel to see the forms.',
+    enter: 'Sign in',
+    signout: 'Sign out',
     openCms: 'Open the CMS',
     denied: 'Your GitHub account has no write access to the repository of this site.',
     unavailable: 'The forms of this site are not answering right now.',
@@ -382,7 +386,8 @@ function framedElsewhere () {
   }
 }
 
-// The CMS keeps its GitHub session in localStorage (Sveltia, same origin).
+// The CMS keeps its session in localStorage (Sveltia, same origin): a GitHub token or, on a site
+// with `access`, one of the site.
 function githubToken () {
   try {
     const user = JSON.parse(localStorage.getItem('sveltia-cms.user') || 'null')
@@ -621,10 +626,10 @@ function banners () {
   if (summary.attention) list.push(h('div', { class: 'alert alert-warning', role: 'status' }, T.attentionBanner(summary.attention)))
   if (summary.unconfigured) {
     list.push(h('div', { class: 'alert alert-warning alert-dismissible', role: 'status' }, h('span', {}, T.unconfiguredBanner(summary.unconfigured)),
-      h('a', { class: 'button primary', href: '/admin/mail/' }, T.openMail)))
+      limited() ? null : h('a', { class: 'button primary', href: '/admin/mail/' }, T.openMail)))
   }
   const google = summary.google
-  if (google?.configured && google.default && (!summary.mailOwner || summary.mailOwner === google.default)) {
+  if (!limited() && google?.configured && google.default && (!summary.mailOwner || summary.mailOwner === google.default)) {
     const grant = google.grants.find(item => item.ref === google.default)
     const connected = Boolean(grant)
     const key = grant && JSON.stringify([grant.ref, grant.account, grant.created_at])
@@ -648,6 +653,17 @@ function banners () {
       h('button', { type: 'button', class: 'button icon-button', 'aria-label': T.dismiss, title: T.dismiss, onclick: () => { state.notice = null; render() } }, icon(ICONS.close))))
   }
   return list
+}
+
+// Whoever only attends the forms cannot delete, discard, resend nor touch the mail account.
+const limited = () => state.summary.actor === 'forms'
+
+// They never see the CMS, where the button to sign out is.
+async function signOut () {
+  const token = githubToken()
+  try { localStorage.removeItem('sveltia-cms.user') } catch {}
+  await fetch('/api/access/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => {})
+  location.replace('/admin/login/')
 }
 
 function toolbar () {
@@ -674,7 +690,8 @@ function toolbar () {
   return h('header', { class: 'toolbar forms-toolbar' },
     h('h1', {}, T.title),
     h('div', { class: 'tabs', role: 'tablist' }, tabs),
-    h('button', { type: 'button', class: 'button icon-button', title: T.refresh, 'aria-label': T.refresh, onclick: () => refresh(), disabled: state.busy }, icon(ICONS.refresh)))
+    h('button', { type: 'button', class: 'button icon-button', title: T.refresh, 'aria-label': T.refresh, onclick: () => refresh(), disabled: state.busy }, icon(ICONS.refresh)),
+    limited() ? h('button', { type: 'button', class: 'button', onclick: signOut }, T.signout) : null)
 }
 
 // One pending timer per input; the value is read from settings() when it fires.
@@ -719,7 +736,7 @@ function tableBar () {
       })),
     toggle('sort'), toggle('filter'), toggle('group'),
     h('span', { class: 'spacer' }),
-    selected ? h('button', { type: 'button', class: 'button danger', disabled: state.busy, onclick: () => deleteMany([...state.selection]) }, icon(ICONS.remove), T.deleteSelected(selected)) : null,
+    selected && !limited() ? h('button', { type: 'button', class: 'button danger', disabled: state.busy, onclick: () => deleteMany([...state.selection]) }, icon(ICONS.remove), T.deleteSelected(selected)) : null,
     h('details', { class: 'export-actions', onkeydown: event => {
       if (event.key !== 'Escape' || !event.currentTarget.open) return
       event.stopPropagation()
@@ -906,7 +923,7 @@ function tablePane () {
       h('input', { type: 'checkbox', checked, 'aria-label': T.selectRow, onclick: event => toggleRow(item.id, event.target.checked, event.shiftKey) })),
     columns.map(col => cell(item, col)),
     h('td', { class: 'col-actions', onclick: event => event.stopPropagation() },
-      h('button', { type: 'button', class: 'button icon-button danger', title: T.deleteRow, 'aria-label': T.deleteRow, disabled: state.busy || busyRow(item), onclick: () => deleteMany([item.id]) }, icon(ICONS.remove)))))
+      limited() ? null : h('button', { type: 'button', class: 'button icon-button danger', title: T.deleteRow, 'aria-label': T.deleteRow, disabled: state.busy || busyRow(item), onclick: () => deleteMany([item.id]) }, icon(ICONS.remove)))))
   }
   const content = state.loading && !state.items.length
     ? h('div', { class: 'loader delayed', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }))
@@ -941,9 +958,9 @@ function jobCard (job) {
     actionable && job.reason !== 'discarded'
       ? h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'button primary', disabled: state.busy || state.summary.provider === 'hold', title: state.summary.provider === 'hold' ? T.holdBanner : undefined, onclick: () => releaseJob(job) }, releaseLabel),
-        h('button', { type: 'button', class: 'button', disabled: state.busy, onclick: () => confirm(T.discardConfirm) && act(`jobs/${job.id}/discard`) }, review ? T.spam : T.discard))
+        limited() ? null : h('button', { type: 'button', class: 'button', disabled: state.busy, onclick: () => confirm(T.discardConfirm) && act(`jobs/${job.id}/discard`) }, review ? T.spam : T.discard))
       : null,
-    resend?.job === job.id ? h('div', { class: 'actions' },
+    resend?.job === job.id && !limited() ? h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'button', disabled: state.busy, onclick: () => {
         const files = state.detail.files.length ? `\n\n${T.resendFilePolicy}${resend.missingFiles ? ` ${T.resendFilesMissing}` : ''}` : ''
         if (!confirm(T.resendConfirm(resend.account, job.recipients.join(', ')) + files)) return
@@ -960,7 +977,7 @@ function labelEditor (label = null) {
   h('input', { class: 'input', name: 'name', 'aria-label': T.labelName, placeholder: T.labelName, value: label?.name || '', maxlength: 80, required: true }),
   h('input', { class: 'input', type: 'color', name: 'color', 'aria-label': T.labelColor, value: label?.color || '#1268b3' }),
   h('button', { type: 'submit', class: 'button', disabled: state.busy }, label ? T.save : T.addLabel),
-  label ? h('button', { type: 'button', class: 'button icon-button danger', 'aria-label': T.deleteLabel, title: T.deleteLabel, disabled: state.busy, onclick: () => {
+  label && !limited() ? h('button', { type: 'button', class: 'button icon-button danger', 'aria-label': T.deleteLabel, title: T.deleteLabel, disabled: state.busy, onclick: () => {
     if (confirm(T.deleteLabelConfirm(label.name))) act(`labels/${label.id}/delete`)
   } }, icon(ICONS.remove)) : null)
 }
@@ -1016,7 +1033,7 @@ function detailPane () {
     organizationPane(detail),
     h('h3', {}, T.delivery),
     detail.jobs.map(jobCard),
-    h('div', { class: 'actions danger-zone' },
+    limited() ? null : h('div', { class: 'actions danger-zone' },
       h('button', { type: 'button', class: 'button danger', disabled: state.busy || busy, onclick: () => confirm(T.deleteConfirm) && act(`submissions/${detail.id}/delete`, { deleted: true }) }, T.delete)))
 }
 
@@ -1042,7 +1059,8 @@ function render () {
 
 function fail (error) {
   if (error.name === 'AbortError') return
-  if (error.code === 'signin') return fullScreenMessage(T.signin, h('a', { class: 'button primary', href: '/admin/', target: '_top' }, T.openCms))
+  if (error.code === 'session_expired') try { localStorage.removeItem('sveltia-cms.user') } catch {}
+  if (error.code === 'signin' || error.code === 'session_expired') return fullScreenMessage(T.signin, h('a', { class: 'button primary', href: '/admin/', target: '_top' }, T.enter))
   if (error.status === 401) return fullScreenMessage(T.denied, h('a', { class: 'button', href: '/admin/', target: '_top' }, T.openCms))
   if (error.code === 'not_enabled' || error.code === 'not_found') return fullScreenMessage(T.notEnabled)
   if (!state.summary) return fullScreenMessage(T.unavailable)

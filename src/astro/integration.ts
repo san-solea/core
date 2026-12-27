@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { datePairs } from './admin/rules.ts'
+import { accessOf } from './cms-paths.ts'
 import { runSeoBuild } from './seo/build.ts'
 import type { Logger, SeoOptions } from './seo/build.ts'
 
@@ -82,9 +83,11 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         const root = fileURLToPath(config.root.href)
         const file = resolve(root, options.forms ?? 'src/forms.ts')
         const mirror = mirrorOf(root)
+        // What the CMS may write when it is entered without GitHub (`access` in defineSite).
+        const access = JSON.stringify(accessOf(root))
         const manifest = mirror
-          ? `buildManifest({ ...site, origins: [...new Set([...(site.origins ?? []), 'https://' + site.site, ...${JSON.stringify(mirror.origins)}])] })`
-          : 'buildManifest(site)'
+          ? `buildManifest({ ...site, origins: [...new Set([...(site.origins ?? []), 'https://' + site.site, ...${JSON.stringify(mirror.origins)}])] }, ${access})`
+          : `buildManifest(site, ${access})`
         updateConfig({
           vite: {
             // `<Form>` is shipped as source: Vite must compile it (and resolve the virtual module).
@@ -107,6 +110,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         // Keeps the Worker in the build even when every page is prerendered (see endpoint.ts).
         injectRoute({ pattern: '/api/forms/[...path]', entrypoint: 'sansolea/astro/endpoint', prerender: false })
         injectRoute({ pattern: '/admin', entrypoint: 'sansolea/astro/admin/index.astro', prerender: true })
+        injectRoute({ pattern: '/admin/login', entrypoint: 'sansolea/astro/admin/login.astro', prerender: true })
         injectRoute({ pattern: '/admin/forms', entrypoint: 'sansolea/astro/admin/forms.astro', prerender: true })
         injectRoute({ pattern: '/admin/mail', entrypoint: 'sansolea/astro/admin/mail.astro', prerender: true })
       }

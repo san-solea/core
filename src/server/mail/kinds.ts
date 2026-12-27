@@ -33,3 +33,4 @@ registerMailKind({ id: 'commerce.merchant', group: 'commerce', es: 'Avisos de pe
 registerMailKind({ id: 'commerce.buyer', group: 'commerce', es: 'Correos al comprador (confirmación, envío, factura)', en: 'Buyer mail (confirmation, shipping, invoice)' })
 registerMailKind({ id: DRIVE_KIND, group: 'files', gmailOnly: true, es: 'Archivos en Drive (formularios y copia de facturas)', en: 'Files in Drive (form files and invoice copies)' })
 registerMailKind({ id: 'publish.notice', es: 'Avisos del CMS: un cambio que no se ha publicado', en: 'CMS notices: a change that was not published' })
+registerMailKind({ id: 'access.code', es: 'Códigos para entrar en el panel', en: 'Codes to sign in to the panel' })

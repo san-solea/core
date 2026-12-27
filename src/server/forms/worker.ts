@@ -1,6 +1,8 @@
 /* global FixedLengthStream */
 import type { Connect, Env, Fetch, FormJobContent, FormSpec, Manifest, MessageLead, Now, ParsedSubmission, SubmissionRow, WaitContext } from '../types.ts'
 import type { Mailer } from '../mail/index.ts'
+import { cmsRoute } from '../access/cms.ts'
+import { accessRoute } from '../access/routes.ts'
 import { admin, pruneSubmissions } from './admin.ts'
 import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { relayCallback } from './grants.ts'
@@ -202,7 +204,7 @@ async function confirmationAllowed (db: D1Database, manifest: Manifest, email: s
   return await hitRate(db, `c:site:${manifest.site}`, time, CONFIRM_RATE.windowMs) <= CONFIRM_RATE.perSite
 }
 
-// Returns { fetch, scheduled }. `fetch` answers /api/forms/*, /api/mail/* and /api/publish/*; compose it in
+// Returns { fetch, scheduled }. `fetch` answers /api/forms/*, /api/mail/*, /api/publish/*, /api/access/* and /api/cms/*; compose it in
 // the project Worker before commerce/ASSETS. `enrichers` maps a spec's
 // `enrich.type` to a function (commerce/quote-request.js); the rest exist for tests.
 // `connect` replaces cloudflare:sockets (SMTP) in tests.
@@ -219,6 +221,8 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
         if (path.startsWith('/api/forms/admin/')) return await admin({ request, env, ctx, path: path.slice('/api/forms/admin/'.length), manifest, providers, fetch: send, now })
         if (path.startsWith('/api/mail/admin/')) return await mailAdmin({ request, env, ctx, path: path.slice('/api/mail/admin/'.length), manifest, mailer: providers, fetch: send, now })
         if (path.startsWith('/api/publish/')) return await publishRoute({ request, env, ctx, path: path.slice('/api/publish/'.length), manifest, mailer: providers, fetch: send, now })
+        if (path.startsWith('/api/access/')) return await accessRoute({ request, env, ctx, path: path.slice('/api/access/'.length), manifest, mailer: providers, now })
+        if (path.startsWith('/api/cms/')) return await cmsRoute({ request, env, ctx, path: path.slice('/api/cms/'.length), manifest, fetch: send, now })
         if (path === '/api/forms/google/relay' && request.method === 'GET') return relayCallback({ request, env })
         return jsonResponse({ result: 'error', error: 'not_found' }, 404)
       } catch (error) {

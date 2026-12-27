@@ -1,7 +1,7 @@
 // Admin API of the site mail («Correo» page): accounts, a test send per
 // account, the route of each kind of mail and the release of notices that
 // waited for an account. Same people as the forms panel (GitHub push access).
-import { authorize, releaseOrDiscard } from '../forms/admin.ts'
+import { authorize, isEditor, releaseOrDiscard } from '../forms/admin.ts'
 import { WAIT_UNTIL_MS, dispatch } from '../forms/dispatch.ts'
 import { UNCONFIGURED } from '../forms/delivery.ts'
 import { FormsError, jsonResponse } from '../forms/http.ts'
@@ -142,7 +142,7 @@ async function releasePending ({ db, env, ctx, mailer, manifest, now }: AdminCon
 export async function mailAdmin ({ request, env, ctx, path, manifest, mailer, fetch, now }: Omit<AdminContext, 'db'> & { request: Request, ctx?: WaitContext | null, path: string, fetch: Fetch }) {
   const actor = await authorize(request, env, { manifest, fetch, now })
   // Accounts and credentials are a person's decision, never an automation's.
-  if (actor !== 'github') throw new FormsError('forbidden', 403)
+  if (!isEditor(actor)) throw new FormsError('forbidden', 403)
   const db = requireDatabase(env)
   const method = request.method
   if (method === 'GET' && path === 'summary') return jsonResponse(await summary(db, env))

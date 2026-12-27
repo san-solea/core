@@ -33,6 +33,8 @@ export interface Env {
   MAIL_CLOUDFLARE?: string
   MAIL_FALLBACK?: string
   MAIL_SHARED?: string
+  // Writes in the site's repository for whoever enters /admin/ without a GitHub account.
+  CMS_GITHUB_TOKEN?: string
   COMMERCE_NOTIFY_ACCOUNT?: string
   SANSOUL_PROXY_SECRET?: string
 }
@@ -86,6 +88,15 @@ export interface PublishSpec {
   branch?: string
 }
 
+// Entering /admin/ with Google or a code by mail (server/access/): what the CMS may write.
+export interface AccessSpec {
+  branch: string
+  // Folders (ending in `/`) and files of the CMS configuration.
+  paths: string[]
+  // Formats of its collections that would otherwise be taken for code (`yml`, `mdx`…).
+  extensions: string[]
+}
+
 export interface Manifest {
   version: number
   site: string
@@ -93,6 +104,7 @@ export interface Manifest {
   repo?: string
   origins?: string[]
   publish?: PublishSpec
+  access?: AccessSpec
   // `<page>#<form id>` (or `*#<form id>` for any page) → spec reference.
   forms: Record<string, string>
   specs: Record<string, FormSpec>

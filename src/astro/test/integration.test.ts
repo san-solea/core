@@ -31,7 +31,7 @@ test('injects the admin panels and an on-demand route that keeps the Worker', ()
     updateConfig: () => {},
     injectRoute: route => routes.push(route)
   })
-  assert.deepEqual(routes.map(route => route.pattern), ['/api/forms/[...path]', '/admin', '/admin/forms', '/admin/mail'])
+  assert.deepEqual(routes.map(route => route.pattern), ['/api/forms/[...path]', '/admin', '/admin/login', '/admin/forms', '/admin/mail'])
   const [api, ...admin] = routes
   // Without one on-demand route, a fully prerendered site builds no Worker.
   assert.deepEqual(api, { pattern: '/api/forms/[...path]', entrypoint: 'sansolea/astro/endpoint', prerender: false })

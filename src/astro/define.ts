@@ -1,5 +1,5 @@
 import { MANIFEST_VERSION, ANY_PAGE, formKey, validateManifest } from '../server/forms/manifest.ts'
-import type { ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec } from '../server/types.ts'
+import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec } from '../server/types.ts'
 
 // A field as the project declares it: the first part is what the server
 // validates; the rest only feeds the `<Form>` component and never reaches the Worker.
@@ -34,6 +34,8 @@ export interface SiteDefinition {
   origins?: string[]
   // Who is told when a change saved in the CMS is not published (docs/cms.md).
   publish?: PublishSpec
+  // Google or a code by mail to enter /admin/, besides GitHub (docs/cms.md, «Entrar sin GitHub»).
+  access?: boolean
   forms: FormDefinition[]
 }
 
@@ -48,7 +50,8 @@ export function defineSite (site: SiteDefinition): SiteDefinition {
 
 // Builds the manifest the Worker enforces. Recipients, account and confirmation
 // live only here; `validateManifest` makes a bad definition break the build.
-export function buildManifest (definition: SiteDefinition): Manifest {
+// `access`: what the CMS configuration lets write, worked out by the integration.
+export function buildManifest (definition: SiteDefinition, access: AccessSpec | null = null): Manifest {
   const forms: Record<string, string> = {}
   const specs: Record<string, FormSpec> = {}
   for (const form of definition.forms) {
@@ -67,6 +70,7 @@ export function buildManifest (definition: SiteDefinition): Manifest {
     forms[formKey(ANY_PAGE, form.id)] = form.id
   }
   const { site, project, repo, origins, publish } = definition
+  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`')
   return validateManifest({
     version: MANIFEST_VERSION,
     site,
@@ -74,6 +78,7 @@ export function buildManifest (definition: SiteDefinition): Manifest {
     ...(repo === undefined ? {} : { repo }),
     ...(origins === undefined ? {} : { origins }),
     ...(publish === undefined ? {} : { publish }),
+    ...(definition.access ? { access: access! } : {}),
     forms,
     specs
   })

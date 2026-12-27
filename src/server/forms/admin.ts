@@ -1,10 +1,12 @@
 // Admin API of the forms module: the project panel (people, GitHub session of
 // the CMS) and automations (Bearer FORMS_ADMIN_TOKEN) use the same routes.
+import { finishGoogle } from '../access/google.ts'
+import { SESSION, sessionPerson } from '../access/people.ts'
 import { hasPushAccess } from '../edge/github-access.ts'
 import { LABEL_ID, LABELS_SQL, labels, readAnnotation, saveAnnotation, saveLabel } from './annotations.ts'
 import { WAIT_UNTIL_MS, dispatch, purgeFiles } from './dispatch.ts'
 import { FormsError, jsonResponse, jsonTextResponse, timingSafeEqual } from './http.ts'
-import { connectRef, finishConnect, googleConfigured, listGrants, startConnect } from './grants.ts'
+import { connectRef, finishConnect, googleConfigured, listGrants, startConnect, stateKind } from './grants.ts'
 import { safeFileName } from './intake.ts'
 import { loadSubmission, queueResend, replaceReleasedJob, requireDatabase, resolveHeld } from './store.ts'
 import { UNCONFIGURED, resolveRelease } from './delivery.ts'
@@ -65,9 +67,15 @@ export function adminRepo (env: Env, manifest: Pick<Manifest, 'repo'>) {
   return /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : ''
 }
 
-// Returns 'token' (automation) or 'github' (a person with push access to the
-// site repository, the same permission the CMS needs to publish).
-export async function authorize (request: Request, env: Env, { manifest, fetch, now }: AuthOptions) {
+// 'token': automation. 'github': a person with push access to the site repository, the same
+// permission the CMS needs to publish. 'editor' and 'forms': a person of the site's own list
+// (server/access/), with everything or with only what the forms receive.
+export type Actor = 'token' | 'github' | 'editor' | 'forms'
+
+// Someone who may change the site: the CMS, the mail accounts and deleting data.
+export const isEditor = (actor: Actor): boolean => actor === 'github' || actor === 'editor'
+
+export async function authorize (request: Request, env: Env, { manifest, fetch, now }: AuthOptions): Promise<Actor> {
   const header = request.headers.get('authorization') || ''
   const [, scheme, credential] = header.match(/^(Bearer|GitHub)\s+(\S{20,400})$/i) || []
   if (!scheme) throw new FormsError('unauthorized', 401)
@@ -75,6 +83,10 @@ export async function authorize (request: Request, env: Env, { manifest, fetch, 
     const token = env.FORMS_ADMIN_TOKEN
     if (typeof token === 'string' && token.length >= 32 && timingSafeEqual(credential, token)) return 'token'
     throw new FormsError('unauthorized', 401)
+  }
+  if (SESSION.test(credential)) {
+    if (!manifest.access) throw new FormsError('unauthorized', 401)
+    return (await sessionPerson(requireDatabase(env), credential, now())).role
   }
   const repo = adminRepo(env, manifest)
   if (!repo) throw new FormsError('admin_repo_unset', 503)
@@ -577,7 +589,7 @@ export async function releaseOrDiscard ({ db, env, mailer, manifest, id, action,
 
 export async function admin ({ request, env, ctx, path, manifest, providers, fetch, now }: AdminOptions) {
   // Google redirects the browser here: the signed state is the credential.
-  if (path === 'google/callback' && request.method === 'GET') return finishConnect({ request, env, fetch, now })
+  if (path === 'google/callback' && request.method === 'GET') return await (stateKind(request) === 'access' ? finishGoogle({ request, env, manifest, fetch, now }) : finishConnect({ request, env, fetch, now }))
   const actor = await authorize(request, env, { manifest, fetch, now })
   const db = requireDatabase(env)
   const kv = env.FORMS_FILES
@@ -586,7 +598,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   if (actor === 'token' && !(method === 'POST' && (path === 'dispatch' || path === 'retention' || path.startsWith('jobs/')))) throw new FormsError('forbidden', 403)
   const url = new URL(request.url)
   if (path === 'google/connect' && method === 'POST') {
-    if (actor !== 'github') throw new FormsError('forbidden', 403)
+    if (!isEditor(actor)) throw new FormsError('forbidden', 403)
     return jsonResponse(await startConnect({ request, env, now, origins: manifest.origins }))
   }
   const submission = path.match(/^submissions\/([A-Za-z0-9-]{16,64})(?:\/(delete|annotation|files\/(\d{1,2})))?$/)
@@ -603,6 +615,9 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
     throw new FormsError('not_found', 404)
   }
   if (method !== 'POST') return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET, POST' })
+  // Whoever only attends the forms notes, labels and lets through what is under review. Nothing
+  // that deletes: discarding a notice also deletes its files.
+  if (actor === 'forms' && !(submission?.[2] === 'annotation' || path === 'labels' || path === 'dispatch' || /^jobs\/[^/]+\/release$/.test(path))) throw new FormsError('forbidden', 403)
 
   if (submission?.[2] === 'annotation' || path === 'labels') {
     if (Number(request.headers.get('content-length') || 0) > 32768) throw new FormsError('payload_too_large', 413)
@@ -644,7 +659,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
     const [, id, channel, action] = job
     let submissionId: string | null = id.split(':')[0]
     if (action === 'resend') {
-      if (actor !== 'github') throw new FormsError('forbidden', 403)
+      if (!isEditor(actor)) throw new FormsError('forbidden', 403)
       submissionId = await resendOwner({ db, env, manifest, mailer: providers, source: id, request, now })
     } else {
       if (!await releaseOrDiscard({ db, env, mailer: providers, manifest, id, action: action as 'release' | 'discard', now })) throw new FormsError('job_not_held', 409)

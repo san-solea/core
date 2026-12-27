@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
+import { access } from './access.ts'
 import { create, deploy, eject, migrate, update } from './commands.ts'
 import { importForms } from './history.ts'
 import { lighthouse } from './lighthouse.ts'
@@ -32,6 +33,11 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
   solea import-forms --from <ID de D1> [--from-account ID] [--form antiguo=nuevo]… [--all] [--apply]
       Copia lo recibido por los formularios de la web anterior (SanSoul o Soleá) para verlo en el panel.
       No reenvía nada. Al repetir solo entra lo que no se copió antes; --all lo repasa entero.
+  solea access [list]
+  solea access add <correo>… [--role editor|forms] [--name "Nombre"]
+  solea access remove <correo>…
+      Quién entra en /admin/ con Google o con un código por correo, sin GitHub: «editor», todo el panel;
+      «forms», solo ver y atender los formularios. Necesita \`access: true\` en src/forms.ts.
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.
@@ -85,6 +91,7 @@ async function main (argv: string[]): Promise<number> {
       from: { type: 'string' },
       'from-account': { type: 'string' },
       form: { type: 'string', multiple: true },
+      role: { type: 'string' },
       all: { type: 'boolean' },
       'catch-up': { type: 'boolean' },
       rollback: { type: 'boolean' },
@@ -141,6 +148,9 @@ async function main (argv: string[]): Promise<number> {
     }
     case 'import-forms':
       await importForms(readProject(), { from: values.from ?? '', fromAccount: values['from-account'], forms: values.form, all: values.all, apply: values.apply })
+      return 0
+    case 'access':
+      await access(readProject(), positionals[0], positionals.slice(1), { role: values.role, name: values.name })
       return 0
     case 'migrate':
       await migrate(readProject(), { local: values.local })
