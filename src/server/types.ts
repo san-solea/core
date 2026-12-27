@@ -34,7 +34,10 @@ export interface Env {
   MAIL_FALLBACK?: string
   MAIL_SHARED?: string
   // Writes in the site's repository for whoever enters /admin/ without a GitHub account.
+  // Fixed, or asked of the agency's broker with this site's key (access/token.ts).
   CMS_GITHUB_TOKEN?: string
+  CMS_TOKEN_URL?: string
+  CMS_TOKEN_KEY?: string
   COMMERCE_NOTIFY_ACCOUNT?: string
   SANSOUL_PROXY_SECRET?: string
 }

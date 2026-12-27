@@ -9,7 +9,9 @@ Sveltia en `/admin/` necesita el repositorio y la rama correctos, el relay de au
 Quien edita la web o solo atiende los formularios puede entrar en `/admin/` con un código que le llega por correo o con su cuenta de Google. GitHub sigue valiendo para quien ya lo usa. Es opcional por sitio:
 
 1. `access: true` en `defineSite` (`src/forms.ts`). `config.yml` necesita carpetas concretas en `folder`, `file` y `media_folder`: son lo único que se podrá escribir.
-2. Un token de GitHub en el secreto `CMS_GITHUB_TOKEN` del Worker, declarado con `bindings.secret()`: limitado a este repositorio, con `Contents: write` y `Actions: read`. No uses uno que alcance otros repositorios: quien administre la cuenta de Cloudflare de la web podría leerlo.
+2. Con qué se escribe en GitHub, declarado en `cloudflare.config.ts`:
+   - **Una agencia con varias webs:** `CMS_TOKEN_URL` (`bindings.text()`) y `CMS_TOKEN_KEY` (`bindings.secret()`). El Worker de la agencia le da un token de una hora que solo alcanza este repositorio. Se monta una vez: `workers/access/README.md` en el repositorio del motor.
+   - **Una sola web:** un token de GitHub en `CMS_GITHUB_TOKEN` (`bindings.secret()`), limitado a este repositorio, con `Contents: write` y `Actions: read`. No uses uno que alcance otros: quien administre la cuenta de Cloudflare de la web podría leerlo.
 3. Publica (trae la migración `0014_access.sql`) y da de alta a cada persona:
 
 ```bash

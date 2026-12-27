@@ -1,5 +1,6 @@
 // /api/publish/*: what the notice in /admin/ reads and the bell the CI rings.
 import { adminRepo, authorize, isEditor } from '../forms/admin.ts'
+import { cmsToken } from '../access/token.ts'
 import { FormsError, jsonResponse } from '../forms/http.ts'
 import { requireDatabase } from '../forms/store.ts'
 import { recipients, sendNotices } from './notice.ts'
@@ -32,8 +33,9 @@ export async function publishRoute ({ request, env, ctx, path, manifest, mailer,
   if (request.method !== 'GET') return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET' })
   const db = requireDatabase(env)
   // GitHub only knows the person's token if they came in with it.
-  const credential = actor === 'github' ? request.headers.get('authorization')!.split(/\s+/)[1]! : env.CMS_GITHUB_TOKEN ?? ''
-  const [rows, found] = await Promise.all([latestRuns(db), evidence(manifest, adminRepo(env, manifest)!, credential, fetch)])
+  const repo = adminRepo(env, manifest)!
+  const credential = actor === 'github' ? request.headers.get('authorization')!.split(/\s+/)[1]! : await cmsToken(env, repo, fetch, now).catch(() => '')
+  const [rows, found] = await Promise.all([latestRuns(db), evidence(manifest, repo, credential, fetch)])
   const { record, ...status } = publishStatus(rows, found, now())
   if (record) {
     await recordFound(db, { sha: record.sha, state: 'failed', fault: 'system', cms: 1, author: record.author, email: record.email, issues: '[]', stage: 'execution', detail: '', updated_at: now() })

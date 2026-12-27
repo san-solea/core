@@ -1,0 +1,15 @@
+{
+  // Se publica en la cuenta de Cloudflare de la agencia, nunca en la de un cliente.
+  "name": "acceso",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    // Sitios a los que puede devolver la entrada con Google: nombres exactos o «*.cuenta.workers.dev».
+    "FORMS_OAUTH_RELAY_HOSTS": "*.seacomoseo.workers.dev",
+    // {"organizacion/repositorio": 2} deja sin valor la primera clave de ese sitio.
+    "KEY_VERSIONS": "{}"
+  }
+}
