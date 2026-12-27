@@ -4,6 +4,30 @@ El blog vive en `src/content/blog/`. Mantén los campos, tipos y fechas de `src/
 
 Sveltia en `/admin/` necesita el repositorio y la rama correctos, el relay de autenticación autorizado y permiso de escritura. Prueba ediciones en una rama aislada con destino revisado.
 
+## Entrar sin GitHub
+
+Quien edita la web o solo atiende los formularios puede entrar en `/admin/` con un código que le llega por correo o con su cuenta de Google. GitHub sigue valiendo para quien ya lo usa. Es opcional por sitio:
+
+1. `access: true` en `defineSite` (`src/forms.ts`). `config.yml` necesita carpetas concretas en `folder`, `file` y `media_folder`: son lo único que se podrá escribir.
+2. Un token de GitHub en el secreto `CMS_GITHUB_TOKEN` del Worker, declarado con `bindings.secret()`: limitado a este repositorio, con `Contents: write` y `Actions: read`. No uses uno que alcance otros repositorios: quien administre la cuenta de Cloudflare de la web podría leerlo.
+3. Publica (trae la migración `0014_access.sql`) y da de alta a cada persona:
+
+```bash
+solea access add ana@ejemplo.com --name Ana          # todo el panel
+solea access add luis@ejemplo.com --role forms       # solo ver y atender los formularios
+solea access remove ana@ejemplo.com                  # deja de entrar al momento
+solea access list
+```
+
+- **Código por correo:** sale con la cuenta de `/admin/mail/` (se puede elegir otra para «Códigos para entrar en el panel»). En el plan Free de Cloudflare solo llega a direcciones verificadas en la cuenta: verifica la de cada persona o usa otra cuenta de envío.
+- **Google:** aparece si el sitio tiene `FORMS_GOOGLE_CLIENT_ID` y `FORMS_GOOGLE_CLIENT_SECRET`. Usa la misma dirección de vuelta que «Conectar Gmail», así que no hay que registrar otra. Una aplicación de Google sin verificar admite 10 dominios; para más, un solo relé (`FORMS_GOOGLE_REDIRECT`).
+- **`forms`** ve los envíos, los etiqueta, los anota y da por buenos los que están en revisión. No borra, no descarta, no ve el correo ni el CMS.
+- **`editor`** tiene todo el panel, pero solo escribe en las carpetas y archivos de `config.yml`, nunca código, workflows ni esa configuración.
+
+El navegador recibe una sesión de este sitio (30 días, en la D1 solo su hash), nunca un token de GitHub: Sveltia habla con `/api/cms/`, que reenvía a GitHub lo que necesita de este repositorio y rechaza lo demás. Los commits salen a nombre del token; quién guardó cada uno queda en la tabla `admin_commits`, y a esa persona le llega el aviso si su cambio no se publica. Los correos de las personas no se escriben en el repositorio.
+
+Si Sveltia empieza a pedir algo nuevo a GitHub, el puente responde `cms_forbidden`: revisa `src/server/access/cms.ts` y `graphql.ts` del paquete. Entrar con GitHub no pasa por ahí.
+
 ## Que el cliente no pueda romper nada
 
 Quien edita en el CMS no ve la consola ni puede arreglar una plantilla. Al crear o cambiar una colección:
@@ -85,4 +109,4 @@ Un sitio anterior necesita `solea update` (trae `deploy.yml` y la migración), c
 
 Los paneles `/admin/forms/` y `/admin/mail/` usan el repositorio de `src/forms.ts`. Verifica acceso a la API tanto con identidad autorizada como sin credenciales. Cargar el HTML del panel no acredita permiso para consultar datos.
 
-En local, la API del panel responde 401 sin credenciales. Leer envíos exige una sesión de GitHub con escritura en el repositorio. `FORMS_ADMIN_TOKEN` (Bearer, 32+ caracteres, en `.dev.vars` y declarado con `bindings.secret()` en `cloudflare.config.ts`) solo permite `POST` a `dispatch`, `retention` y `jobs/…`; para leer, consulta la D1 local.
+En local, la API del panel responde 401 sin credenciales. Leer envíos exige una sesión de GitHub con escritura en el repositorio o, con `access`, una del sitio. `FORMS_ADMIN_TOKEN` (Bearer, 32+ caracteres, en `.dev.vars` y declarado con `bindings.secret()` en `cloudflare.config.ts`) solo permite `POST` a `dispatch`, `retention` y `jobs/…`; para leer, consulta la D1 local.

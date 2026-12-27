@@ -443,7 +443,8 @@ const ICONS = {
   down: 'arrow_downward',
   expand: 'expand_more',
   collapse: 'chevron_right',
-  zip: 'folder_zip'
+  zip: 'folder_zip',
+  signout: 'logout'
 }
 
 const state = {
@@ -690,8 +691,9 @@ function toolbar () {
   return h('header', { class: 'toolbar forms-toolbar' },
     h('h1', {}, T.title),
     h('div', { class: 'tabs', role: 'tablist' }, tabs),
-    h('button', { type: 'button', class: 'button icon-button', title: T.refresh, 'aria-label': T.refresh, onclick: () => refresh(), disabled: state.busy }, icon(ICONS.refresh)),
-    limited() ? h('button', { type: 'button', class: 'button', onclick: signOut }, T.signout) : null)
+    h('div', { class: 'toolbar-end' },
+      h('button', { type: 'button', class: 'button icon-button', title: T.refresh, 'aria-label': T.refresh, onclick: () => refresh(), disabled: state.busy }, icon(ICONS.refresh)),
+      limited() ? h('button', { type: 'button', class: 'button icon-button', title: T.signout, 'aria-label': T.signout, onclick: signOut }, icon(ICONS.signout)) : null))
 }
 
 // One pending timer per input; the value is read from settings() when it fires.

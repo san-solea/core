@@ -62,6 +62,7 @@ Todos los pasos buscan antes de crear (por nombre o por ID), así que repetir nu
 
 Otras órdenes de `solea`:
 
+- `access [list|add|remove] <correo>`: quién entra en `/admin/` con Google o un código por correo, sin GitHub ([docs/cms.md](docs/cms.md#entrar-sin-github)).
 - `migrate [--local]`: migraciones D1 del paquete (tabla `sansolea_migrations`) y del proyecto (`db/migrations`).
 - `deploy`: `check`, `build`, migraciones y `cf deploy` (lo ejecuta el CI).
 - `import-forms --from <ID de D1>`: histórico de formularios de la web anterior ([docs/formularios.md](docs/formularios.md#traer-el-histórico-de-la-web-anterior)).

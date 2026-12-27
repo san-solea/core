@@ -19,7 +19,20 @@
     window.CMS_MANUAL_INIT = true
     window.soleaCms = { backend: { api_root: `${location.origin}/api/cms`, base_url: location.origin, auth_endpoint: 'admin/login/', auth_methods: ['oauth'] } }
   }
-  // Signing out, or a session that ended, is the CMS removing its user.
+  // The session ended (by time, or the person was removed): Sveltia would leave it stored and show
+  // its own GitHub button. What was being written stays in the browser's copy of the CMS.
+  const request = window.fetch
+  window.fetch = async function (...args) {
+    const response = await request.apply(this, args)
+    try {
+      if (response.status === 401 && own(last) && new URL(String(args[0]?.url ?? args[0]), location.href).pathname.startsWith('/api/cms/')) {
+        localStorage.removeItem(KEY)
+        check()
+      }
+    } catch {}
+    return response
+  }
+  // Signing out is the CMS removing its user.
   const check = () => {
     const now = read()
     if (last?.token && !now?.token) {

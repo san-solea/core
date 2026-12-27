@@ -4,7 +4,7 @@ Abre solo el tema que afecta a tu cambio. Las rutas de código parten de la raí
 
 - [Formularios](formularios.md) · campos, validación, persistencia y reintentos.
 - [Correo](correo.md) · remitentes, entregas pendientes y dirección pública protegida (`<Email>`).
-- [CMS](cms.md) · colecciones, medios y permisos de los paneles.
+- [CMS](cms.md) · colecciones, medios, quién entra en los paneles (con o sin GitHub) y avisos de publicación.
 - [SEO](seo.md) · metadatos, indexación y auditoría del HTML.
 - [Interfaz](interfaz.md) · accesibilidad, movimiento y pruebas.
 - [Despliegue](despliegue.md) · alta, DNS, D1, publicación y velocidad.
