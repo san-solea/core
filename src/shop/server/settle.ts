@@ -7,17 +7,20 @@ import { expireSession, retrieveSession } from './payment.ts'
 const SETTLE_BATCH = 3
 const RETRY_SECONDS = 60 * 60
 
+type Due = Pick<OrderRow, 'id' | 'session_id' | 'snapshot_json' | 'created_at'>
+
 // What happened with an order, asked to Stripe: for when its event is late or never came. It writes the same
 // as the event would, so the event finds nothing to do when it arrives.
-export async function settleWithStripe (db: D1Database, env: ShopEnv, order: Pick<OrderRow, 'id' | 'session_id' | 'snapshot_json'>, now: number): Promise<void> {
+export async function settleWithStripe (db: D1Database, env: ShopEnv, order: Due, now: number): Promise<void> {
   const sessionId = order.session_id!
   const expired = () => applyPaymentState(db, order, { state: 'expired', sessionId }, now)
   let session
   try {
     session = await retrieveSession(env, sessionId)
   } catch (error) {
-    // Stripe does not know it, so nobody can pay in it.
-    if (error instanceof ShopError && error.providerStatus === 404) return expired()
+    // Not known to this account: perhaps the shop changed to another one, and it was paid in the first. The
+    // units wait as long as any payment could take.
+    if (error instanceof ShopError && error.providerStatus === 404 && now - order.created_at > DELAYED_PAYMENT_SECONDS) return expired()
     throw error
   }
   assertSession(session, JSON.parse(order.snapshot_json) as OrderSnapshot, env.COMMERCE_ENV === 'live')
@@ -35,16 +38,17 @@ export async function settleWithStripe (db: D1Database, env: ShopEnv, order: Pic
 // Stripe confirms that nobody paid. Without an answer they stay reserved and it asks again later.
 export async function settleDueOrders (db: D1Database, env: ShopEnv, now: number): Promise<number> {
   const { results } = await db.prepare(`
-    SELECT id, session_id, snapshot_json FROM orders INDEXED BY orders_payment_created
+    SELECT id, session_id, snapshot_json, created_at, expires_at FROM orders INDEXED BY orders_payment_created
     WHERE payment_status = 'pending' AND session_id IS NOT NULL AND expires_at <= ?
     ORDER BY expires_at LIMIT ${SETTLE_BATCH}
-  `).bind(now).all<Pick<OrderRow, 'id' | 'session_id' | 'snapshot_json'>>()
+  `).bind(now).all<Due & { expires_at: number }>()
   for (const order of results) {
     try {
       await settleWithStripe(db, env, order, now)
     } catch (error) {
       console.error('shop_order_not_settled', order.id, String((error as Error)?.message).slice(0, 200))
-      await db.prepare("UPDATE orders SET expires_at = ? WHERE id = ? AND payment_status = 'pending'").bind(now + RETRY_SECONDS, order.id).run()
+      // Only if nobody moved it meanwhile: an event may have given it more time.
+      await db.prepare("UPDATE orders SET expires_at = ? WHERE id = ? AND payment_status = 'pending' AND expires_at = ?").bind(now + RETRY_SECONDS, order.id, order.expires_at).run()
     }
   }
   return results.length

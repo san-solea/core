@@ -445,6 +445,13 @@ describe('payment events', () => {
     assert.equal(await stateOf(order.id), 'paid/ready')
     assert.equal(await count('order_delivery_details'), 1)
     assert.equal(await onHand(SCARCE), 0)
+    // Unknown to the account: the units wait, but not for ever.
+    const lost = (await shop.buy()).order
+    stripe.sessions.delete(lost.session_id!)
+    await maintain(shop.env, bindings.COMMERCE_DB, 30, lost.expires_at)
+    assert.equal(await stateOf(lost.id), 'pending/awaiting_payment')
+    await maintain(shop.env, bindings.COMMERCE_DB, 30, lost.created_at + 15 * 86400)
+    assert.equal(await stateOf(lost.id), 'expired/awaiting_payment')
     // Another payment than the one agreed is not applied.
     const other = (await shop.buy()).order
     Object.assign(stripe.sessions.get(other.session_id!), { status: 'complete', payment_status: 'paid', amount_total: 1 })

@@ -180,6 +180,7 @@ export interface OrderRow {
   payment_status: PaymentStatus
   fulfillment_status: string
   refund_amount_minor: number
+  created_at: number
   expires_at: number
 }
 
