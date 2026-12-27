@@ -50,8 +50,8 @@ const read = (root: string, file: string): string => {
 
 const match = (text: string, pattern: RegExp): string => pattern.exec(text)?.[1] ?? ''
 
-// `NAME: bindings.d1({ … id: '…'`; the ID is the first group.
-export const d1Pattern = (binding: string): RegExp => new RegExp(`\\b${binding}:\\s*bindings\\.d1\\(\\{[^}]*\\bid:\\s*'([^']*)'`, 'g')
+// `NAME: bindings.d1({ … id: '…'`; the ID is the first group. A commented line is not the site's base.
+export const d1Pattern = (binding: string): RegExp => new RegExp(`(?<!//[^\\n]*)\\b${binding}:\\s*bindings\\.d1\\(\\{[^}]*\\bid:\\s*'([^']*)'`, 'g')
 
 // Orders and form entries never share a base: the shop's moves, is copied and is erased on its own.
 export function checkBases (project: Project): void {

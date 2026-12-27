@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'vitest'
 import { storefrontOf } from '../build.ts'
 import { ATTEMPT_KEY, CART_KEY, createCart, readItems } from '../client/cart.ts'
+import type { CartDeps } from '../client/cart.ts'
 import { errorMessage, messages, messagesFor } from '../client/messages.ts'
 import type { Catalog } from '../types.ts'
 import { HEAVY, MADRID, ORIGIN, PLAIN, QUOTE, SCARCE, catalogWith, client, fakeStripe, products, resetDatabase, rows, sessionEvent, orderRow, stateOf } from './helpers.ts'
@@ -15,7 +16,7 @@ beforeEach(async () => {
 afterEach(() => stripe.restore())
 
 // A browser: its storage, its cookies and its way to the server. The server is the real one.
-function browser (catalog: Catalog = catalogWith()) {
+function browser (catalog: Catalog = catalogWith(), lock?: CartDeps['lock']) {
   const disk = new Map<string, string>()
   const cookies = new Map<string, string>()
   const net = { catalog, offline: false, calls: [] as string[], lose: false }
@@ -35,7 +36,7 @@ function browser (catalog: Catalog = catalogWith()) {
   }
   const storage = { getItem: (key: string) => disk.get(key) ?? null, setItem: (key: string, value: string) => { disk.set(key, value) }, removeItem: (key: string) => { disk.delete(key) } }
   // Each page load is a new cart over the same disk.
-  const load = () => createCart({ storefront: storefrontOf(net.catalog), locale: 'es', storage, fetch: send as typeof fetch, go: url => { visits.push(url) }, wait: async () => {} })
+  const load = () => createCart({ storefront: storefrontOf(net.catalog), locale: 'es', storage, fetch: send as typeof fetch, go: url => { visits.push(url) }, wait: async () => {}, ...(lock ? { lock } : {}) })
   return { disk, net, visits, load }
 }
 
@@ -199,6 +200,52 @@ describe('paying from the cart', () => {
     assert.equal(visits.length, 1)
     await page.pay({ termsAccepted: true })
     assert.equal(visits.length, 2, 'on purpose, yes')
+  })
+
+  test('paid without event and the cart changed: it is not charged again', async () => {
+    const { cart, load, visits } = await ready()
+    await cart.pay({ termsAccepted: true })
+    const [id] = await orders()
+    const row = await orderRow(id)
+    Object.assign(stripe.sessions.get(row.session_id!), { status: 'complete', payment_status: 'paid' })
+    const page = load()
+    await page.setDestination(MADRID)
+    await page.set(SCARCE, 2)
+    assert.equal(await page.pay({ termsAccepted: true }), 'alreadyPaid')
+    assert.equal(visits.length, 1)
+    assert.equal((await orders()).length, 1)
+  })
+
+  test('without knowing how the previous page ended, no other one is opened', async () => {
+    const { cart, load, visits, net, disk } = await ready()
+    await cart.pay({ termsAccepted: true })
+    const page = load()
+    await page.setDestination(MADRID)
+    await page.set(SCARCE, 2)
+    stripe.mode = 'down'
+    assert.equal(await page.pay({ termsAccepted: true }), 'offline')
+    net.offline = true
+    await page.comeBack(back('cancel', (await orders())[0]))
+    assert.ok(disk.has(ATTEMPT_KEY))
+    net.offline = false
+    stripe.mode = 'ok'
+    await page.setDestination(null)
+    await page.setDestination(MADRID)
+    await page.pay({ termsAccepted: true })
+    assert.equal(visits.length, 2)
+    assert.equal(await stateOf((await orders())[0]), 'expired/awaiting_payment')
+  })
+
+  test('two tabs at once pay one order', async () => {
+    let turn: Promise<unknown> = Promise.resolve()
+    const { load, visits } = browser(catalogWith(), work => { const mine = turn.then(work); turn = mine.catch(() => {}); return mine })
+    const tabs = [load(), load()]
+    await tabs[0].add(SCARCE)
+    tabs[1].refresh()
+    for (const tab of tabs) await tab.setDestination(MADRID)
+    await Promise.all(tabs.map(tab => tab.pay({ termsAccepted: true })))
+    assert.equal((await orders()).length, 1)
+    assert.equal(new Set(visits).size, 1)
   })
 
   test('the answer is lost or Stripe is down: pressing again finds the same order', async () => {

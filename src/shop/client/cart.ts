@@ -38,6 +38,8 @@ export interface CartDeps {
   // Takes the buyer to the payment page.
   go: (url: string) => void
   wait?: (ms: number) => Promise<void>
+  // One payment at a time among the tabs of the browser.
+  lock?: <T>(work: () => Promise<T>) => Promise<T>
 }
 
 const quantityOk = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_QUANTITY
@@ -56,7 +58,7 @@ export function readItems (text: string | null): Items {
   }
 }
 
-export function createCart ({ storefront, locale, storage, fetch, go, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }: CartDeps) {
+export function createCart ({ storefront, locale, storage, fetch, go, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), lock = work => work() }: CartDeps) {
   const products = new Map(storefront.products.map(product => [product.id, product]))
   const listeners = new Set<(state: CartState) => void>()
   const read = (key: string) => { try { return storage?.getItem(key) ?? null } catch { return null } }
@@ -157,24 +159,29 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     say(key, true)
   }
 
-  const statusOf = async (orderId: string, cancel = false): Promise<string | null> => {
-    const { ok, data } = await api(`${cancel ? 'cancel' : 'status'}/${orderId}`, cancel ? {} : undefined)
-    return ok ? data.payment_status : null
+  // `gone`: this browser no longer has the key of that order. `unknown`: there was no answer.
+  const statusOf = async (orderId: string, cancel = false): Promise<string> => {
+    const { ok, status, data } = await api(`${cancel ? 'cancel' : 'status'}/${orderId}`, cancel ? {} : undefined)
+    return ok ? data.payment_status : status === 404 ? 'gone' : 'unknown'
   }
 
   // Before paying again: the previous page is reused if it is for the same purchase, or closed if it is not,
-  // so there is never more than one way to pay. False when it turns out that it was already paid.
-  async function settlePrevious (scope: string): Promise<Attempt | null | false> {
+  // so there is never more than one way to pay. When it cannot be closed, the message that says why.
+  async function settlePrevious (scope: string): Promise<{ previous: Attempt | null } | { stop: keyof CartMessages }> {
     const previous = readAttempt()
-    if (!previous) return null
-    if (!previous.orderId) return previous.scope === scope ? previous : null
+    if (!previous) return { previous: null }
+    if (!previous.orderId) return { previous: previous.scope === scope ? previous : null }
     let status = await statusOf(previous.orderId)
     if (status === 'pending') {
-      if (previous.scope === scope) return previous
+      if (previous.scope === scope) return { previous }
       status = await statusOf(previous.orderId, true)
     }
+    // It may still be open, or paid: starting another one now could charge twice.
+    if (status === 'unknown') return { stop: errorMessage('offline') }
     saveAttempt(null)
-    return status === 'paid' ? false : null
+    if (status === 'paid') return { stop: 'alreadyPaid' }
+    // Finished by the buyer and still to be charged by their bank.
+    return status === 'pending' ? { stop: 'pending' } : { previous: null }
   }
 
   async function pay ({ termsAccepted }: { termsAccepted: boolean }): Promise<keyof CartMessages | null> {
@@ -206,9 +213,14 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       terms_accepted: termsAccepted
     }
     // The same data the server compares; the postal code stays out of the disk.
-    const scope = JSON.stringify([body.items, destination.country, body.quote, locale, termsAccepted])
-    let previous = await settlePrevious(scope)
-    if (previous === false) return stop('alreadyPaid')
+    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted])
+    return lock(() => send(body, scope, stop))
+  }
+
+  async function send (body: Record<string, unknown>, scope: string, stop: (key: keyof CartMessages) => keyof CartMessages): Promise<keyof CartMessages | null> {
+    const settled = await settlePrevious(scope)
+    if ('stop' in settled) return stop(settled.stop)
+    let { previous } = settled
     for (let again = true; ; again = false) {
       const attempt: Attempt = previous || { key: crypto.randomUUID(), scope, orderId: null }
       // Written before asking: if the answer is lost, the next click finds the same order.
@@ -247,7 +259,8 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     // Stripe's event usually arrives before the buyer; if not, in a few seconds.
     for (let tries = 0; result === 'success' && status === 'pending' && tries < 10; tries++) {
       await wait(2000)
-      status = await statusOf(orderId) ?? status
+      const next = await statusOf(orderId)
+      if (next !== 'unknown') status = next
     }
     busy = ''
     if (status === 'paid') {
@@ -259,10 +272,11 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       quote = null
       say('paid')
     } else if (result === 'cancel') {
-      if (own && status !== 'pending') saveAttempt(null)
-      say('cancelled')
+      // Closed for good; without an answer, the next payment asks again.
+      if (own && !['pending', 'unknown'].includes(status)) saveAttempt(null)
+      say(own && status === 'pending' ? 'pending' : 'cancelled')
     } else if (status === 'pending') say('pending')
-    else say(status === null ? 'unverified' : 'cancelled', true)
+    else say(['gone', 'unknown'].includes(status) ? 'unverified' : 'cancelled', true)
     emit()
   }
 

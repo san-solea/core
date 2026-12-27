@@ -140,7 +140,9 @@ Qué garantiza el servidor:
 
 - El navegador solo manda productos, cantidades y destino. El total que vio se compara: si ya no es ese, se le enseña el nuevo y no se cobra.
 - Un intento de compra es un pedido y una página de pago, aunque se pulse dos veces o se corte la conexión.
-- Las unidades se reservan al abrir el pago, durante `sessionMinutes` (120 por defecto), y vuelven si se cancela o caduca.
+- Las unidades se reservan al abrir el pago, durante `sessionMinutes` (120 por defecto), y vuelven si se cancela o caduca. Antes de devolverlas se pregunta a Stripe: si alguien pagó y el aviso no llegó, el pedido queda pagado; si Stripe no contesta, siguen reservadas y se vuelve a preguntar en una hora.
+- Quien abre un pago retiene esas unidades aunque no pague. Con muy pocas existencias, baja `sessionMinutes` (mínimo 30).
+- Los avisos de otra web o de otra tienda de la misma cuenta de Stripe se contestan y se ignoran.
 - Solo un aviso firmado por Stripe marca un pedido como pagado, y una sola vez. Debe coincidir en pedido, sesión, importe, moneda y entorno.
 - Un aviso que llega antes que su pedido se guarda sin datos personales y se aplica después, con la dirección pedida otra vez a Stripe.
 - La dirección y el contacto se borran a los `deliveryRetentionDays` (seis años por defecto) de terminar el pedido.
@@ -157,7 +159,7 @@ Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 | `POST /api/commerce/cancel/<pedido>` | Cierra la página de pago y devuelve las unidades |
 | `POST /api/commerce/webhook` | Avisos de Stripe |
 
-El cron de la web caduca pagos abandonados, aplica avisos pendientes y borra direcciones antiguas.
+El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes y borra direcciones antiguas.
 
 ## Datos guardados
 

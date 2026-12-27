@@ -28,6 +28,7 @@ describe('two bases', () => {
     assert.equal(parse(env(base('DB', 'one'))).d1, 'one')
     assert.equal(parse(env(base('DB', 'one'), base('FORMS_DB', 'one'))).d1, 'one')
     assert.equal('shopD1' in parse(env(base('FORMS_DB', 'forms'))), false)
+    assert.equal(parse(env(`// ${base('COMMERCE_DB', 'old')}\n${base('FORMS_DB', 'forms')}\n${base('COMMERCE_DB', 'shop')}`)).shopD1, 'shop', 'a commented line is not a base')
     assert.deepEqual([parse(env(base('COMMERCE_DB', 'shop'))).d1, parse(env(base('COMMERCE_DB', 'shop'))).shopD1], ['', 'shop'])
   })
 

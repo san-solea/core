@@ -8,9 +8,9 @@ import { createSession } from './payment.ts'
 import { normalizeCheckoutRequest, quoteOrder } from './quote.ts'
 import type { CheckoutRequest } from './quote.ts'
 import { hmacSha256Hex } from './signature.ts'
-import { createBuyerKey } from './status.ts'
+import { buyerCookie, storeBuyerKey } from './status.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './stripe.ts'
-import { publicQuote } from './totals.ts'
+import { publicQuote, zoneOf } from './totals.ts'
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{8,128}$/
 export const RATE_LIMIT = 20
@@ -40,9 +40,11 @@ async function consumeRateLimit (db: D1Database, request: Request, env: ShopEnv,
       request_count = CASE WHEN window_start < excluded.window_start THEN 1 ELSE request_count + 1 END,
       window_start = MAX(window_start, excluded.window_start),
       updated_at = excluded.updated_at
+    WHERE window_start < excluded.window_start OR request_count < ${RATE_LIMIT}
     RETURNING request_count
   `).bind(await hmacSha256Hex(ip || 'local', salt), window, now).first<{ request_count: number }>()
-  if (!row || row.request_count > RATE_LIMIT) throw new ShopError('rate_limited', 429)
+  // Nothing written once over the limit: insisting does not spend the day's writes of the database.
+  if (!row) throw new ShopError('rate_limited', 429)
 }
 
 const readAttempt = (db: D1Database, key: string) => db.prepare(`
@@ -134,12 +136,16 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
   // Finished in any way, or too late for a new page: it starts over with another key.
   if (attempt.expires_at <= now || (attempt.payment_status && attempt.payment_status !== 'pending')) throw new ShopError('checkout_expired', 409)
   const snapshot = JSON.parse(attempt.snapshot_json) as OrderSnapshot
-  const page = (url: string, status: number) => jsonResponse({ order_id: snapshot.orderId, checkout_url: url }, status, { 'referrer-policy': 'no-referrer' })
+  // Another postal code of the same zone is the same purchase; one of another zone is not.
+  if (zoneOf(catalog, body.destination) !== (snapshot.totals.destination.zone ?? '')) throw new ShopError('idempotency_conflict', 409)
+  const cookie = await buyerCookie(env, snapshot.orderId, key)
+  const page = (url: string, status: number) => jsonResponse({ order_id: snapshot.orderId, checkout_url: url }, status, { 'referrer-policy': 'no-referrer', 'set-cookie': cookie })
   if (attempt.status === 'ready' && attempt.checkout_url) return page(attempt.checkout_url, 200)
-  if (snapshot.sessionExpiresAt - now < SESSION_MIN_SECONDS + 30) throw new ShopError('checkout_expired', 409)
+  // No page was handed out yet: with another catalog in between, the purchase is calculated again.
+  if (snapshot.sessionExpiresAt - now < SESSION_MIN_SECONDS + 30 || snapshot.catalogRelease !== catalog.release) throw new ShopError('checkout_expired', 409)
 
   await reserveOrder(db, catalog, snapshot)
-  const cookie = await createBuyerKey(db, snapshot.orderId, key, now)
+  await storeBuyerKey(db, env, snapshot.orderId, key, now)
   let response: Response
   try {
     const session = await createSession(env, catalog, snapshot, origin)
@@ -155,7 +161,7 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
     response = errorResponse(error)
   }
   // Also with an error: the retry of this attempt belongs to the same buyer.
-  if (cookie) response.headers.set('set-cookie', cookie)
+  response.headers.set('set-cookie', cookie)
   return response
 }
 

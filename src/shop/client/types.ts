@@ -22,6 +22,7 @@ export interface Storefront {
 export interface PublicQuote {
   policy_version: string
   country: string
+  zone?: string
   currency: string
   subtotal_minor: number
   shipping_minor: number

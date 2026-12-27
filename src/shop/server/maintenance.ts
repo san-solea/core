@@ -1,5 +1,6 @@
 import type { ShopEnv } from '../types.ts'
 import { expirePendingCheckouts } from './orders.ts'
+import { settleDueOrders } from './settle.ts'
 import { replayEvent } from './webhook.ts'
 import type { StoredEvent } from './webhook.ts'
 
@@ -44,6 +45,7 @@ export async function purgeDeliveryDetails (db: D1Database, retentionDays: numbe
 export async function maintain (env: ShopEnv, db: D1Database, retentionDays: number, now = Math.floor(Date.now() / 1000)): Promise<void> {
   const tasks: Record<string, () => Promise<unknown>> = {
     expire: () => expirePendingCheckouts(db, now),
+    settle: () => settleDueOrders(db, env, now),
     replay: async () => {
       const row = await nextUnmatched(db, now)
       if (row) await replayEvent(db, env, row, now)

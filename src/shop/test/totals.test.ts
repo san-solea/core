@@ -333,7 +333,7 @@ describe('postal zones', () => {
     assert.deepEqual(result.shippingTax, { mode: 'exempt', rateBps: 0 })
     assert.equal(result.totalMinor, 2493)
     assert.deepEqual(result.lines[0], { productId: firstId, sku: 'SKU-001', quantity: 1, unitAmountMinor: 1893, lineTotalMinor: 1893, taxMode: 'exempt', taxRateBps: 0, netMinor: 1893, taxMinor: 0, totalMinor: 1893 })
-    assert.deepEqual(publicQuote(result), { policy_version: 'zones-v1', country: 'ES', currency: 'eur', subtotal_minor: 2290, shipping_minor: 600, tax_minor: 0, added_tax_minor: 0, removed_tax_minor: 397, total_minor: 2493 })
+    assert.deepEqual(publicQuote(result), { policy_version: 'zones-v1', country: 'ES', zone: 'canarias-ceuta-melilla', currency: 'eur', subtotal_minor: 2290, shipping_minor: 600, tax_minor: 0, added_tax_minor: 0, removed_tax_minor: 397, total_minor: 2493 })
   })
 
   test('the deduction is per unit, so unit × quantity stays exact for the provider', () => {
@@ -354,7 +354,7 @@ describe('postal zones', () => {
     assert.equal(both.shippingBaseMinor, 496)
     assert.equal(both.removedTaxMinor, 397 + 104)
     assert.equal(both.totalMinor, 1893 + 496)
-    assert.deepEqual(publicQuote(both), { policy_version: 'zones-v1', country: 'ES', currency: 'eur', subtotal_minor: 2290, shipping_minor: 600, tax_minor: 0, added_tax_minor: 0, removed_tax_minor: 501, total_minor: 2389 })
+    assert.deepEqual(publicQuote(both), { policy_version: 'zones-v1', country: 'ES', zone: 'canarias-ceuta-melilla', currency: 'eur', subtotal_minor: 2290, shipping_minor: 600, tax_minor: 0, added_tax_minor: 0, removed_tax_minor: 501, total_minor: 2389 })
     const p = policy()
     p.destinations.ES.zones[0].tax = { mode: 'exclusive', rateBps: 700, removeIncludedBps: 2100 }
     const igic = calculateOrderTotals(snapshot(), p, { country: 'ES', postalCode: '35001' })

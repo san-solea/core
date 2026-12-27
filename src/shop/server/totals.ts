@@ -1,5 +1,5 @@
 import type { PublicQuote } from '../client/types.ts'
-import type { DestinationRule, PostalScope, PricedSnapshot, ShippingRule, SnapshotItem, TaxRule, Totals, TotalsPolicy } from '../types.ts'
+import type { Catalog, Destination, DestinationRule, PostalScope, PricedSnapshot, ShippingRule, SnapshotItem, TaxRule, Totals, TotalsPolicy } from '../types.ts'
 import { MAX_ITEMS, MAX_ORDER_MINOR, MAX_QUANTITY, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './limits.ts'
 import { ShopError } from './http.ts'
 
@@ -420,10 +420,19 @@ export function applyChargedPrices (snapshot: PricedSnapshot, totals: Totals): P
 }
 
 // Public, PII-free view for the browser: the destination postal code is not echoed.
+// Name of the zone of an address, or nothing in the general rate of its country.
+export function zoneOf (catalog: Pick<Catalog, 'checkout'>, { country, postalCode }: Destination): string {
+  const rule = catalog.checkout.totalsPolicy.destinations[country]
+  if (!rule) throw new ShopError('destination_not_supported')
+  return resolveDestinationRule(rule, country, postalCode).destination.zone ?? ''
+}
+
 export function publicQuote (totals: Totals): PublicQuote {
   return {
     policy_version: totals.policyVersion,
     country: totals.destination.country,
+    // Only its name: the browser keeps it to know that the purchase is another one.
+    ...(totals.destination.zone ? { zone: totals.destination.zone } : {}),
     currency: totals.currency,
     // The cart lists catalog prices, so with included tax taken out it shows the
     // catalog subtotal and shipping and the deduction apart:

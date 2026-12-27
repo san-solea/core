@@ -19,6 +19,8 @@ export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: 
   for (const prefix of ['metadata', 'payment_intent_data[metadata]']) {
     form.set(`${prefix}[commerce_order_id]`, orderId)
     form.set(`${prefix}[purpose]`, 'order')
+    // Two shops can share a Stripe account: each one receives the events of both.
+    form.set(`${prefix}[commerce_shop]`, catalog.origin)
   }
   form.set('success_url', back('success'))
   form.set('cancel_url', back('cancel'))

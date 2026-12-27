@@ -232,14 +232,14 @@ export async function persistCheckoutSession (db: D1Database, key: string, snaps
       WHERE idempotency_key = ? AND order_id = ? AND ${own}
     `).bind(status, session.id, url, now, session.expiresAt, key, snapshot.orderId, session.id),
     db.prepare(`
-      UPDATE orders SET session_id = ?, payment_intent_id = COALESCE(payment_intent_id, ?), updated_at = ?, expires_at = ?
+      UPDATE orders SET session_id = ?, payment_intent_id = COALESCE(payment_intent_id, ?), updated_at = ?, expires_at = MAX(expires_at, ?)
       WHERE id = ? AND ${own}
     `).bind(session.id, session.paymentIntentId, now, session.expiresAt + ORDER_MARGIN_SECONDS, snapshot.orderId, session.id),
     db.prepare(`
       UPDATE order_status_capabilities SET session_id = ?, updated_at = ?
       WHERE order_id = ? AND idempotency_key = ? AND ${own}
     `).bind(session.id, now, snapshot.orderId, key, session.id),
-    db.prepare("UPDATE stock_reservations SET expires_at = ?, updated_at = ? WHERE order_id = ? AND status = 'held'")
+    db.prepare("UPDATE stock_reservations SET expires_at = MAX(expires_at, ?), updated_at = ? WHERE order_id = ? AND status = 'held'")
       .bind(session.expiresAt + ORDER_MARGIN_SECONDS, now, snapshot.orderId)
   ])
   // Read back before sending anybody to pay: a payment without its order would be money without a sale.
@@ -253,20 +253,20 @@ export async function persistCheckoutSession (db: D1Database, key: string, snaps
   return expired
 }
 
-// Unpaid orders whose session ended: they expire and give their units back. Stripe also says so with an
-// event; this covers the event that never came. Runs before each purchase and in the cron.
+// Orders whose payment page was never handed out: nobody can have paid them, so the clock is enough to give
+// their units back. The ones with a page are asked to Stripe (settle.ts). Before each purchase and in the cron.
 export async function expirePendingCheckouts (db: D1Database, now: number): Promise<number> {
-  // The partial index holds only open orders, never the shop's history.
+  // The index leads to the pending ones, never through the shop's history.
   const due = await db.prepare(`
-    SELECT id FROM orders INDEXED BY orders_maintenance_rotation
-    WHERE payment_status IN ('pending', 'failed', 'partially_refunded') AND payment_status = 'pending' AND expires_at <= ?
+    SELECT id FROM orders INDEXED BY orders_payment_created
+    WHERE payment_status = 'pending' AND session_id IS NULL AND expires_at <= ?
     ORDER BY created_at, id LIMIT ${EXPIRY_BATCH}
   `).bind(now).all<{ id: string }>()
   if (!due.results.length) return 0
   const ids = JSON.stringify(due.results.map(row => row.id))
   await db.batch([
     // Asked again when writing: a payment may have arrived in between.
-    db.prepare("UPDATE orders SET payment_status = 'expired', updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND payment_status = 'pending' AND expires_at <= ?")
+    db.prepare("UPDATE orders SET payment_status = 'expired', updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND payment_status = 'pending' AND session_id IS NULL AND expires_at <= ?")
       .bind(now, ids, now),
     db.prepare(`
       UPDATE stock_reservations SET status = 'expired', updated_at = ?

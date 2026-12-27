@@ -25,7 +25,14 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
   const money = (minor: number) => format.format(minor / 10 ** storefront.minorUnit)
   let storage: Storage | null = null
   try { storage = window.localStorage } catch {}
-  const cart = createCart({ storefront, locale: lang.slice(0, 2).toLowerCase(), storage, fetch: window.fetch.bind(window), go: url => location.assign(url) })
+  const cart = createCart({
+    storefront,
+    locale: lang.slice(0, 2).toLowerCase(),
+    storage,
+    fetch: window.fetch.bind(window),
+    go: url => location.assign(url),
+    ...(navigator.locks ? { lock: <T>(work: () => Promise<T>) => navigator.locks.request('solea-shop-checkout', work) as Promise<T> } : {})
+  })
 
   const dialog = document.querySelector<HTMLDialogElement>('dialog[data-shop-cart]')
   const open = () => { if (dialog && !dialog.open) dialog.showModal() }

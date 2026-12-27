@@ -1,4 +1,4 @@
-import type { OrderRow, PaymentTarget, ShopEnv } from '../types.ts'
+import type { Catalog, OrderRow, PaymentTarget, ShopEnv } from '../types.ts'
 import { PRODUCT_ID as ORDER_ID } from './limits.ts'
 import { deliveryDetails } from './delivery.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase, sha256Hex } from './http.ts'
@@ -71,6 +71,13 @@ function isForeign (event: StripeEvent): boolean {
   return event.type !== 'charge.refunded' && !object.metadata?.commerce_order_id
 }
 
+// The same, once no order was found: a refund without our metadata, or an order of another shop of the
+// account. Only then, because the shop's own address changes on the day it moves to its domain.
+function isAnothers ({ data: { object } }: StripeEvent, origin: string): boolean {
+  const shop = object.metadata?.commerce_shop
+  return !object.metadata?.commerce_order_id || (typeof shop === 'string' && shop !== '' && shop !== origin)
+}
+
 async function findOrder (db: D1Database, event: StripeEvent, target: PaymentTarget): Promise<OrderRow | null> {
   const named = namedOrder(event.data.object)
   if (named) return db.prepare('SELECT * FROM orders WHERE id = ?').bind(named).first<OrderRow>()
@@ -102,8 +109,10 @@ function requireMatch (event: StripeEvent, target: PaymentTarget, order: OrderRo
 function recoveryRecord (event: StripeEvent, target: PaymentTarget): string {
   const { object } = event.data
   const integer = (value: unknown) => Number.isSafeInteger(value) ? value as number : null
+  const orderId = (value: unknown) => typeof value === 'string' && ORDER_ID.test(value) ? value : null
   return JSON.stringify({
     version: 1,
+    livemode: event.livemode,
     target: {
       state: target.state,
       sessionId: target.sessionId ?? null,
@@ -112,8 +121,8 @@ function recoveryRecord (event: StripeEvent, target: PaymentTarget): string {
       amount: target.amount ?? null,
       currency: target.currency ?? null
     },
-    metadataOrderId: typeof object.metadata?.commerce_order_id === 'string' ? object.metadata.commerce_order_id : null,
-    clientReferenceId: typeof object.client_reference_id === 'string' ? object.client_reference_id : null,
+    metadataOrderId: orderId(object.metadata?.commerce_order_id),
+    clientReferenceId: orderId(object.client_reference_id),
     amountTotal: integer(object.amount_total),
     amountReceived: integer(object.amount_received),
     amount: integer(object.amount),
@@ -141,7 +150,7 @@ async function applyEvent (db: D1Database, event: Pick<StripeEvent, 'id' | 'type
 }
 
 // POST /api/commerce/webhook. Only Stripe's signature opens it.
-export async function handleWebhook (request: Request, env: ShopEnv): Promise<Response> {
+export async function handleWebhook (request: Request, env: ShopEnv, catalog: Pick<Catalog, 'origin'>): Promise<Response> {
   if (request.method !== 'POST') return methodNotAllowed(['POST'])
   const db = requireDatabase(env)
   const secret = webhookSecret(env)
@@ -158,9 +167,11 @@ export async function handleWebhook (request: Request, env: ShopEnv): Promise<Re
   if (known && known.status !== 'unmatched') return received({ duplicate: true })
   const bodyHash = await sha256Hex(raw)
   const target = isForeign(event) ? null : eventTarget(event)
-  if (!target) return received(await applyEvent(db, event, bodyHash, null, null, now) ? { ignored: true } : { duplicate: true })
+  const ignore = async () => received(await applyEvent(db, event, bodyHash, null, null, now) ? { ignored: true } : { duplicate: true })
+  if (!target) return ignore()
   const order = await findOrder(db, event, target)
   if (!order) {
+    if (isAnothers(event, catalog.origin)) return ignore()
     await db.prepare(`
       INSERT INTO webhook_events (event_id, event_type, event_created, body_sha256, status, received_at, recovery_json)
       VALUES (?, ?, ?, ?, 'unmatched', ?, ?) ON CONFLICT(event_id) DO NOTHING
@@ -184,6 +195,8 @@ export interface StoredEvent {
 export async function replayEvent (db: D1Database, env: ShopEnv, row: StoredEvent, now: number): Promise<boolean> {
   const stored = JSON.parse(row.recovery_json)
   if (stored?.version !== 1 || !['paid', 'pending', 'failed', 'expired', 'refund'].includes(stored.target?.state)) return false
+  // A test event never moves an order of the live shop, even if they came to share a database.
+  if (stored.livemode !== undefined && stored.livemode !== (env.COMMERCE_ENV === 'live')) return false
   const target: PaymentTarget = { ...stored.target }
   const event: StripeEvent = {
     id: row.event_id,

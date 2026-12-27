@@ -1,0 +1,51 @@
+import type { OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
+import { ShopError } from './http.ts'
+import { DELAYED_PAYMENT_SECONDS, applyPaymentState, assertSession } from './orders.ts'
+import { expireSession, retrieveSession } from './payment.ts'
+
+// Each one is a request to Stripe and some work: few per run, within the CPU of the Free plan.
+const SETTLE_BATCH = 3
+const RETRY_SECONDS = 60 * 60
+
+// What happened with an order, asked to Stripe: for when its event is late or never came. It writes the same
+// as the event would, so the event finds nothing to do when it arrives.
+export async function settleWithStripe (db: D1Database, env: ShopEnv, order: Pick<OrderRow, 'id' | 'session_id' | 'snapshot_json'>, now: number): Promise<void> {
+  const sessionId = order.session_id!
+  const expired = () => applyPaymentState(db, order, { state: 'expired', sessionId }, now)
+  let session
+  try {
+    session = await retrieveSession(env, sessionId)
+  } catch (error) {
+    // Stripe does not know it, so nobody can pay in it.
+    if (error instanceof ShopError && error.providerStatus === 404) return expired()
+    throw error
+  }
+  assertSession(session, JSON.parse(order.snapshot_json) as OrderSnapshot, env.COMMERCE_ENV === 'live')
+  if (session.sessionStatus === 'complete') {
+    const paid = session.paymentStatus !== 'unpaid'
+    // A bank debit that has not arrived in this long is not coming.
+    if (!paid && now - session.expiresAt > DELAYED_PAYMENT_SECONDS) return expired()
+    return applyPaymentState(db, order, { state: paid ? 'paid' : 'pending', sessionId, paymentIntentId: session.paymentIntentId, deliveryDetails: session.deliveryDetails }, now)
+  }
+  if (session.sessionStatus === 'open' && !await expireSession(env, sessionId)) throw new ShopError('payment_provider_unavailable', 502)
+  return expired()
+}
+
+// Orders past their time that had a payment page. The clock is not enough: units are given back only when
+// Stripe confirms that nobody paid. Without an answer they stay reserved and it asks again later.
+export async function settleDueOrders (db: D1Database, env: ShopEnv, now: number): Promise<number> {
+  const { results } = await db.prepare(`
+    SELECT id, session_id, snapshot_json FROM orders INDEXED BY orders_payment_created
+    WHERE payment_status = 'pending' AND session_id IS NOT NULL AND expires_at <= ?
+    ORDER BY expires_at LIMIT ${SETTLE_BATCH}
+  `).bind(now).all<Pick<OrderRow, 'id' | 'session_id' | 'snapshot_json'>>()
+  for (const order of results) {
+    try {
+      await settleWithStripe(db, env, order, now)
+    } catch (error) {
+      console.error('shop_order_not_settled', order.id, String((error as Error)?.message).slice(0, 200))
+      await db.prepare("UPDATE orders SET expires_at = ? WHERE id = ? AND payment_status = 'pending'").bind(now + RETRY_SECONDS, order.id).run()
+    }
+  }
+  return results.length
+}

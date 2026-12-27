@@ -30,7 +30,7 @@ export function createShopServer (catalog: Catalog): ShopServer {
         const [name, orderId, ...rest] = route.split('/')
         if (route === 'quote') return await handleQuote(request, env, catalog)
         if (route === 'checkout') return await handleCheckout(request, env, catalog)
-        if (route === 'webhook') return await handleWebhook(request, env)
+        if (route === 'webhook') return await handleWebhook(request, env, catalog)
         if (name === 'status' && orderId && !rest.length) return await handleStatus(request, env, orderId.toLowerCase())
         if (name === 'cancel' && orderId && !rest.length) return await handleCancel(request, env, catalog, orderId.toLowerCase())
         throw new ShopError('not_found', 404)

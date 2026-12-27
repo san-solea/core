@@ -5,6 +5,8 @@ import { composeSiteWorker } from '../../astro/site-worker.ts'
 import { manifest } from '../../server/forms/test/helpers.ts'
 import { ORDER_MARGIN_SECONDS, expirePendingCheckouts } from '../server/orders.ts'
 import { maintain } from '../server/maintenance.ts'
+import { settleDueOrders } from '../server/settle.ts'
+import { replayEvent } from '../server/webhook.ts'
 import { STRIPE_VERSION } from '../server/stripe.ts'
 import type { ShopDefinition } from '../index.ts'
 import { HEAVY, MADRID, ORIGIN, PLAIN, QUOTE, SCARCE, catalogWith, client, definition, fakeStripe, intentEvent, intentOf, notices, orderRow, products, refundEvent, reservations, resetDatabase, rows, sessionEvent, shopEnv, stateOf } from './helpers.ts'
@@ -29,7 +31,7 @@ describe('quote', () => {
     assert.deepEqual(madrid.body.quote, { policy_version: '2026-12', country: 'ES', currency: 'eur', subtotal_minor: 2500, shipping_minor: 600, tax_minor: 538, added_tax_minor: 0, total_minor: 3100 })
     // Canarias: without the 21 % and by weight.
     const islands = await shop.quote([{ id: PLAIN, quantity: 2 }], { country: 'ES', postalCode: '35001' })
-    assert.deepEqual(islands.body.quote, { policy_version: '2026-12', country: 'ES', currency: 'eur', subtotal_minor: 2500, shipping_minor: 1300, tax_minor: 0, added_tax_minor: 0, removed_tax_minor: 434, total_minor: 3366 })
+    assert.deepEqual(islands.body.quote, { policy_version: '2026-12', country: 'ES', zone: 'canarias', currency: 'eur', subtotal_minor: 2500, shipping_minor: 1300, tax_minor: 0, added_tax_minor: 0, removed_tax_minor: 434, total_minor: 3366 })
     assert.equal(await count('orders'), 0)
   })
 
@@ -140,7 +142,7 @@ describe('checkout', () => {
     assert.ok(answers.every(answer => [200, 201].includes(answer.status)), JSON.stringify(answers.map(answer => answer.body)))
     assert.equal(new Set(answers.map(answer => answer.body.order_id)).size, 1)
     assert.equal(new Set(answers.map(answer => answer.body.checkout_url)).size, 1)
-    assert.equal(answers.filter(answer => answer.headers.has('set-cookie')).length, 1, 'one buyer, one key')
+    assert.equal(new Set(answers.map(answer => answer.headers.get('set-cookie'))).size, 1, 'one buyer, one key')
     const again = await shop.checkout(body, 'clave-unica-1')
     assert.equal(again.status, 200)
     assert.equal(await count('orders'), 1)
@@ -198,8 +200,28 @@ describe('checkout', () => {
     const cookie = (await shop.checkout(body, 'clave-corte-2')).headers.get('set-cookie')!.split(';')[0]
     stripe.mode = 'ok'
     const { body: created, headers } = await shop.checkout(body, 'clave-corte-2')
-    assert.equal(headers.get('set-cookie'), null)
+    assert.equal(headers.get('set-cookie')!.split(';')[0], cookie)
     assert.equal((await shop.status(created.order_id, cookie)).body.payment_status, 'pending')
+    // Also when what was lost is the answer with the page.
+    assert.equal((await shop.checkout(body, 'clave-corte-2')).headers.get('set-cookie')!.split(';')[0], cookie)
+  })
+
+  test('a retry never opens a page with a catalog or a zone that are no longer the ones of the attempt', async () => {
+    const shop = client(catalogWith())
+    const body = await shop.checkoutBody([{ id: PLAIN, quantity: 1 }])
+    stripe.mode = 'down'
+    await shop.checkout(body, 'clave-catalogo-1')
+    stripe.mode = 'ok'
+    const changed = client(catalogWith({}, products.map(product => product.data.id === PLAIN ? { ...product, data: { ...product.data, price: 15 } } : product)))
+    assert.equal((await changed.checkout(body, 'clave-catalogo-1')).body.error, 'checkout_expired')
+    assert.equal((await changed.checkout(body)).body.error, 'quote_changed')
+    assert.equal(stripe.sessions.size, 0)
+    // The page already handed out keeps its price until it closes.
+    await shop.checkout(body, 'clave-catalogo-2')
+    assert.equal((await changed.checkout(body, 'clave-catalogo-2')).status, 200)
+    // Same country and same total, another zone.
+    assert.equal((await shop.checkout({ ...body, destination: { country: 'ES', postalCode: '08001' } }, 'clave-catalogo-2')).status, 200)
+    assert.equal((await shop.checkout({ ...body, destination: { country: 'ES', postalCode: '35001' } }, 'clave-catalogo-2')).body.error, 'idempotency_conflict')
   })
 
   test('Stripe refuses the request: the units go back at once', async () => {
@@ -220,6 +242,8 @@ describe('checkout', () => {
     const body = await shop.checkoutBody([{ id: PLAIN, quantity: 1 }])
     for (let attempt = 0; attempt < 20; attempt++) assert.equal((await shop.checkout({ ...body, terms_accepted: false })).status, 400)
     assert.equal((await shop.checkout(body)).status, 429)
+    assert.equal((await shop.checkout(body)).status, 429)
+    assert.equal((await rows('SELECT request_count AS n FROM rate_limits'))[0].n, 20, 'over the limit nothing else is written')
     assert.equal((await shop.checkout(body, undefined, { 'cf-connecting-ip': '192.0.2.2' })).status, 201)
     assert.equal((await client(catalogWith(), shopEnv({ COMMERCE_RATE_LIMIT_SALT: 'corta' })).checkout(body)).status, 503)
     assert.doesNotMatch(JSON.stringify(await rows('SELECT * FROM rate_limits')), /192\.0\.2/)
@@ -344,6 +368,8 @@ describe('payment events', () => {
     const foreign = [
       sessionEvent(order, { object: { metadata: {}, client_reference_id: null } }),
       sessionEvent(order, { object: { metadata: { commerce_order_id: order.id, purpose: 'booking' } } }),
+      refundEvent({ ...order, id: crypto.randomUUID() }, 500, { metadata: {} }),
+      sessionEvent({ ...order, id: crypto.randomUUID() }, { object: { metadata: { commerce_order_id: crypto.randomUUID(), purpose: 'order', commerce_shop: 'https://otra.example' } } }),
       { ...sessionEvent(order), type: 'customer.created' },
       { ...sessionEvent(order), type: 'payment_intent.payment_failed' }
     ]
@@ -373,19 +399,57 @@ describe('payment events', () => {
     const shop = client(catalogWith())
     const { order, cookie } = await shop.buy([{ id: SCARCE, quantity: 1 }])
     Object.assign(stripe.sessions.get(order.session_id!), { status: 'complete', payment_status: 'paid' })
-    assert.equal((await shop.post(`cancel/${order.id}`, {}, { cookie })).body.payment_status, 'pending')
-    assert.deepEqual(await reservations(order.id), ['held:1'])
-    await shop.webhook(sessionEvent(order))
+    const event = sessionEvent(order)
+    Object.assign(stripe.sessions.get(order.session_id!), { payment_intent: intentOf(order), collected_information: event.data.object.collected_information, customer_details: event.data.object.customer_details })
+    // Stripe is asked, so the buyer knows at once that it is paid.
+    assert.equal((await shop.post(`cancel/${order.id}`, {}, { cookie })).body.payment_status, 'paid')
+    assert.deepEqual(await reservations(order.id), ['committed:1'])
+    await shop.webhook(event)
     assert.equal(await stateOf(order.id), 'paid/ready')
+    assert.deepEqual(await notices(order.id), ['payment.paid'])
   })
 
   test('unpaid pages expire by time and give their units back', async () => {
     const shop = client(catalogWith())
     const { order } = await shop.buy([{ id: SCARCE, quantity: 2 }])
-    assert.equal(await expirePendingCheckouts(bindings.COMMERCE_DB, order.expires_at - 1), 0)
-    assert.equal(await expirePendingCheckouts(bindings.COMMERCE_DB, order.expires_at), 1)
+    assert.equal(await settleDueOrders(bindings.COMMERCE_DB, shop.env, order.expires_at - 1), 0)
+    // The event never came and Stripe does not answer: the units wait.
+    stripe.mode = 'down'
+    await maintain(shop.env, bindings.COMMERCE_DB, 30, order.expires_at)
+    assert.equal(await stateOf(order.id), 'pending/awaiting_payment')
+    stripe.mode = 'ok'
+    await maintain(shop.env, bindings.COMMERCE_DB, 30, order.expires_at + 3600)
     assert.equal(await stateOf(order.id), 'expired/awaiting_payment')
+    assert.equal(stripe.sessions.get(order.session_id!).status, 'expired')
     assert.equal(await onHand(SCARCE), 2)
+  })
+
+  test('an order whose page was never handed out expires by the clock alone', async () => {
+    const shop = client(catalogWith())
+    const body = await shop.checkoutBody([{ id: SCARCE, quantity: 2 }])
+    stripe.mode = 'down'
+    await shop.checkout(body)
+    const [{ id, expires_at: expires }] = await rows('SELECT * FROM orders')
+    assert.equal(await expirePendingCheckouts(bindings.COMMERCE_DB, expires - 1), 0)
+    assert.equal(await expirePendingCheckouts(bindings.COMMERCE_DB, expires), 1)
+    assert.equal(await stateOf(id), 'expired/awaiting_payment')
+    assert.equal(await onHand(SCARCE), 2)
+  })
+
+  test('paid but without its event: the periodic task finds the payment instead of selling the units again', async () => {
+    const shop = client(catalogWith())
+    const { order } = await shop.buy([{ id: SCARCE, quantity: 2 }])
+    const { object } = sessionEvent(order).data
+    Object.assign(stripe.sessions.get(order.session_id!), { status: 'complete', payment_status: 'paid', payment_intent: intentOf(order), collected_information: object.collected_information, customer_details: object.customer_details })
+    await maintain(shop.env, bindings.COMMERCE_DB, 30, order.expires_at)
+    assert.equal(await stateOf(order.id), 'paid/ready')
+    assert.equal(await count('order_delivery_details'), 1)
+    assert.equal(await onHand(SCARCE), 0)
+    // Another payment than the one agreed is not applied.
+    const other = (await shop.buy()).order
+    Object.assign(stripe.sessions.get(other.session_id!), { status: 'complete', payment_status: 'paid', amount_total: 1 })
+    await maintain(shop.env, bindings.COMMERCE_DB, 30, other.expires_at)
+    assert.equal(await stateOf(other.id), 'pending/awaiting_payment')
   })
 
   test('a deferred payment keeps the units until it is confirmed', async () => {
@@ -393,7 +457,11 @@ describe('payment events', () => {
     const { order } = await shop.buy([{ id: SCARCE, quantity: 1 }])
     await shop.webhook(sessionEvent(order, { paymentStatus: 'unpaid' }))
     assert.equal(await stateOf(order.id), 'pending/awaiting_payment')
-    assert.equal(await expirePendingCheckouts(bindings.COMMERCE_DB, now() + 13 * 86400), 0)
+    assert.equal(await settleDueOrders(bindings.COMMERCE_DB, shop.env, now() + 13 * 86400), 0)
+    // Its deadline passes and Stripe still waits for the bank; long after, it no longer does.
+    Object.assign(stripe.sessions.get(order.session_id!), { status: 'complete', payment_intent: intentOf(order) })
+    await settleDueOrders(bindings.COMMERCE_DB, shop.env, order.expires_at)
+    assert.equal(await stateOf(order.id), 'pending/awaiting_payment')
     await shop.webhook(sessionEvent(order, { type: 'checkout.session.async_payment_succeeded', postalCode: null }))
     assert.equal(await stateOf(order.id), 'paid/ready')
     const failed = (await shop.buy([{ id: SCARCE, quantity: 1 }])).order
@@ -518,6 +586,17 @@ describe('event before its order', () => {
     assert.equal(await stateOf(order.id), 'paid/inventory_exception')
     assert.deepEqual(await notices(order.id), ['payment.destination_review'])
   })
+})
+
+test('an event kept in one environment is never applied in the other', async () => {
+  const shop = client(catalogWith())
+  const { order } = await shop.buy()
+  const gone = { ...order, id: crypto.randomUUID() }
+  assert.equal((await shop.webhook(sessionEvent(gone))).status, 503)
+  const [row] = await rows('SELECT * FROM webhook_events')
+  row.recovery_json = row.recovery_json.replaceAll(gone.id, order.id)
+  assert.equal(await replayEvent(bindings.COMMERCE_DB, shopEnv({ COMMERCE_ENV: 'live' }), row, now()), false)
+  assert.equal(await stateOf(order.id), 'pending/awaiting_payment')
 })
 
 describe('refunds and retention', () => {
