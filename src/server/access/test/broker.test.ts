@@ -23,8 +23,8 @@ const github = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
   return Response.json({ token: `ghs_${calls.length}`, expires_at: new Date(clock + 3_600_000).toISOString(), permissions: PERMISSIONS }, { status: 201 })
 }) as Fetch
 const broker = createBroker({ fetch: github, now })
-const ask = async (repo: unknown, key: string) => {
-  const response = await broker.fetch(new Request(`${BROKER}/token`, { method: 'POST', body: JSON.stringify({ repo }), headers: { authorization: `Bearer ${key}` } }), env)
+const ask = async (repo: string, key: string) => {
+  const response = await broker.fetch(new Request(`${BROKER}/token?repo=${encodeURIComponent(repo)}`, { method: 'POST', headers: { authorization: `Bearer ${key}` } }), env)
   return { status: response.status, body: await response.json<any>() }
 }
 
@@ -50,8 +50,8 @@ describe('broker', () => {
 
   test('the key of a site is worth nothing for another, and GitHub is not even asked', async () => {
     const key = await siteKey(SECRET, REPO)
-    for (const [repo, given] of [['acme/other', key], [REPO, ''], [REPO, 'site_x'], ['acme/../web', key], ['acme/web/../../x', key], ['acme/web?x', key], [{}, key], [null, key]] as const) {
-      assert.equal((await ask(repo, given)).status, 403, String(repo))
+    for (const [repo, given] of [['acme/other', key], [REPO, ''], [REPO, 'site_x'], ['acme/../web', key], ['acme/web/../../x', key], ['acme/web?x', key], ['', key]] as const) {
+      assert.equal((await ask(repo, given)).status, 403, repo)
     }
     assert.equal(calls.length, 0)
   })
@@ -65,7 +65,7 @@ describe('broker', () => {
   test('without the App in the repository, or without its secrets, there is no token', async () => {
     installed = false
     assert.deepEqual(await ask(REPO, await siteKey(SECRET, REPO)), { status: 502, body: { error: 'app_not_installed' } })
-    const response = await broker.fetch(new Request(`${BROKER}/token`, { method: 'POST', body: '{}' }), { SITE_KEYS_SECRET: 'short' })
+    const response = await broker.fetch(new Request(`${BROKER}/token`, { method: 'POST' }), { SITE_KEYS_SECRET: 'short' })
     assert.equal(response.status, 503)
   })
 
@@ -97,9 +97,21 @@ describe('the site asks for its token', () => {
     assert.notEqual(await cmsToken(site, REPO, through, now), second)
   })
 
+  test('with the broker down, what is left of the token is used up', async () => {
+    const site = await siteEnv()
+    const down = (async () => { throw new Error('down') }) as Fetch
+    const token = await cmsToken(site, REPO, through, now)
+    clock += 55 * 60_000
+    assert.equal(await cmsToken(site, REPO, down, now), token)
+    clock += 6 * 60_000
+    await assert.rejects(cmsToken(site, REPO, down, now), /cms_token_unavailable/)
+  })
+
   test('if the broker refuses it does not fall back to another token', async () => {
     await assert.rejects(cmsToken(await siteEnv('acme/other'), REPO, through, now), /cms_token_unavailable/)
     await assert.rejects(cmsToken(await siteEnv(), REPO, (async () => { throw new Error('down') }) as Fetch, () => clock + 9e9), /cms_token_unavailable/)
+    const { CMS_TOKEN_URL, CMS_GITHUB_TOKEN } = await siteEnv()
+    await assert.rejects(cmsToken({ CMS_TOKEN_URL, CMS_GITHUB_TOKEN } as Env, REPO, through, now), /cms_token_missing/)
     await assert.rejects(cmsToken({} as Env, REPO, through, now), /cms_token_missing/)
   })
 })

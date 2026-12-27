@@ -10,46 +10,45 @@ const MARGIN_MS = 10 * 60_000
 const REPO = /^[\w.-]+\/[\w.-]+$/
 
 // By isolate: asking again is cheap, and the token is not written anywhere.
-const cache = new Map<string, { token: string, until: number }>()
+const cache = new Map<string, { token: string, expires: number }>()
 
-function brokerUrl (env: Env): string | null {
-  if (!env.CMS_TOKEN_URL || !env.CMS_TOKEN_KEY) return null
+async function ask (url: string, key: string, repo: string, fetch: Fetch): Promise<{ token: string, expires: number } | null> {
+  let status = 0
   try {
-    return new URL(env.CMS_TOKEN_URL).protocol === 'https:' ? env.CMS_TOKEN_URL : null
-  } catch {
-    return null
-  }
+    const address = new URL(url)
+    if (address.protocol !== 'https:') return null
+    address.searchParams.set('repo', repo)
+    const response = await fetch(address.href, { method: 'POST', headers: { authorization: `Bearer ${key}` }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) })
+    status = response.status
+    if (response.ok) {
+      const { token, expires_at } = await response.json<{ token?: unknown, expires_at?: unknown }>()
+      const expires = Date.parse(String(expires_at))
+      if (typeof token === 'string' && token && Number.isFinite(expires)) return { token, expires }
+    }
+  } catch {}
+  console.error('cms_token_refused', status)
+  return null
 }
 
 export async function cmsToken (env: Env, repo: string, fetch: Fetch, now: Now): Promise<string> {
-  const url = brokerUrl(env)
-  if (!url) {
-    if (!env.CMS_GITHUB_TOKEN) throw new FormsError('cms_token_missing', 503)
-    return env.CMS_GITHUB_TOKEN
+  const { CMS_TOKEN_URL: url, CMS_TOKEN_KEY: key, CMS_GITHUB_TOKEN: fixed } = env
+  if (!url && !key) {
+    if (!fixed) throw new FormsError('cms_token_missing', 503)
+    return fixed
   }
-  const id = `${url} ${repo.toLowerCase()} ${env.CMS_TOKEN_KEY}`
+  // Half configured: it is said, instead of going on with a fixed token nobody remembers.
+  if (!url || !key) throw new FormsError('cms_token_missing', 503)
+  const id = `${url} ${repo.toLowerCase()} ${key}`
   const known = cache.get(id)
-  if (known && known.until > now()) return known.token
-  let answer: { token?: unknown, expires_at?: unknown } = {}
-  let status = 0
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      body: JSON.stringify({ repo }),
-      headers: { authorization: `Bearer ${env.CMS_TOKEN_KEY}`, 'content-type': 'application/json' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS)
-    })
-    status = response.status
-    if (response.ok) answer = await response.json()
-  } catch {}
-  const expires = Date.parse(String(answer.expires_at))
-  if (typeof answer.token !== 'string' || !answer.token || !Number.isFinite(expires)) {
-    console.error('cms_token_refused', status)
-    throw new FormsError('cms_token_unavailable', 503)
+  if (known && known.expires - MARGIN_MS > now()) return known.token
+  const fresh = await ask(url, key, repo, fetch)
+  if (fresh) {
+    cache.set(id, fresh)
+    return fresh.token
   }
-  cache.set(id, { token: answer.token, until: expires - MARGIN_MS })
-  return answer.token
+  // The broker does not answer, but what is left of the last token still works.
+  if (known && known.expires > now()) return known.token
+  throw new FormsError('cms_token_unavailable', 503)
 }
 
 // GitHub said no to it: the next request asks for another one.

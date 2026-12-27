@@ -5,7 +5,8 @@
   "compatibility_date": "2026-12-08",
   "workers_dev": true,
   "preview_urls": false,
-  "observability": { "enabled": true },
+  // Sin el registro de cada petición: guardaría la dirección, con el código de un solo uso de Google.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
     // Sitios a los que puede devolver la entrada con Google: nombres exactos o «*.cuenta.workers.dev».
     "FORMS_OAUTH_RELAY_HOSTS": "*.seacomoseo.workers.dev",

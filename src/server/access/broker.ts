@@ -1,9 +1,10 @@
 // The agency's Worker (one for every site; `workers/access/`), which is the only one that holds the
 // private key of the GitHub App. It does two things:
-//   POST /token                      { repo } + the site's key → a GitHub token of that repository
+//   POST /token?repo=owner/repo      + the site's key → a GitHub token of that repository
 //   GET  /api/forms/google/relay     the return address of Google for every site (grants.ts)
 // It stores nothing. A site's key is derived from its repository, so there is no list to keep: a
-// site stops working by taking its repository out of the App, or by raising its number in KEY_VERSIONS.
+// site stops working by taking its repository out of the App and raising its number in KEY_VERSIONS
+// (another repository could have the same name some day).
 import { relayCallback } from '../forms/grants.ts'
 import { timingSafeEqual } from '../forms/http.ts'
 import { validRepo } from './token.ts'
@@ -49,8 +50,8 @@ async function appToken (env: BrokerEnv, now: number): Promise<string> {
 
 async function issue (request: Request, env: BrokerEnv, fetch: Fetch, now: Now): Promise<Response> {
   if (!env.GITHUB_APP_ID || !env.GITHUB_APP_KEY || !env.SITE_KEYS_SECRET || env.SITE_KEYS_SECRET.length < 32) return json({ error: 'not_configured' }, 503)
-  if (Number(request.headers.get('content-length') ?? 0) > 1000) return json({ error: 'too_large' }, 413)
-  const { repo } = await request.json<{ repo?: unknown }>().catch((): { repo?: unknown } => ({})) ?? {}
+  // In the address, so that nobody without a key makes it read a body.
+  const repo = new URL(request.url).searchParams.get('repo')
   const given = /^Bearer (\S{1,200})$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? ''
   // The same answer for a wrong key and for a repository that does not exist.
   if (!validRepo(repo) || !timingSafeEqual(given, await siteKey(env.SITE_KEYS_SECRET, repo, versionOf(env, repo)))) return json({ error: 'forbidden' }, 403)
