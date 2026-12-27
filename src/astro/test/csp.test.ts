@@ -62,8 +62,20 @@ test('warns about what the browser will block', () => {
   assert.deepEqual(build({ 'index.html': page('', body) }, { 'frame-src': ['https://*.google.com'], 'img-src': ['https:'], 'script-src': ["'unsafe-inline'"] }).warnings, [])
 })
 
+test('a commented tag is not the real one', () => {
+  const { read } = build({ 'index.html': `<!-- <head> -->${page('<!-- <meta http-equiv="content-security-policy" content="x"> -->')}` })
+  assert.match(read('index.html'), /<!-- <head> --><!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="content-security-policy" content="default-src/)
+})
+
+test('warns about image variants and about <ClientRouter>', () => {
+  const { warnings } = build({ 'index.html': page('<meta name="astro-view-transitions-enabled" content="true">', '<img src="/a.png" srcset="/a.png 1x, https://cdn.test/a.png 2x"><picture><source srcset="https://b.test/a.avif"></picture>') })
+  assert.equal(warnings.length, 3)
+  assert.match(warnings.join('\n'), /cdn\.test \(img-src\)[^]*b\.test \(img-src\)[^]*ClientRouter/)
+})
+
 test('refuses what a <meta> cannot carry', () => {
   assert.throws(() => checkCsp({ 'frame-ancestors': ["'self'"] }), /_headers/)
   assert.throws(() => checkCsp({ 'frame-src': ['https://a.test; script-src *'] }), /lista de orígenes/)
+  assert.throws(() => checkCsp({ 'script-src-elem': ['https://a.test'] }), /usa «script-src»/)
   assert.throws(() => checkCsp({ 'frame-src': 'https://a.test' as unknown as string[] }), /lista de orígenes/)
 })

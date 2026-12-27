@@ -24,7 +24,7 @@ sansolea({ csp: true })
 sansolea({ csp: { 'frame-src': ['https://www.youtube-nocookie.com'] } }) // y además, estos orígenes
 ```
 
-Va en un `<meta>` de cada página compilada, con la huella de sus scripts en línea. Admite lo propio y, si la página lleva GA4, sus dominios. No toca `/admin/`, los HTML sueltos de `public/` ni las páginas que ya traen la suya. La compilación avisa de los orígenes y atributos `onclick` que ve en el HTML y quedarían bloqueados, pero no ve lo que un script carga después (vídeo al pulsar, mapa, `custom` de la analítica): pruébalo con `pnpm build` y `pnpm preview`, con la consola abierta. En `pnpm dev` no se aplica.
+Va en un `<meta>` de cada página compilada, con la huella de sus scripts en línea. Admite lo propio y, si la página lleva GA4, sus dominios (los de publicidad, con Google Ads enlazado, [se añaden](https://developers.google.com/tag-platform/security/guides/csp#google_analytics)). No toca `/admin/`, los HTML sueltos de `public/` ni las páginas que ya traen la suya. La compilación avisa de los orígenes y atributos `onclick` que ve en el HTML y quedarían bloqueados, pero no ve lo que un script carga después (vídeo al pulsar, mapa, `custom` de la analítica): pruébalo con `pnpm build` y `pnpm preview`, con la consola abierta. En `pnpm dev` no se aplica. Con `<ClientRouter>` sigue vigente la política de la primera página y se bloquean los scripts en línea de las siguientes: usa las transiciones del navegador.
 
 No la sustituyas por `security.csp` de Astro: alcanza a `/admin/`, donde bloquea el CMS, y no cuenta los scripts `is:inline`, como el de GA4.
 
