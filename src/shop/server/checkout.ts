@@ -3,12 +3,12 @@ import type { Catalog, OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
 import { requireOpenShop } from './approval.ts'
 import { trackedItems } from './catalog.ts'
 import { ShopError, errorResponse, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase, requireSameOrigin, sha256Hex } from './http.ts'
-import { ORDER_MARGIN_SECONDS, applyPaymentState, expirePendingCheckouts, persistCheckoutSession } from './orders.ts'
+import { ORDER_MARGIN_SECONDS, applyPaymentState, dueStatement, expireOrders, persistCheckoutSession } from './orders.ts'
 import { createSession } from './payment.ts'
 import { normalizeCheckoutRequest, quoteOrder } from './quote.ts'
 import type { CheckoutRequest } from './quote.ts'
 import { hmacSha256Hex } from './signature.ts'
-import { buyerCookie, storeBuyerKey } from './status.ts'
+import { buyerCookie, buyerKeyStatement } from './status.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './stripe.ts'
 import { publicQuote, zoneOf } from './totals.ts'
 
@@ -28,13 +28,14 @@ interface Attempt {
   payment_status: OrderRow['payment_status'] | null
 }
 
-// Attempts per connection. Only a keyed hash of the address is stored.
-async function consumeRateLimit (db: D1Database, request: Request, env: ShopEnv, now: number): Promise<void> {
+// Attempts per connection. Only a keyed hash of the address is stored. Over the limit it writes nothing and
+// returns no row: insisting does not spend the day's writes of the database.
+async function rateLimitStatement (db: D1Database, request: Request, env: ShopEnv, now: number): Promise<D1PreparedStatement> {
   const salt = env.COMMERCE_RATE_LIMIT_SALT
   const ip = await clientIp(request, env)
   if (typeof salt !== 'string' || salt.length < 32 || (!ip && env.COMMERCE_ENV !== 'test')) throw new ShopError('rate_limit_unavailable', 503)
   const window = Math.floor(now / RATE_WINDOW_SECONDS) * RATE_WINDOW_SECONDS
-  const row = await db.prepare(`
+  return db.prepare(`
     INSERT INTO rate_limits (client_key, window_start, request_count, updated_at) VALUES (?, ?, 1, ?)
     ON CONFLICT(client_key) DO UPDATE SET
       request_count = CASE WHEN window_start < excluded.window_start THEN 1 ELSE request_count + 1 END,
@@ -42,14 +43,12 @@ async function consumeRateLimit (db: D1Database, request: Request, env: ShopEnv,
       updated_at = excluded.updated_at
     WHERE window_start < excluded.window_start OR request_count < ${RATE_LIMIT}
     RETURNING request_count
-  `).bind(await hmacSha256Hex(ip || 'local', salt), window, now).first<{ request_count: number }>()
-  // Nothing written once over the limit: insisting does not spend the day's writes of the database.
-  if (!row) throw new ShopError('rate_limited', 429)
+  `).bind(await hmacSha256Hex(ip || 'local', salt), window, now)
 }
 
-const readAttempt = (db: D1Database, key: string) => db.prepare(`
+const attemptStatement = (db: D1Database, key: string) => db.prepare(`
   SELECT i.*, o.payment_status FROM commerce_idempotency i LEFT JOIN orders o ON o.id = i.order_id WHERE i.idempotency_key = ?
-`).bind(key).first<Attempt>()
+`).bind(key)
 
 function newSnapshot (catalog: Catalog, body: CheckoutRequest, key: string, now: number): OrderSnapshot | Response {
   const { checkout } = catalog
@@ -73,7 +72,7 @@ function newSnapshot (catalog: Catalog, body: CheckoutRequest, key: string, now:
 
 // The order and its units, or nothing: the triggers of `stock_reservations` undo the whole batch when there
 // are not enough, also between two purchases at the same instant.
-async function reserveOrder (db: D1Database, catalog: Catalog, snapshot: OrderSnapshot): Promise<void> {
+async function reserveOrder (db: D1Database, catalog: Catalog, snapshot: OrderSnapshot, buyerKey: D1PreparedStatement): Promise<void> {
   const { orderId, createdAt } = snapshot
   const expiresAt = snapshot.sessionExpiresAt + ORDER_MARGIN_SECONDS
   const statements = [db.prepare(`
@@ -96,7 +95,7 @@ async function reserveOrder (db: D1Database, catalog: Catalog, snapshot: OrderSn
     )
   }
   try {
-    await db.batch(statements)
+    await db.batch([...statements, buyerKey])
   } catch (error) {
     if (String((error as Error)?.message).includes('insufficient_stock')) throw new ShopError('out_of_stock', 409)
     console.error('shop_order_not_stored', String((error as Error)?.message).slice(0, 300))
@@ -117,19 +116,21 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
   // The postal code stays out: this hash must not let anybody work out where the buyer lives.
   const requestHash = await sha256Hex(JSON.stringify({ items: body.items, country: body.destination.country, quote: body.quote, locale: body.locale, terms: body.termsAccepted }))
   const now = Math.floor(Date.now() / 1000)
-  await consumeRateLimit(db, request, env, now)
-  await expirePendingCheckouts(db, now)
+  // Few trips to the database, several statements in each: every trip costs CPU, and the Free plan gives 10 ms.
+  const [allowed, due, known] = await db.batch<any>([await rateLimitStatement(db, request, env, now), dueStatement(db, now), attemptStatement(db, key)])
+  if (!allowed.results.length) throw new ShopError('rate_limited', 429)
+  await expireOrders(db, due.results, now)
 
-  let attempt = await readAttempt(db, key)
+  let attempt: Attempt | undefined = known.results[0]
   if (!attempt) {
     const snapshot = newSnapshot(catalog, body, key, now)
     if (snapshot instanceof Response) return snapshot
-    await db.prepare(`
+    // Read back: of two simultaneous requests, both go on with the order of the first.
+    const [, stored] = await db.batch<Attempt>([db.prepare(`
       INSERT INTO commerce_idempotency (idempotency_key, request_hash, order_id, snapshot_json, status, created_at, updated_at, expires_at)
       VALUES (?, ?, ?, ?, 'creating', ?, ?, ?) ON CONFLICT(idempotency_key) DO NOTHING
-    `).bind(key, requestHash, snapshot.orderId, JSON.stringify(snapshot), now, now, snapshot.sessionExpiresAt).run()
-    // Read back: of two simultaneous requests, both go on with the order of the first.
-    attempt = await readAttempt(db, key)
+    `).bind(key, requestHash, snapshot.orderId, JSON.stringify(snapshot), now, now, snapshot.sessionExpiresAt), attemptStatement(db, key)])
+    attempt = stored.results[0]
     if (!attempt) throw new ShopError('idempotency_unavailable', 503)
   }
   if (attempt.request_hash !== requestHash) throw new ShopError('idempotency_conflict', 409)
@@ -144,8 +145,7 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
   // No page was handed out yet: with another catalog in between, the purchase is calculated again.
   if (snapshot.sessionExpiresAt - now < SESSION_MIN_SECONDS + 30 || snapshot.catalogRelease !== catalog.release) throw new ShopError('checkout_expired', 409)
 
-  await reserveOrder(db, catalog, snapshot)
-  await storeBuyerKey(db, env, snapshot.orderId, key, now)
+  await reserveOrder(db, catalog, snapshot, await buyerKeyStatement(db, env, snapshot.orderId, key, now))
   let response: Response
   try {
     const session = await createSession(env, catalog, snapshot, origin)

@@ -226,7 +226,7 @@ export async function persistCheckoutSession (db: D1Database, key: string, snaps
   const status = expired ? 'creating' : 'ready'
   const url = expired ? null : session.url
   const own = '(session_id IS NULL OR session_id = ?)'
-  await db.batch([
+  const results = await db.batch<Record<string, unknown>>([
     db.prepare(`
       UPDATE commerce_idempotency SET status = ?, session_id = ?, checkout_url = ?, updated_at = ?, expires_at = ?
       WHERE idempotency_key = ? AND order_id = ? AND ${own}
@@ -240,14 +240,15 @@ export async function persistCheckoutSession (db: D1Database, key: string, snaps
       WHERE order_id = ? AND idempotency_key = ? AND ${own}
     `).bind(session.id, now, snapshot.orderId, key, session.id),
     db.prepare("UPDATE stock_reservations SET expires_at = MAX(expires_at, ?), updated_at = ? WHERE order_id = ? AND status = 'held'")
-      .bind(session.expiresAt + ORDER_MARGIN_SECONDS, now, snapshot.orderId)
+      .bind(session.expiresAt + ORDER_MARGIN_SECONDS, now, snapshot.orderId),
+    // Read back before sending anybody to pay: a payment without its order would be money without a sale.
+    db.prepare(`
+      SELECT i.status, i.checkout_url, i.session_id AS attempt_session, o.session_id AS order_session, o.amount_total_minor, o.currency, c.session_id AS buyer_session
+      FROM commerce_idempotency i JOIN orders o ON o.id = i.order_id LEFT JOIN order_status_capabilities c ON c.order_id = o.id
+      WHERE i.idempotency_key = ? AND o.id = ?
+    `).bind(key, snapshot.orderId)
   ])
-  // Read back before sending anybody to pay: a payment without its order would be money without a sale.
-  const row = await db.prepare(`
-    SELECT i.status, i.checkout_url, i.session_id AS attempt_session, o.session_id AS order_session, o.amount_total_minor, o.currency, c.session_id AS buyer_session
-    FROM commerce_idempotency i JOIN orders o ON o.id = i.order_id LEFT JOIN order_status_capabilities c ON c.order_id = o.id
-    WHERE i.idempotency_key = ? AND o.id = ?
-  `).bind(key, snapshot.orderId).first<Record<string, unknown>>()
+  const row = results.at(-1)!.results[0]
   if (!row || row.status !== status || row.checkout_url !== url || row.attempt_session !== session.id || row.order_session !== session.id ||
     row.buyer_session !== session.id || row.amount_total_minor !== session.amountTotal || row.currency !== session.currency) throw new ShopError('checkout_persistence_failed', 503)
   return expired
@@ -256,14 +257,23 @@ export async function persistCheckoutSession (db: D1Database, key: string, snaps
 // Orders whose payment page was never handed out: nobody can have paid them, so the clock is enough to give
 // their units back. The ones with a page are asked to Stripe (settle.ts). Before each purchase and in the cron.
 export async function expirePendingCheckouts (db: D1Database, now: number): Promise<number> {
-  // The index leads to the pending ones, never through the shop's history.
-  const due = await db.prepare(`
+  const due = await dueStatement(db, now).all<{ id: string }>()
+  await expireOrders(db, due.results, now)
+  return due.results.length
+}
+
+// The index leads to the pending ones, never through the shop's history.
+export function dueStatement (db: D1Database, now: number): D1PreparedStatement {
+  return db.prepare(`
     SELECT id FROM orders INDEXED BY orders_payment_created
     WHERE payment_status = 'pending' AND session_id IS NULL AND expires_at <= ?
     ORDER BY created_at, id LIMIT ${EXPIRY_BATCH}
-  `).bind(now).all<{ id: string }>()
-  if (!due.results.length) return 0
-  const ids = JSON.stringify(due.results.map(row => row.id))
+  `).bind(now)
+}
+
+export async function expireOrders (db: D1Database, due: Array<{ id: string }>, now: number): Promise<void> {
+  if (!due.length) return
+  const ids = JSON.stringify(due.map(row => row.id))
   await db.batch([
     // Asked again when writing: a payment may have arrived in between.
     db.prepare("UPDATE orders SET payment_status = 'expired', updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND payment_status = 'pending' AND session_id IS NULL AND expires_at <= ?")
@@ -274,5 +284,4 @@ export async function expirePendingCheckouts (db: D1Database, now: number): Prom
         AND EXISTS (SELECT 1 FROM orders WHERE id = stock_reservations.order_id AND payment_status = 'expired')
     `).bind(now, ids)
   ])
-  return due.results.length
 }

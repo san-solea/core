@@ -19,11 +19,11 @@ export async function buyerCookie (env: ShopEnv, orderId: string, idempotencyKey
   return `${cookieName(orderId)}=${await buyerKey(env, orderId, idempotencyKey)}; Path=/api/commerce; HttpOnly; Secure; SameSite=Lax; Max-Age=${BUYER_STATUS_TTL_SECONDS}`
 }
 
-export async function storeBuyerKey (db: D1Database, env: ShopEnv, orderId: string, idempotencyKey: string, now: number): Promise<void> {
-  await db.prepare(`
+export async function buyerKeyStatement (db: D1Database, env: ShopEnv, orderId: string, idempotencyKey: string, now: number): Promise<D1PreparedStatement> {
+  return db.prepare(`
     INSERT OR IGNORE INTO order_status_capabilities (capability_hash, order_id, idempotency_key, session_id, created_at, updated_at, expires_at)
     SELECT ?, id, idempotency_key, session_id, ?, ?, ? FROM orders WHERE id = ? AND idempotency_key = ?
-  `).bind(await sha256Hex(await buyerKey(env, orderId, idempotencyKey)), now, now, now + BUYER_STATUS_TTL_SECONDS, orderId, idempotencyKey).run()
+  `).bind(await sha256Hex(await buyerKey(env, orderId, idempotencyKey)), now, now, now + BUYER_STATUS_TTL_SECONDS, orderId, idempotencyKey)
 }
 
 function readToken (request: Request, orderId: string): string | null {
