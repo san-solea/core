@@ -1,0 +1,30 @@
+---
+import { getCollection, render } from 'astro:content'
+import Base from '../layouts/Base.astro'
+import Drawing from '../components/Drawing.astro'
+const products = (await getCollection('products', ({ data }) => data.active)).sort((a, b) => a.data.order - b.data.order)
+const items = await Promise.all(products.map(async product => ({ ...product, ...(await render(product)) })))
+const euros = new Intl.NumberFormat('es', { style: 'currency', currency: 'EUR' })
+---
+<Base title="Cordel, tienda de prueba de cuerdas y nudos" description="Tienda inventada para probar la compra con Soleá: catálogo, carrito, envío por código postal y pago de prueba con Stripe.">
+  <h1>Cuerda para lo que haya que atar</h1>
+  <ul class="products" id="productos">
+    {items.map(({ data, Content }) => (
+      <li class={`product ${data.drawing}`}>
+        <div class="art"><Drawing name={data.drawing} /></div>
+        <div class="text">
+          <h2>{typeof data.name === 'string' ? data.name : data.name.es}</h2>
+          <Content />
+          <p class="note">{data.note}</p>
+        </div>
+        <form class="buy">
+          <p class="price">{data.price === undefined ? 'A presupuesto' : euros.format(data.price)}</p>
+          {data.quoteOnly ? <a class="secondary" href="/condiciones/#presupuestos">Cómo se pide</a> : (
+            <label>Unidades <input data-shop-quantity value="1" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+            <button class="primary" type="submit" data-shop-add={data.id} aria-label={`Añadir ${data.name} al carrito`}>Añadir</button>
+          )}
+        </form>
+      </li>
+    ))}
+  </ul>
+</Base>

@@ -1,0 +1,29 @@
+---
+// Los cuatro productos, hechos con la misma cuerda: un trazo grueso con otro fino encima.
+interface Props { name: 'ovillo' | 'rollo' | 'bobina' | 'red' }
+const { name } = Astro.props
+const paths = {
+  ovillo: [
+    'M52 122a48 48 0 1 0 96 0 48 48 0 1 0-96 0',
+    'M58 98c28 4 62 22 80 50', 'M70 84c28 6 58 24 75 48', 'M88 76c22 6 42 20 56 40',
+    'M60 148c10-32 34-58 66-70', 'M80 164c4-34 26-66 60-76',
+    'M140 150c20 14 34 10 42-2s-2-26-14-20'
+  ],
+  rollo: [
+    'M30 104c0-26 31-44 70-44s70 18 70 44-31 44-70 44-70-18-70-44Z',
+    'M44 104c0-18 25-30 56-30s56 12 56 30-25 30-56 30-56-12-56-30Z',
+    'M58 104c0-10 19-17 42-17s42 7 42 17-19 17-42 17-42-7-42-17Z',
+    'M31 114c4 26 33 42 69 42 26 0 46-8 58-22', 'M158 134c10 14 2 32-14 34s-24-12-14-20 26 2 24 20'
+  ],
+  bobina: [
+    'M50 44h100', 'M50 164h100', 'M66 60h68', 'M66 74h68', 'M66 88h68', 'M66 102h68', 'M66 116h68', 'M66 130h68', 'M66 144h68c22 0 34 8 40 26'
+  ],
+  red: [
+    'M40 30 170 160', 'M80 30l90 90', 'M120 30l50 50', 'M30 60l110 110', 'M30 100l70 70', 'M30 140l30 30',
+    'M160 30 30 160', 'M120 30 30 120', 'M80 30 30 80', 'M170 60 60 170', 'M170 100l-70 70', 'M170 140l-30 30'
+  ]
+}[name]
+---
+<svg viewBox="0 0 200 200" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  {paths.map(d => <g><path class="rope" d={d} /><path class="twist" d={d} /></g>)}
+</svg>

@@ -1,0 +1,62 @@
+---
+import { storefront } from 'virtual:sansolea/shop'
+interface Props { id: string }
+const { id } = Astro.props
+const country = new Intl.DisplayNames(['es'], { type: 'region' })
+---
+<div class="cart">
+  <div data-shop-if="empty" class="empty">
+    <p>Todavía no hay nada en el carrito.</p>
+    <a href="/#productos" data-shop-close>Ver los productos</a>
+  </div>
+
+  <div data-shop-if="filled" hidden>
+    <ul data-shop-lines class="lines">
+      <template>
+        <li class="line">
+          <p class="line-name" data-line="name"></p>
+          <p class="line-unit" data-line="unit"></p>
+          <div class="stepper">
+            <button type="button" data-line="less">−</button>
+            <input data-line="quantity" inputmode="numeric" autocomplete="off" maxlength="2">
+            <button type="button" data-line="more">+</button>
+          </div>
+          <p class="line-total" data-line="total"></p>
+          <button type="button" class="link line-remove" data-line="remove">Quitar</button>
+        </li>
+      </template>
+    </ul>
+
+    <form data-shop-destination class="destination" novalidate>
+      <div>
+        <label for={`${id}-country`}>País de envío</label>
+        <select id={`${id}-country`} name="country">
+          {storefront.countries.map(code => <option value={code}>{country.of(code)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label for={`${id}-postal`}>Código postal</label>
+        <input id={`${id}-postal`} name="postalCode" inputmode="numeric" autocomplete="shipping postal-code">
+      </div>
+      <button type="submit" class="secondary">Calcular envío</button>
+    </form>
+
+    <dl class="totals">
+      <div><dt>Productos</dt><dd data-shop-text="subtotal"></dd></div>
+      <div><dt>Envío</dt><dd data-shop-text="shipping"></dd></div>
+      <div><dt data-shop-text="tax-label"></dt><dd data-shop-text="tax"></dd></div>
+      <div class="total"><dt>Total</dt><dd data-shop-text="total"></dd></div>
+    </dl>
+
+    <div data-shop-if="ask" hidden class="ask">
+      <p>Este pedido va a presupuesto. En una tienda de verdad, aquí iría el botón para escribir a quien vende.</p>
+    </div>
+
+    <div data-shop-if="quoted unquoted">
+      <label class="terms"><input type="checkbox" data-shop-terms> <span>He leído y acepto las <a href="/condiciones/">condiciones de compra</a></span></label>
+      <button type="button" class="primary pay" data-shop-pay>Pagar</button>
+    </div>
+  </div>
+
+  <p class="status" role="status" data-shop-text="status"></p>
+</div>

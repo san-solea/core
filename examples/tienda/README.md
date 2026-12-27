@@ -1,0 +1,11 @@
+# Tienda de ejemplo
+
+«Cordel», una tienda inventada que usa todo lo de [docs/tienda.md](../../docs/tienda.md): un producto normal, uno con existencias, uno pesado y uno solo a presupuesto. No va en el paquete de npm.
+
+Publicada, con Stripe en modo prueba, en https://sansolea-tienda.example-2d2.workers.dev. No vende nada: se paga con la tarjeta 4242 4242 4242 4242, cualquier fecha futura y cualquier código.
+
+```sh
+pnpm pack --out examples/tienda/sansolea.tgz   # desde la raíz del repositorio
+cd examples/tienda && pnpm install
+pnpm db:migrate:local && pnpm dev              # .dev.vars con los secretos de cloudflare.config.ts
+```
