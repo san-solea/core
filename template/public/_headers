@@ -1,5 +1,6 @@
 # Cabeceras de las páginas y archivos ya compilados. Las respuestas del Worker (/api/ y páginas con
-# `prerender = false`) no pasan por aquí. Más en node_modules/sansolea/docs/despliegue.md.
+# `prerender = false`) no pasan por aquí. Cómo permitir la ubicación o enseñar la web dentro de otra:
+# node_modules/sansolea/docs/despliegue.md#cabeceras-de-seguridad
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

@@ -15,7 +15,21 @@ Si el dominio ya apunta a Netlify, se queda ahí: `provision` lo detecta, compru
 
 ## Cabeceras de seguridad
 
-`public/_headers` trae de serie `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `frame-ancestors` y `Permissions-Policy`, y `noindex` en `/admin/` y en las direcciones de `workers.dev`. Cambia `Permissions-Policy` si la web pide ubicación, cámara o micrófono, y las dos reglas de marco si otra web debe incrustarla. Solo se aplica a lo compilado: en una página con `prerender = false` pon las cabeceras en su respuesta.
+`public/_headers` trae de serie `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `frame-ancestors` y `Permissions-Policy`, y `noindex` en `/admin/` y en las direcciones de `workers.dev`. Solo se aplica a lo compilado: en una página con `prerender = false` pon las cabeceras en su respuesta. Los mapas y vídeos incrustados y los adjuntos de los formularios (también la foto hecha con el móvil) funcionan igual.
+
+**Enseñar la web dentro de otra** (un comparador de versiones para el cliente): por defecto el navegador bloquea el marco. Permítelo solo en la vista previa, en el bloque de `workers.dev`, que ya es el último y no pasa a Netlify. Las líneas con `!` quitan las reglas generales; sin ellas se suman y sigue bloqueado:
+
+```
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: frame-ancestors 'self' https://comparador.cuenta.workers.dev
+```
+
+Para permitirlo en el dominio, cambia las dos reglas en `/*`: quita `X-Frame-Options`, que no admite una lista de orígenes, y añade el origen a `frame-ancestors`.
+
+**Pedir la ubicación** («cerca de mí»): cambia `geolocation=()` por `geolocation=(self)` en `Permissions-Policy`. Mientras esté vacío, `navigator.geolocation` falla sin preguntar al visitante. Si la pide un mapa incrustado, `geolocation=(self "https://origen-del-mapa")` y `allow="geolocation"` en su `<iframe>`. Cámara y micrófono en directo, igual.
 
 La política de contenido (CSP) limita de dónde se cargan scripts, imágenes y marcos. Es opcional, en `astro.config.mjs`:
 
