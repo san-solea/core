@@ -70,7 +70,7 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     forms[formKey(ANY_PAGE, form.id)] = form.id
   }
   const { site, project, repo, origins, publish } = definition
-  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`')
+  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`, y ninguna colección en MDX o HTML (docs/cms.md)')
   return validateManifest({
     version: MANIFEST_VERSION,
     site,

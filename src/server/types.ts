@@ -93,7 +93,7 @@ export interface AccessSpec {
   branch: string
   // Folders (ending in `/`) and files of the CMS configuration.
   paths: string[]
-  // Formats of its collections that would otherwise be taken for code (`yml`, `mdx`…).
+  // Configuration formats (`yml`, `toml`) in which a collection keeps its entries.
   extensions: string[]
 }
 

@@ -104,10 +104,19 @@ describe('code by mail', () => {
     const late = await call('access/code', { body: { email: 'ana@example.test' } })
     clock += 11 * 60_000
     assert.equal((await call('access/verify', { body: { id: late.body.id, code: codeOf(mails[1]!) } })).status, 400)
-    for (const email of ['ana@example.test', 'eva@example.test']) {
+    const ask = async (email: string, times: number) => {
       let status = 200
-      for (let index = 0; index < 6; index++) status = (await call('access/code', { body: { email } })).status
-      assert.equal(status, 429, email)
+      for (let index = 0; index < times; index++) status = (await call('access/code', { body: { email } })).status
+      return status
+    }
+    for (const email of ['ana@example.test', 'eva@example.test']) {
+      assert.equal(await ask(email, 6), 429, email)
+      // Whoever asks from somewhere else still gets theirs, up to a limit for the address.
+      ip++
+      assert.equal(await ask(email, 1), 200, email)
+      for (let index = 0; index < 4; index++) { ip++; await ask(email, 5) }
+      ip++
+      assert.equal(await ask(email, 1), 429, email)
     }
   })
 
@@ -186,7 +195,10 @@ describe('roles and sessions', () => {
   test('`forms` reads the forms and nothing else', async () => {
     const { token, role } = await signIn('luis@example.test')
     assert.equal(role, 'forms')
-    assert.equal((await get('forms/admin/summary', token)).body.actor, 'forms')
+    const { body } = await get('forms/admin/summary', token)
+    assert.equal(body.actor, 'forms')
+    assert.equal(body.google, null)
+    assert.ok(!JSON.stringify(body).includes(credentials.main.account))
     assert.equal((await get('forms/admin/submissions', token)).status, 200)
     const id = '0'.repeat(20)
     for (const path of [`submissions/${id}/delete`, 'submissions/delete', 'retention', 'google/connect', `labels/${id}/delete`, `jobs/${id}:owner/discard`, `jobs/${id}:owner/resend`]) assert.equal((await post(`forms/admin/${path}`, token)).status, 403, path)
@@ -261,7 +273,7 @@ describe('GitHub through the Worker', () => {
     assert.equal(saved.body.data.createCommitOnBranch.commit.oid, SAVED)
     assert.deepEqual(calls[0]!.body.variables.input.branch, { repositoryNameWithOwner: REPO, branchName: 'main' })
     assert.equal((await db.prepare('SELECT email FROM admin_commits WHERE sha = ?').bind(SAVED).first<{ email: string }>())!.email, 'ana@example.test')
-    for (const path of ['.github/workflows/x.yml', 'src/pages/index.astro', 'src/content/blog/x.ts', 'public/admin/config.yml', 'package.json', 'src/content/blog/../../x.md', 'src/content/blogs/x.md', 'public/uploads/x.html']) {
+    for (const path of ['.github/workflows/x.yml', 'src/pages/index.astro', 'src/content/blog/x.ts', 'public/admin/config.yml', 'package.json', 'src/content/blog/../../x.md', 'src/content/blogs/x.md', 'public/uploads/x.html', 'public/uploads/logo.svg']) {
       assert.equal((await save(input({}, { additions: [{ path, contents: '' }] }))).body.error, 'cms_path_forbidden', path)
       assert.equal((await save(input({}, { deletions: [{ path }] }))).status, 403, path)
     }
@@ -309,6 +321,8 @@ test('GraphQL: what gets out of the repository or does something else is refused
     'query { repository(owner: "acme", name: "other") { id } }',
     inside('id } other: repository(owner: "a", name: "b") { id'),
     inside('owner { login }'),
+    inside('tempCloneToken'),
+    inside('x: tempCloneToken'),
     inside('x: owner { repositories(first: 9) { nodes { name } } }'),
     inside('ref(qualifiedName: "x") { target { ... on Commit { author { user { repositories { nodes { name } } } } } } }'),
     inside('...F') + ' fragment F on Repository { owner { login } }',
@@ -326,5 +340,5 @@ test('GraphQL: what gets out of the repository or does something else is refused
 test('paths: hidden names, controls and code', () => {
   const spec = { paths: ['src/content/', 'src/data/site.yml'], extensions: ['yml'] }
   for (const path of ['src/content/a.md', 'src/content/a/b.jpg', 'src/content/a.yml', 'src/data/site.yml']) assert.ok(writable(spec, path), path)
-  for (const path of ['src/content/', 'src/content//a.md', '/src/content/a.md', 'src/content/./a.md', 'src\\content\\a.md', 'src/content/a\n.md', 'src/content/a.MJS', 'src/content/a.mdx', 'src/data/other.yml', 'src/content/.git/config', null, 3]) assert.ok(!writable(spec, path), String(path))
+  for (const path of ['src/content/', 'src/content//a.md', '/src/content/a.md', 'src/content/./a.md', 'src\\content\\a.md', 'src/content/a\n.md', 'src/content/a.MJS', 'src/content/a.SVG', 'src/content/a.toml', 'src/content/a.mdx', 'src/data/other.yml', 'src/content/.git/config', null, 3]) assert.ok(!writable(spec, path), String(path))
 })

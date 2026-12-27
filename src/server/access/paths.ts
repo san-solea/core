@@ -5,8 +5,13 @@ import type { AccessSpec } from '../types.ts'
 
 // What Sveltia keeps for itself: entry templates and data about the media.
 export const CMS_OWN = ['.sveltia/templates/', '.sveltia/media/']
-// Code never goes in, not even in a folder of the CMS, unless it is the format of a collection.
-const CODE = /\.(astro|[cm]?[jt]sx?|mdx|html?|xhtml|xht|shtml|php|wasm|sh|toml|ya?ml|lock)$/i
+// Neither goes in, not even in a folder of the CMS: what runs when building or on the server, and
+// what a browser runs when opened (an SVG or XML with a script would act as whoever is signed in).
+const CODE = /\.(astro|[cm]?[jt]sx?|mdx|html?|xhtml|xht|shtml|php|wasm|sh|lock|svgz?|xml|xslt?|rdf)$/i
+// Configuration formats: only where a collection keeps its entries in them.
+const DATA = /\.(ya?ml|toml)$/i
+export const DATA_FORMATS = ['yml', 'yaml', 'toml']
+export const runsCode = (extension: string): boolean => CODE.test(`.${extension}`)
 
 export function writable ({ paths, extensions }: Pick<AccessSpec, 'paths' | 'extensions'>, path: unknown): boolean {
   // eslint-disable-next-line no-control-regex
@@ -15,6 +20,7 @@ export function writable ({ paths, extensions }: Pick<AccessSpec, 'paths' | 'ext
   if (paths.some(allowed => !allowed.endsWith('/') && allowed === path)) return true
   if (/^(\.github|\.gitlab|public\/admin)\//i.test(path)) return false
   if (!paths.some(allowed => allowed.endsWith('/') && path.startsWith(allowed))) return false
-  const extension = CODE.exec(path)?.[1]?.toLowerCase()
-  return !extension || extensions.includes(extension)
+  if (CODE.test(path)) return false
+  const format = DATA.exec(path)?.[1]?.toLowerCase()
+  return !format || extensions.includes(format)
 }

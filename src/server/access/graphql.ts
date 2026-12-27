@@ -5,7 +5,8 @@
 const TOKEN = /[\s,\uFEFF]+|#[^\n\r]*|"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|\.\.\.|[_A-Za-z]\w*|-?\d[\w.+-]*|[{}()[\]:$!=@|&]/y
 const NAME = /^[_A-Za-z]/
 // Fields that lead from a repository to other things its token may see.
-const OUTSIDE = /^((head|base)?repositor|timeline|closing|source$|organization|owner$|parent$|fork|template|gist|search|viewer$|node$|nodeById|starred|stargazers|watch|package|project|sponsor|enterprise|team|secret|deployKeys|collaborators|invitation|members|user$|assignableUsers|mentionableUsers)/i
+// Also the credentials GitHub gives out as one more field (`tempCloneToken`).
+const OUTSIDE = /token$|^(temp|(head|base)?repositor|timeline|closing|source$|organization|owner$|parent$|fork|template|gist|search|viewer$|node$|nodeById|starred|stargazers|watch|package|project|sponsor|enterprise|team|secret|deployKeys|collaborators|invitation|members|user$|assignableUsers|mentionableUsers)/i
 // `author { user { login } }` is how the CMS names who made a commit: allowed with only these inside.
 const USER_FIELDS = new Set([':', 'login', 'databaseId', 'id', 'name', 'avatarUrl', '__typename'])
 

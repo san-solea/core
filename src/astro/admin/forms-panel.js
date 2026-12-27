@@ -659,6 +659,19 @@ function banners () {
 // Whoever only attends the forms cannot delete, discard, resend nor touch the mail account.
 const limited = () => state.summary.actor === 'forms'
 
+// They only attended the forms and now have the whole panel: the CMS is open to them.
+function promoted () {
+  try {
+    const { soleaRole, ...user } = JSON.parse(localStorage.getItem('sveltia-cms.user') || 'null') ?? {}
+    if (soleaRole !== 'forms' || limited()) return false
+    localStorage.setItem('sveltia-cms.user', JSON.stringify(user))
+    location.replace('/admin/')
+    return true
+  } catch {
+    return false
+  }
+}
+
 // They never see the CMS, where the button to sign out is.
 async function signOut () {
   const token = githubToken()
@@ -1113,6 +1126,7 @@ async function load ({ more = false, withSummary = false } = {}) {
   render()
   try {
     if (!state.summary || withSummary) state.summary = await api('summary', { signal })
+    if (promoted()) return
     // First load: open the first view with something in it.
     if (!state.view) state.view = state.summary.attention ? 'attention' : state.summary.review ? 'review' : 'all'
     if (state.view === 'table') {

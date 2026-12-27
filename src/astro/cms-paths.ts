@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parse } from 'yaml'
-import { CMS_OWN } from '../server/access/paths.ts'
+import { CMS_OWN, DATA_FORMATS, runsCode } from '../server/access/paths.ts'
 import type { AccessSpec } from '../server/types.ts'
 
 type Node = Record<string, any>
@@ -48,7 +48,10 @@ export function cmsAccess (config: Node): AccessSpec {
       paths.add(base)
       // This structure has the whole tree once per language, below its folder.
       if ((collection.i18n?.structure ?? config.i18n?.structure) === 'multiple_root_folders') for (const locale of collection.i18n?.locales ?? locales) paths.add(`${locale}/${base}`)
-      extensions.add(String(collection.extension ?? extensionOf(collection.path ?? '') ?? 'md').toLowerCase())
+      const extension = String(collection.extension ?? extensionOf(collection.path ?? '') ?? 'md').toLowerCase()
+      // MDX or HTML would let whoever edits run anything on the site.
+      if (runsCode(extension)) throw new Error(`cms_format_runs_code:${extension}`)
+      if (DATA_FORMATS.includes(extension)) extensions.add(extension)
       media(collection, base.replace(/\/$/, ''))
     }
     collection.files?.forEach(file)

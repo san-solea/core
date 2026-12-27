@@ -22,7 +22,8 @@ solea access list
 - **Código por correo:** sale con la cuenta de `/admin/mail/` (se puede elegir otra para «Códigos para entrar en el panel»). En el plan Free de Cloudflare solo llega a direcciones verificadas en la cuenta: verifica la de cada persona o usa otra cuenta de envío.
 - **Google:** aparece si el sitio tiene `FORMS_GOOGLE_CLIENT_ID` y `FORMS_GOOGLE_CLIENT_SECRET`. Usa la misma dirección de vuelta que «Conectar Gmail», así que no hay que registrar otra. Una aplicación de Google sin verificar admite 10 dominios; para más, un solo relé (`FORMS_GOOGLE_REDIRECT`).
 - **`forms`** ve los envíos, los etiqueta, los anota y da por buenos los que están en revisión. No borra, no descarta, no ve el correo ni el CMS.
-- **`editor`** tiene todo el panel, pero solo escribe en las carpetas y archivos de `config.yml`, nunca código, workflows ni esa configuración.
+- **`editor`** tiene todo el panel, pero solo escribe en las carpetas y archivos de `config.yml`, nunca código, workflows ni esa configuración. Tampoco SVG ni XML, que pueden llevar un script: el logotipo lo sube quien mantiene la web. Una colección en MDX o HTML no compila con `access`.
+- **Tú también sin GitHub:** el HTML que se escriba en una entrada Markdown se publica tal cual, y un script ahí podría leer la sesión de quien abra esa página con el panel iniciado. En estos sitios entra con tu correo: así en el navegador nunca hay un token de GitHub que alcance otros repositorios.
 
 El navegador recibe una sesión de este sitio (30 días, en la D1 solo su hash), nunca un token de GitHub: Sveltia habla con `/api/cms/`, que reenvía a GitHub lo que necesita de este repositorio y rechaza lo demás. Los commits salen a nombre del token; quién guardó cada uno queda en la tabla `admin_commits`, y a esa persona le llega el aviso si su cambio no se publica. Los correos de las personas no se escriben en el repositorio.
 

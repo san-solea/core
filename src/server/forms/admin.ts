@@ -604,7 +604,11 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   const submission = path.match(/^submissions\/([A-Za-z0-9-]{16,64})(?:\/(delete|annotation|files\/(\d{1,2})))?$/)
 
   if (method === 'GET') {
-    if (path === 'summary') return jsonResponse({ ...(await summary(db, env, manifest, now)), actor })
+    if (path === 'summary') {
+      const data = await summary(db, env, manifest, now)
+      // The accounts that send the mail are not for whoever only attends the forms.
+      return jsonResponse({ ...data, ...(actor === 'forms' ? { google: null, mailOwner: null, sent24h: [] } : {}), actor })
+    }
     if (path === 'submissions') return jsonTextResponse(await list(db, url))
     if (path === 'forms') {
       const forms = (await db.prepare('SELECT form_key, page, COUNT(*) AS total, MAX(created_at) AS last FROM forms_submissions GROUP BY form_key, page ORDER BY last DESC LIMIT 100').all<Pick<SubmissionRow, 'form_key' | 'page'> & { total: number, last: number }>()).results

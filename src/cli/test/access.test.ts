@@ -56,5 +56,6 @@ test('cmsAccess: folders, files and media of config.yml, and nothing wider', asy
   })
   assert.throws(() => cmsAccess({ backend: { name: 'github' }, media_folder: '/' }), /too_wide/)
   assert.throws(() => cmsAccess({ backend: { name: 'github' }, collections: [{ folder: '../x' }] }), /too_wide/)
+  assert.throws(() => cmsAccess({ backend: { name: 'github' }, collections: [{ folder: 'src/x', extension: 'mdx' }] }), /runs_code/)
   assert.throws(() => cmsAccess({ backend: { name: 'gitlab' } }))
 })

@@ -25,9 +25,16 @@
   window.fetch = async function (...args) {
     const response = await request.apply(this, args)
     try {
-      if (response.status === 401 && own(last) && new URL(String(args[0]?.url ?? args[0]), location.href).pathname.startsWith('/api/cms/')) {
-        localStorage.removeItem(KEY)
-        check()
+      if ([401, 403].includes(response.status) && own(last)) {
+        const { pathname } = new URL(String(args[0]?.url ?? args[0]), location.href)
+        if (response.status === 401 && pathname.startsWith('/api/cms/')) {
+          localStorage.removeItem(KEY)
+          check()
+        } else if (pathname === '/api/cms/api/v3/user') {
+          // They edited the site and now only attend its forms.
+          localStorage.setItem(KEY, JSON.stringify({ ...last, soleaRole: 'forms' }))
+          location.replace('/admin/forms/')
+        }
       }
     } catch {}
     return response

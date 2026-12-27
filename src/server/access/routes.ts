@@ -17,9 +17,10 @@ interface AccessRequest { request: Request, env: Env, ctx?: WaitContext | null, 
 const CODE_MS = 10 * 60 * 1000
 const ATTEMPTS = 5
 const HOUR_MS = 3600 * 1000
-// Codes asked for per address and per connection, and attempts per connection, every hour. With 8
-// digits and 5 attempts per code, guessing one is out of reach.
-export const ACCESS_RATE = Object.freeze({ perEmail: 5, perIp: 20, tries: 40 })
+// Every hour: codes per address from one connection, per address from anywhere and per connection;
+// and attempts per connection. The first is lower so that someone else asking for codes does not
+// leave the person without theirs. With 8 digits and 5 attempts per code, guessing is out of reach.
+export const ACCESS_RATE = Object.freeze({ perEmail: 5, perEmailAnywhere: 20, perIp: 20, tries: 40 })
 
 const ID = /^[A-Za-z0-9_-]{22}$/
 const codeHash = (id: string, code: string) => sha256Hex(`access\n${id}\n${code}`)
@@ -91,8 +92,10 @@ export async function accessRoute (input: AccessRequest): Promise<Response> {
     if (!validAddress(email)) throw new FormsError('invalid_email', 400)
     if (!await mailer.resolve(env, 'access.code').catch(() => null)) throw new FormsError('mail_unconfigured', 503)
     // Counted for any address, on the list or not: the limit does not give it away either.
+    const address = (await sha256Hex(`${manifest.site}\n${email}`)).slice(0, 32)
     if (await hitRate(db, `a:ip:${connection}`, now(), HOUR_MS) > ACCESS_RATE.perIp ||
-      await hitRate(db, `a:to:${(await sha256Hex(`${manifest.site}\n${email}`)).slice(0, 32)}`, now(), HOUR_MS) > ACCESS_RATE.perEmail) throw new FormsError('rate_limited', 429)
+      await hitRate(db, `a:to:${address}:${connection}`, now(), HOUR_MS) > ACCESS_RATE.perEmail ||
+      await hitRate(db, `a:to:${address}`, now(), HOUR_MS) > ACCESS_RATE.perEmailAnywhere) throw new FormsError('rate_limited', 429)
     const id = randomToken(16)
     // After answering, so that the time it takes says nothing.
     const work = sendCode(input, email, id, body.lang).catch(error => { console.error('access_code_error', error?.name, String(error?.message).slice(0, 200)) })
