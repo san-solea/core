@@ -38,7 +38,7 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
   solea access remove <correo>…
       Quién entra en /admin/ con Google o con un código por correo, sin GitHub: «editor», todo el panel;
       «forms», solo ver y atender los formularios. Necesita \`access: true\` en src/forms.ts.
-  solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
+  solea migrate [--local]           Migraciones D1 del paquete, de db/migrations y de la tienda, si la hay.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.
   solea report workflow|mirror|copy  Último paso del CI si otro ha fallado: lo anota y avisa.

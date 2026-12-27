@@ -1,4 +1,5 @@
-import type { DestinationRule, PostalScope, PricedSnapshot, PublicQuote, ShippingRule, SnapshotItem, TaxRule, Totals, TotalsPolicy } from '../types.ts'
+import type { PublicQuote } from '../client/types.ts'
+import type { DestinationRule, PostalScope, PricedSnapshot, ShippingRule, SnapshotItem, TaxRule, Totals, TotalsPolicy } from '../types.ts'
 import { MAX_ITEMS, MAX_ORDER_MINOR, MAX_QUANTITY, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './limits.ts'
 import { ShopError } from './http.ts'
 

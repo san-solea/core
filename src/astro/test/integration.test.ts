@@ -45,3 +45,18 @@ test('the fallback route tells the Worker entry is missing', async () => {
   assert.equal(response.status, 501)
   assert.deepEqual(await response.json(), { result: 'error', error: 'site_worker_missing' })
 })
+
+test('a site without `shop` registers nothing of it; with it, needs its address', async () => {
+  const plugins = (options: Parameters<typeof sansolea>[0], site?: string) => {
+    let names: string[] = []
+    sansolea(options).hooks['astro:config:setup']({
+      config: { root: { href: 'file:///project/' }, ...(site ? { site } : {}) },
+      updateConfig: config => { names = config.vite.plugins.map(plugin => plugin.name) },
+      injectRoute: () => {}
+    })
+    return names
+  }
+  assert.deepEqual(plugins({}), ['sansolea:forms', 'sansolea:cms'])
+  assert.deepEqual(plugins({ shop: 'src/shop.ts' }, 'https://tienda.example'), ['sansolea:forms', 'sansolea:cms', 'sansolea:shop'])
+  assert.throws(() => plugins({ shop: 'src/shop.ts' }), /define `site/)
+})

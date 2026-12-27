@@ -167,18 +167,6 @@ export interface OrderSnapshot extends PricedSnapshot {
   totals: Totals
 }
 
-export interface PublicQuote {
-  policy_version: string
-  country: string
-  currency: string
-  subtotal_minor: number
-  shipping_minor: number
-  tax_minor: number
-  added_tax_minor: number
-  removed_tax_minor?: number
-  total_minor: number
-}
-
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'partially_refunded' | 'refunded'
 
 export interface OrderRow {

@@ -7,11 +7,16 @@ import { fileURLToPath } from 'node:url'
 export const PACKAGE_ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..'))
 export const TEMPLATE_DIR = join(PACKAGE_ROOT, 'template')
 export const MIGRATIONS_DIR = join(PACKAGE_ROOT, 'migrations')
+export const SHOP_MIGRATIONS_DIR = join(PACKAGE_ROOT, 'migrations-shop')
 export const PACKAGE_VERSION: string = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version
 
 // Before `solea provision` the D1 has no real ID; local development works with it.
 export const LOCAL_D1 = '00000000-0000-4000-8000-000000000000'
+// The shop's own: with the same one, both bindings would open the same local base.
+export const LOCAL_SHOP_D1 = '00000000-0000-4000-8000-000000000001'
 export const PACKAGE_MIGRATIONS_TABLE = 'sansolea_migrations'
+export const SHOP_MIGRATIONS_TABLE = 'sansolea_shop_migrations'
+export const SHOP_DB = 'COMMERCE_DB'
 
 export const FILES = {
   cloudflare: 'cloudflare.config.ts',
@@ -27,6 +32,9 @@ export interface Project {
   name: string
   d1: string
   d1Binding: string
+  // Only a site with a shop: `shop` of astro.config and its own base.
+  shop?: string
+  shopD1?: string
   secrets: string[]
   site: string
   repo: string
@@ -42,17 +50,33 @@ const read = (root: string, file: string): string => {
 
 const match = (text: string, pattern: RegExp): string => pattern.exec(text)?.[1] ?? ''
 
+// `NAME: bindings.d1({ … id: '…'`; the ID is the first group.
+export const d1Pattern = (binding: string): RegExp => new RegExp(`\\b${binding}:\\s*bindings\\.d1\\(\\{[^}]*\\bid:\\s*'([^']*)'`, 'g')
+
+// Orders and form entries never share a base: the shop's moves, is copied and is erased on its own.
+export function checkBases (project: Project): void {
+  if (project.shop && project.shopD1 === undefined) throw new CliError(`${FILES.cloudflare}: la web tiene tienda (${project.shop}) y falta ${SHOP_DB}: bindings.d1({ id: '${LOCAL_SHOP_D1}' })`)
+  if (project.shopD1 !== undefined && project.shopD1 === project.d1) throw new CliError(`${FILES.cloudflare}: ${SHOP_DB} y ${project.d1Binding} tienen el mismo ID; la tienda necesita su propia D1`)
+}
+
 // The CLI reads the project's own sources (single source of truth) with simple
 // patterns; they are the shapes the template writes.
 export function parseProject (sources: { cloudflare: string, astro: string, forms: string }, root = '.'): Project {
   const { cloudflare, astro, forms } = sources
-  const d1 = /(\w+):\s*bindings\.d1\(\{[^}]*\bid:\s*'([^']*)'/.exec(cloudflare)
+  // By name: the order in the file says nothing about which base is which. The site's was not always
+  // called FORMS_DB, so it is the one that is not the shop's.
+  const bases = [...cloudflare.matchAll(d1Pattern('\\w+'))].map(([text, id]) => ({ binding: match(text, /^(\w+)/), id }))
+  const d1 = bases.find(base => base.binding === 'FORMS_DB') ?? bases.find(base => base.binding !== SHOP_DB)
+  const shopD1 = bases.find(base => base.binding === SHOP_DB)
+  const shop = match(astro, /^[^/\n]*\bshop:\s*['"]([^'"]+)['"]/m)
   return {
     root,
     account: match(cloudflare, /\baccountId:\s*'([^']*)'/),
     name: match(cloudflare, /\bworker:\s*\{[\s\S]*?\bname:\s*'([^']+)'/),
-    d1Binding: d1?.[1] ?? '',
-    d1: d1?.[2] ?? '',
+    d1Binding: d1?.binding ?? '',
+    d1: d1?.id ?? '',
+    ...(shop ? { shop } : {}),
+    ...(shopD1 ? { shopD1: shopD1.id } : {}),
     secrets: [...cloudflare.matchAll(/(\w+):\s*bindings\.secret\(\)/g)].map(m => m[1]),
     site: match(astro, /\bsite:\s*'([^']+)'/),
     repo: match(forms, /\brepo:\s*'([^']*)'/)

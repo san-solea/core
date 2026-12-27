@@ -36,7 +36,7 @@ interface VitePlugin {
 }
 // The shop's module reads files, so it loads later and says which ones to watch.
 interface ShopPlugin extends Omit<VitePlugin, 'load'> {
-  load: (this: { addWatchFile?: (file: string) => void } | void, id: string) => Promise<string | undefined>
+  load: (this: { addWatchFile?: (file: string) => void } | void, id: string, options?: { ssr?: boolean }) => Promise<string | undefined>
 }
 interface Integration {
   name: string
@@ -78,12 +78,14 @@ function shopPlugin (root: string, file: string, site: string | undefined, defau
   return {
     name: 'sansolea:shop',
     resolveId: id => id === VIRTUAL_SHOP ? RESOLVED_SHOP : undefined,
-    async load (id) {
+    async load (id, options) {
       if (id !== RESOLVED_SHOP) return undefined
       const { loadShop, storefrontOf } = await import('../shop/build.ts')
       const { catalog, files } = await loadShop(root, file, { origin: new URL(site).origin, defaultLocale })
       for (const path of files) this?.addWatchFile?.(path)
-      return `export const storefront = ${JSON.stringify(storefrontOf(catalog))}\nexport default ${JSON.stringify(catalog)}\n`
+      const storefront = `export const storefront = ${JSON.stringify(storefrontOf(catalog))}\n`
+      // A script of a page gets only what may be shown: units and weights never reach the browser.
+      return options?.ssr ? `${storefront}export default ${JSON.stringify(catalog)}\n` : storefront
     }
   }
 }
@@ -130,13 +132,13 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
             plugins: [{
               name: 'sansolea:forms',
               resolveId: id => id === VIRTUAL_FORMS ? RESOLVED : undefined,
-              load: id => id === RESOLVED
+              load: (id: string) => id === RESOLVED
                 ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport const mirror = ${JSON.stringify(mirror)}\nexport default ${manifest}\n`
                 : undefined
             }, {
               name: 'sansolea:cms',
               resolveId: id => id === VIRTUAL_CMS ? RESOLVED_CMS : undefined,
-              load: id => id === RESOLVED_CMS ? cmsModule(root) : undefined
+              load: (id: string) => id === RESOLVED_CMS ? cmsModule(root) : undefined
             }, ...(options.shop ? [shopPlugin(root, options.shop, config.site, config.i18n?.defaultLocale ?? 'es')] : [])]
           }
         })

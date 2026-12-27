@@ -2,7 +2,8 @@
 // the Worker here.
 import type { CheckoutField, TaxRule } from './types.ts'
 
-export type { CheckoutField, PublicQuote } from './types.ts'
+export type { PublicQuote, Storefront, StorefrontProduct } from './client/types.ts'
+export type { CheckoutField } from './types.ts'
 
 // Percentages and euros as they are written in a price list; the build turns them into whole numbers.
 export interface TaxDefinition {
@@ -62,25 +63,6 @@ export interface ShopDefinition {
 
 export function defineShop (shop: ShopDefinition): ShopDefinition {
   return shop
-}
-
-// What a page may know of a product. Weight and units stay on the server.
-export interface StorefrontProduct {
-  id: string
-  sku: string
-  names: Record<string, string>
-  priceMinor: number | null
-  quote: boolean
-}
-
-export interface Storefront {
-  currency: string
-  minorUnit: number
-  defaultLocale: string
-  countries: string[]
-  termsRequired: boolean
-  legalVersion: string
-  products: StorefrontProduct[]
 }
 
 // Fields of a product file, for the project's collection: `z.object({ ...productFields(z), image: … })`.
