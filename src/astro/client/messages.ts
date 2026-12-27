@@ -114,6 +114,28 @@ export const messages: Record<string, Messages> = {
     fileCount: 'Massa fitxers (màxim {s})',
     remove: 'Treu',
     back: 'Torna al web'
+  },
+  fr: {
+    send: 'Envoyer',
+    sending: 'Envoi en cours',
+    ok: 'Message envoyé',
+    wrong: 'L’envoi a échoué',
+    offline: 'Il semble que vous soyez hors connexion. Le message est conservé sur cet appareil et partira dès le retour de la connexion, avec cette page ouverte ou à votre prochaine visite.',
+    network: 'Il semble que vous soyez hors connexion. Vérifiez-la et réessayez.',
+    busy: 'Vous avez envoyé plusieurs messages de suite. Attendez quelques minutes et réessayez.',
+    fileRejected: 'Le fichier est trop volumineux ou d’un type non accepté.',
+    retry: 'Réessayez dans quelques minutes.',
+    fileUnsent: 'Le fichier n’a pas pu être envoyé depuis ce navigateur : seul son nom est arrivé.',
+    required: 'Champ obligatoire',
+    email: 'E-mail non valide',
+    phone: 'Téléphone non valide',
+    consent: 'J’accepte la politique de confidentialité',
+    consentRequired: 'Vous devez accepter la politique de confidentialité',
+    fileSize: 'Fichier trop volumineux (maximum {s} Mo)',
+    filesSize: 'Les fichiers dépassent la taille totale autorisée ({s} Mo)',
+    fileCount: 'Trop de fichiers (maximum {s})',
+    remove: 'Supprimer',
+    back: 'Retour au site'
   }
 }
 

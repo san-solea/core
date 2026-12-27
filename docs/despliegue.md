@@ -13,6 +13,21 @@ Si el dominio ya apunta a Netlify, se queda ahí: `provision` lo detecta, compru
 
 `pnpm exec solea mirror --rollback` dice a qué publicación se volvería y con `--apply` la sirve en segundos, sin compilar. Con `--previous-site` vuelve a la web que había antes de Soleá, con sus formularios en su Worker. Mientras la web antigua esté puesta, lo que reciba queda en su D1: al volver a Soleá, repite `solea import-forms`. La recuperación programada (`--catch-up`) respeta la vuelta atrás; una publicación normal la deshace, así que detén antes el workflow de la que no quieras.
 
+## Cabeceras de seguridad
+
+`public/_headers` trae de serie `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `frame-ancestors` y `Permissions-Policy`, y `noindex` en `/admin/` y en las direcciones de `workers.dev`. Cambia `Permissions-Policy` si la web pide ubicación, cámara o micrófono, y las dos reglas de marco si otra web debe incrustarla. Solo se aplica a lo compilado: en una página con `prerender = false` pon las cabeceras en su respuesta.
+
+La política de contenido (CSP) limita de dónde se cargan scripts, imágenes y marcos. Es opcional, en `astro.config.mjs`:
+
+```js
+sansolea({ csp: true })
+sansolea({ csp: { 'frame-src': ['https://www.youtube-nocookie.com'] } }) // y además, estos orígenes
+```
+
+Va en un `<meta>` de cada página compilada, con la huella de sus scripts en línea. Admite lo propio y, si la página lleva GA4, sus dominios. No toca `/admin/`, los HTML sueltos de `public/` ni las páginas que ya traen la suya. La compilación avisa de los orígenes y atributos `onclick` que ve en el HTML y quedarían bloqueados, pero no ve lo que un script carga después (vídeo al pulsar, mapa, `custom` de la analítica): pruébalo con `pnpm build` y `pnpm preview`, con la consola abierta. En `pnpm dev` no se aplica.
+
+No la sustituyas por `security.csp` de Astro: alcanza a `/admin/`, donde bloquea el CMS, y no cuenta los scripts `is:inline`, como el de GA4.
+
 ## Vuelta atrás con el dominio en el Worker
 
 No borres el Worker ni la D1 anteriores hasta dar el cambio por bueno. El dominio vuelve reasignándolo a su Worker en Cloudflare (Workers → *worker anterior* → Domains), y `provision --production` dice cuál era antes de cambiarlo.

@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { datePairs } from './admin/rules.ts'
 import { accessOf } from './cms-paths.ts'
+import { checkCsp, runCspBuild } from './csp.ts'
+import type { CspOptions } from './csp.ts'
 import { runSeoBuild } from './seo/build.ts'
 import type { Logger, SeoOptions } from './seo/build.ts'
 
@@ -17,6 +19,8 @@ export interface SoleaOptions {
   forms?: string
   // SEO audit and generated files; `false` turns everything off.
   seo?: SeoOptions | false
+  // Content Security Policy in every prerendered page. `true`, or the sources to add to each directive.
+  csp?: boolean | CspOptions
 }
 
 // Minimal structural types: `astro` stays an optional peer of the package.
@@ -28,7 +32,7 @@ interface VitePlugin {
 interface Integration {
   name: string
   hooks: {
-    'astro:config:done'?: (params: { config: { site?: string } }) => void
+    'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string } } }) => void
     'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void
     'astro:config:setup': (params: {
       config: { root: { href: string } }
@@ -64,15 +68,20 @@ function cmsModule (root: string): string {
 // modules), never this file, into the Worker.
 export default function sansolea (options: SoleaOptions = {}): Integration {
   let origin = ''
+  let publicDir: string | undefined
+  const csp = options.csp === true ? {} : options.csp || undefined
+  if (csp) checkCsp(csp)
   return {
     name: 'sansolea',
     hooks: {
       'astro:config:done' ({ config }) {
+        if (config.publicDir) publicDir = fileURLToPath(config.publicDir.href)
+        if (config.site) origin = new URL(config.site).origin
         if (options.seo === false) return
         if (!config.site) throw new Error("sansolea: define `site: 'https://tu-dominio'` en astro.config (canonical, sitemap y Open Graph lo necesitan)")
-        origin = new URL(config.site).origin
       },
       'astro:build:done' ({ dir, logger }) {
+        if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger)
         if (options.seo === false) return
         const seo = options.seo ?? {}
         const cms = seo.audit === undefined && process.env.SOLEA_CMS_EDIT === '1'

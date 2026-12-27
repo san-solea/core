@@ -25,6 +25,9 @@ export interface History {
   tagged: Row[]
 }
 
+// The ids are read from the text of src/forms.ts, without running it.
+const known = (declared: string[]): string => `${declared.length ? `hay: ${declared.join(', ')}` : "no hay ningún `id: '…'` escrito"}; si los crea una función, anótalos ahí en un comentario: // id: 'contacto'`
+
 const formOf = (key: string): string => key.slice(key.lastIndexOf('#') + 1)
 
 // `old=new` pairs. Every form of the old site has to end in one of the new one, or be kept on
@@ -34,11 +37,11 @@ export function formMap (used: string[], declared: string[], pairs: string[]): M
   for (const pair of pairs) {
     const [from, to, ...rest] = pair.split('=')
     if (!from || !to || rest.length || !/^[A-Za-z0-9_-]{1,128}$/.test(to)) throw new CliError(`--form ${pair}: usa antiguo=nuevo`)
-    if (!declared.includes(to) && to !== from) throw new CliError(`--form ${pair}: «${to}» no está en src/forms.ts (hay: ${declared.join(', ') || 'ninguno'})`)
+    if (!declared.includes(to) && to !== from) throw new CliError(`--form ${pair}: «${to}» no está en src/forms.ts (${known(declared)})`)
     map.set(from, to)
   }
   const missing = used.filter(id => !map.has(id) && !declared.includes(id))
-  if (missing.length) throw new CliError(`formularios antiguos sin equivalente: ${missing.join(', ')}. Indica cada uno con --form antiguo=nuevo (nuevos: ${declared.join(', ') || 'ninguno'}; antiguo=antiguo lo deja aparte)`)
+  if (missing.length) throw new CliError(`formularios antiguos sin equivalente: ${missing.join(', ')}. Indica cada uno con --form antiguo=nuevo (antiguo=antiguo lo deja aparte). En src/forms.ts ${known(declared)}`)
   return new Map(used.map(id => [id, map.get(id) ?? id]))
 }
 

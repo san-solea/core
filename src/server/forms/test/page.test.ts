@@ -58,6 +58,20 @@ test('errors are pages too, and the way back never leaves the site', async () =>
   assert.equal((await stored()).length, 0)
 })
 
+test('a French form answers in French, and the page brings its own security headers', async () => {
+  const french = structuredClone(required)
+  for (const spec of Object.values(french.specs)) spec.lang = 'fr'
+  const answer = async (fields: TestField[], options = {}) => {
+    const { request } = submitRequest(fields, { id: '', urlencoded: true, headers: { 'sec-fetch-mode': 'navigate' }, ...options })
+    return createFormsWorker(french).fetch(await withLength(request), { FORMS_DB: bindings.db, FORMS_FILES: bindings.kv })
+  }
+  const sent = await answer([['Nombre', 'Ana'], ['Email', 'ana@example.test'], ['Mensaje', 'Bonjour']])
+  assert.equal(sent.status, 200)
+  assert.match(await sent.text(), /<html lang="fr">.*Message envoyé.*Retour au site/)
+  assert.match(sent.headers.get('content-security-policy')!, /default-src 'none'.*frame-ancestors 'self'/)
+  assert.match(await (await answer([['Nombre', 'Ana']], { form: 'nope' })).text(), /L’envoi a échoué.*Réessayez/)
+})
+
 test('a script without an identifier still gets the JSON error', async () => {
   const response = await send([['Nombre', 'Ana']], {}, { 'sec-fetch-mode': 'cors' })
   assert.equal(response.status, 400)

@@ -8,7 +8,7 @@ En un campo `tel`, `prefix: '+34'` añade el prefijo al enviar si el visitante n
 
 En un `select`, `placeholder: 'Elige una opción'` es el texto de la primera opción, la vacía; sin él sale en blanco.
 
-Los textos de la interfaz están en español, inglés, alemán y catalán, según `lang`; en otro idioma salen en inglés salvo que los pases en `messages`. El visitante lee qué puede hacer (sin conexión, demasiados envíos, archivo rechazado). El código del fallo va en `detail.errors` del evento `sansolea:form-error`.
+Los textos de la interfaz están en español, inglés, alemán, francés y catalán, según `lang`; en otro idioma salen en inglés salvo que los pases en `messages`. La página que responde sin JavaScript usa solo `lang`: `messages` no le llega. El visitante lee qué puede hacer (sin conexión, demasiados envíos, archivo rechazado). El código del fallo va en `detail.errors` del evento `sansolea:form-error`.
 
 ## Si algo falla en el navegador
 
@@ -17,7 +17,7 @@ Los textos de la interfaz están en español, inglés, alemán y catalán, segú
 
 ## Traer el histórico de la web anterior
 
-`pnpm exec solea import-forms --from <ID de su D1> --form form-contacto=contacto` lee la D1 de SanSoul (o de otra Soleá), dice cuántos envíos hay por formulario y qué no se puede traer. Con `--apply` los copia con sus notas, etiquetas y enlaces de Drive. No reenvía avisos. Pásalo al preparar la web y otra vez después del cambio de dominio: al repetir solo entra lo que no se copió antes, así que lo borrado en el panel nuevo no vuelve (`--all` lo repasa entero). No se copian las cuentas de correo conectadas ni los adjuntos que solo estén en la KV antigua. El token necesita permiso de D1 en las dos cuentas.
+`pnpm exec solea import-forms --from <ID de su D1> --form form-contacto=contacto` lee la D1 de SanSoul (o de otra Soleá), dice cuántos envíos hay por formulario y qué no se puede traer. Con `--apply` los copia con sus notas, etiquetas y enlaces de Drive. No reenvía avisos. Pásalo al preparar la web y otra vez después del cambio de dominio: al repetir solo entra lo que no se copió antes, así que lo borrado en el panel nuevo no vuelve (`--all` lo repasa entero). No se copian las cuentas de correo conectadas ni los adjuntos que solo estén en la KV antigua. El token necesita permiso de D1 en las dos cuentas. Los ID se leen del texto de `src/forms.ts`: si los crea una función, anótalos ahí en un comentario (`// id: 'contacto'`).
 
 Para hojas de Google exportadas a CSV: `node node_modules/sansolea/dist/server/forms/scripts/import-sheet.js`.
 

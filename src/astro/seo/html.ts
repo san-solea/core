@@ -33,7 +33,7 @@ const unescape = (text: string): string => text
   .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 
 // Attributes may have no value: Astro writes `alt=""` as a bare `alt`, which is valid HTML.
-function attrs (tag: string): Record<string, string> {
+export function attrs (tag: string): Record<string, string> {
   const result: Record<string, string> = {}
   for (const match of tag.replace(/^<[\w:-]+/, '').matchAll(/([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
     result[match[1]!.toLowerCase()] = unescape(match[2] ?? match[3] ?? match[4] ?? '')
@@ -42,9 +42,9 @@ function attrs (tag: string): Record<string, string> {
 }
 
 // The rest of a tag: a `>` inside an attribute is valid HTML, and Astro does not escape it.
-const REST = `(?:[^>"']|"[^"]*"|'[^']*')*>`
+export const REST = `(?:[^>"']|"[^"]*"|'[^']*')*>`
 
-const tags = (html: string, name: string): Array<Record<string, string>> =>
+export const tags = (html: string, name: string): Array<Record<string, string>> =>
   [...html.matchAll(new RegExp(`<${name}\\b${REST}`, 'gi'))].map(match => attrs(match[0]))
 
 export function parsePage (path: string, html: string): PageInfo {

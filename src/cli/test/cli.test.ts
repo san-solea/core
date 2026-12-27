@@ -27,7 +27,7 @@ describe('template', () => {
 
   it('ships the managed files and no dotted .gitignore', () => {
     const files = templateFiles()
-    for (const file of ['AGENTS.md', '.github/workflows/deploy.yml', 'gitignore', 'cloudflare.config.ts', 'src/worker.ts']) assert.ok(files.includes(file), file)
+    for (const file of ['AGENTS.md', 'public/_headers', '.github/workflows/deploy.yml', 'gitignore', 'cloudflare.config.ts', 'src/worker.ts']) assert.ok(files.includes(file), file)
     assert.ok(!files.includes('.gitignore'))
   })
 })
@@ -193,7 +193,8 @@ describe('forms of the previous site', () => {
     assert.throws(() => formMap(['form-contacto', 'cv'], ['contacto'], []), /form-contacto, cv/)
     assert.deepEqual([...formMap(['cv'], ['contacto'], ['cv=cv'])], [['cv', 'cv']])
     assert.throws(() => formMap(['a'], [], ['a']), /antiguo=nuevo/)
-    assert.throws(() => formMap(['a'], ['contacto'], ['a=cotnacto']), /no está en src\/forms\.ts/)
+    assert.throws(() => formMap(['a'], ['contacto'], ['a=cotnacto']), /no está en src\/forms\.ts \(hay: contacto;/)
+    assert.throws(() => formMap(['a'], [], ['a=contacto']), /no hay ningún `id: '…'` escrito.*comentario/)
   })
 
   it('repeating it adds only what was not copied: what was deleted here stays deleted', () => {

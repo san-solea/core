@@ -7,7 +7,7 @@ Abre solo el tema que afecta a tu cambio. Las rutas de código parten de la raí
 - [CMS](cms.md) · colecciones, medios, quién entra en los paneles (con o sin GitHub) y avisos de publicación.
 - [SEO](seo.md) · metadatos, indexación y auditoría del HTML.
 - [Interfaz](interfaz.md) · accesibilidad, movimiento y pruebas.
-- [Despliegue](despliegue.md) · alta, DNS, D1, publicación y velocidad.
+- [Despliegue](despliegue.md) · alta, DNS, D1, publicación, cabeceras de seguridad y velocidad.
 - [Migración](migracion.md) · instrucciones antiguas, actualización y eject.
 - [Dependencias](dependencias.md) · cuándo y cómo actualizar paquetes, y qué hacer con un aviso de seguridad.
 

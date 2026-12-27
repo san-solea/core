@@ -1,0 +1,15 @@
+# Cabeceras de las páginas y archivos ya compilados. Las respuestas del Worker (/api/ y páginas con
+# `prerender = false`) no pasan por aquí. Más en node_modules/sansolea/docs/despliegue.md.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/admin/*
+  X-Robots-Tag: noindex
+
+# Las direcciones de workers.dev no se indexan; el dominio propio sí. Va al final, justo detrás de /admin/*.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex

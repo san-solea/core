@@ -36,7 +36,7 @@ function page (manifest: Manifest, body: FormData | null, status: number): Respo
   const advice = note && `<p>${escapeHtml(note)}</p>`
   return new Response(`<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>body{font:1.125rem/1.5 system-ui,sans-serif;max-width:36rem;margin:20vh auto 0;padding:0 1.5rem;text-align:center}</style></head><body><main><h1>${escapeHtml(title)}</h1>${advice}<p><a href="${escapeHtml(href)}">${escapeHtml(labels.back)}</a></p></main></body></html>`, {
     status,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'" }
   })
 }
 

@@ -99,7 +99,7 @@ export default defineSite({
 })
 ```
 
-`astro.config.mjs`: `integrations: [sansolea()]` y `session: false` (evita una KV de sesiones).
+`astro.config.mjs`: `integrations: [sansolea()]` (con `csp`, [política de contenido](docs/despliegue.md#cabeceras-de-seguridad)) y `session: false` (evita una KV de sesiones).
 
 `src/worker.ts`:
 

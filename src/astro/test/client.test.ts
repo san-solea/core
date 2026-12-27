@@ -27,7 +27,8 @@ describe('client helpers', () => {
 
   test('messages follow the form language with overrides and an English fallback', () => {
     assert.equal(messagesFor('es-ES').send, 'Enviar')
-    assert.equal(messagesFor('fr').send, 'Send')
+    assert.equal(messagesFor('fr-CA').send, 'Envoyer')
+    assert.equal(messagesFor('pt').send, 'Send')
     assert.equal(messagesFor('es', { send: 'Mandar' }).send, 'Mandar')
   })
 
