@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import { env } from 'cloudflare:workers'
+import { beforeAll, describe, test } from 'vitest'
+import { resetDatabase, rows } from './helpers.ts'
+import reference from './sansoul-schema.json' with { type: 'json' }
+
+const normal = (sql: string) => sql.replace(/--[^\n]*/g, ' ').replace(/\s+/g, ' ').replace(/\s*([(),;=<>])\s*/g, '$1').trim()
+
+describe('shop schema', () => {
+  beforeAll(async () => { await resetDatabase() })
+
+  // Orders move from SanSoul with a copy of the base, so both must be the same (phase 6 of the plan).
+  test('is the one SanSoul reaches with its migrations', async () => {
+    const own = Object.fromEntries((await rows("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'sansolea_shop_migrations'")).map(row => [`${row.type} ${row.name}`, normal(row.sql)]))
+    const expected = Object.fromEntries(reference.schema.map(([type, name, , sql]) => [`${type} ${name}`, normal(sql)]))
+    assert.deepEqual(own, expected)
+    assert.deepEqual((await rows('SELECT operation FROM commerce_operation_cursors ORDER BY operation')).map(row => row.operation), reference.cursors)
+  })
+
+  test('an order keeps what was bought: its snapshot cannot be changed', async () => {
+    const insert = "INSERT INTO orders (id, idempotency_key, catalog_release, currency, amount_total_minor, snapshot_json, payment_status, fulfillment_status, created_at, updated_at, expires_at) VALUES ('o1', 'k1', 'r', 'eur', 100, '{}', 'pending', 'awaiting_payment', 1, 1, 9)"
+    await env.COMMERCE_DB.prepare("INSERT INTO commerce_idempotency (idempotency_key, request_hash, order_id, snapshot_json, status, created_at, updated_at, expires_at) VALUES ('k1', 'h', 'o1', '{}', 'creating', 1, 1, 9)").run()
+    await env.COMMERCE_DB.prepare(insert).run()
+    await assert.rejects(env.COMMERCE_DB.prepare("UPDATE orders SET snapshot_json = '{\"a\":1}' WHERE id = 'o1'").run(), /order_snapshot_immutable/)
+  })
+
+  // On the Free plan D1 charges by rows read: the queries that run with every purchase use an index.
+  test('frequent queries do not read whole tables', async () => {
+    for (const sql of [
+      "SELECT id FROM orders INDEXED BY orders_maintenance_rotation WHERE payment_status IN ('pending', 'failed', 'partially_refunded') AND payment_status = 'pending' AND expires_at <= 1 ORDER BY created_at, id LIMIT 20",
+      "SELECT i.*, o.payment_status FROM commerce_idempotency i LEFT JOIN orders o ON o.id = i.order_id WHERE i.idempotency_key = 'x'",
+      "SELECT * FROM orders WHERE payment_intent_id = 'x'",
+      "SELECT status FROM webhook_events WHERE event_id = 'x'",
+      "UPDATE stock_reservations SET status = 'expired' WHERE order_id = 'x' AND status = 'held'"
+    ]) {
+      const plan = (await rows(`EXPLAIN QUERY PLAN ${sql}`)).map(row => String(row.detail))
+      assert.ok(plan.some(line => /SEARCH|USING (COVERING )?INDEX/.test(line)) && !plan.some(line => /^SCAN \w+$/.test(line)), `${sql}\n${plan.join('\n')}`)
+    }
+  })
+})

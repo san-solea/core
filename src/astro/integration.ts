@@ -13,6 +13,8 @@ export const VIRTUAL_FORMS = 'virtual:sansolea/forms'
 const RESOLVED = `\0${VIRTUAL_FORMS}`
 export const VIRTUAL_CMS = 'virtual:sansolea/cms'
 const RESOLVED_CMS = `\0${VIRTUAL_CMS}`
+export const VIRTUAL_SHOP = 'virtual:sansolea/shop'
+const RESOLVED_SHOP = `\0${VIRTUAL_SHOP}`
 
 export interface SoleaOptions {
   // Project file with `export default defineSite({...})`, relative to the root.
@@ -21,6 +23,9 @@ export interface SoleaOptions {
   seo?: SeoOptions | false
   // Content Security Policy in every prerendered page. `true`, or the sources to add to each directive.
   csp?: boolean | CspOptions
+  // Shop: project file with `export default defineShop({...})` (docs/tienda.md). Without it nothing of
+  // the shop is loaded.
+  shop?: string
 }
 
 // Minimal structural types: `astro` stays an optional peer of the package.
@@ -29,14 +34,18 @@ interface VitePlugin {
   resolveId?: (id: string) => string | undefined
   load?: (id: string) => string | undefined
 }
+// The shop's module reads files, so it loads later and says which ones to watch.
+interface ShopPlugin extends Omit<VitePlugin, 'load'> {
+  load: (this: { addWatchFile?: (file: string) => void } | void, id: string) => Promise<string | undefined>
+}
 interface Integration {
   name: string
   hooks: {
     'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string } } }) => void
     'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void
     'astro:config:setup': (params: {
-      config: { root: { href: string } }
-      updateConfig: (config: { vite: { plugins: VitePlugin[], ssr: { noExternal: string[] } } }) => void
+      config: { root: { href: string }, site?: string, i18n?: { defaultLocale: string } }
+      updateConfig: (config: { vite: { plugins: Array<VitePlugin | ShopPlugin>, ssr: { noExternal: string[] } } }) => void
       injectRoute: (route: { pattern: string, entrypoint: string, prerender: boolean }) => void
     }) => void
   }
@@ -60,6 +69,23 @@ function cmsModule (root: string): string {
   try { pairs = datePairs(parse(readFileSync(resolve(root, 'public/admin/config.yml'), 'utf8'))) } catch {}
   const file = resolve(root, 'src/cms.ts')
   return `${existsSync(file) ? `import * as project from ${JSON.stringify(file)}` : 'const project = {}'}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = ${JSON.stringify(pairs)}\n`
+}
+
+// `virtual:sansolea/shop`: `default` is the checked catalog the Worker charges with; `storefront`, what a
+// page may show of it. The compiler is imported only here, by the sites that sell.
+function shopPlugin (root: string, file: string, site: string | undefined, defaultLocale: string): ShopPlugin {
+  if (!site) throw new Error("sansolea: define `site: 'https://tu-dominio'` en astro.config (la tienda solo cobra desde su dirección)")
+  return {
+    name: 'sansolea:shop',
+    resolveId: id => id === VIRTUAL_SHOP ? RESOLVED_SHOP : undefined,
+    async load (id) {
+      if (id !== RESOLVED_SHOP) return undefined
+      const { loadShop, storefrontOf } = await import('../shop/build.ts')
+      const { catalog, files } = await loadShop(root, file, { origin: new URL(site).origin, defaultLocale })
+      for (const path of files) this?.addWatchFile?.(path)
+      return `export const storefront = ${JSON.stringify(storefrontOf(catalog))}\nexport default ${JSON.stringify(catalog)}\n`
+    }
+  }
 }
 
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the
@@ -111,7 +137,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
               name: 'sansolea:cms',
               resolveId: id => id === VIRTUAL_CMS ? RESOLVED_CMS : undefined,
               load: id => id === RESOLVED_CMS ? cmsModule(root) : undefined
-            }]
+            }, ...(options.shop ? [shopPlugin(root, options.shop, config.site, config.i18n?.defaultLocale ?? 'es')] : [])]
           }
         })
         // CMS shell and admin panels (prerendered; the Worker authorizes every API call).

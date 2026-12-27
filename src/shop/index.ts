@@ -1,0 +1,102 @@
+// `sansolea/shop`: what `src/shop.ts` and the product collection import. No Node modules and nothing of
+// the Worker here.
+import type { CheckoutField, TaxRule } from './types.ts'
+
+export type { CheckoutField, PublicQuote } from './types.ts'
+
+// Percentages and euros as they are written in a price list; the build turns them into whole numbers.
+export interface TaxDefinition {
+  // `inclusive`: prices already carry it. `exclusive`: it is added. `exempt`: no tax.
+  mode: TaxRule['mode']
+  ratePercent?: number
+  // Tax that the price list includes and is taken out here (a zone sold without VAT).
+  removeIncludedPercent?: number
+}
+
+export interface ShippingDefinition {
+  tax: TaxDefinition
+  // One amount for any order, or tiers by weight; above the last tier the order goes to a quote.
+  amount?: number
+  tiers?: Array<{ upToKg: number, amount: number }>
+  maxKg?: number
+  maxUnits?: number
+}
+
+export interface ZoneDefinition {
+  name: string
+  postalPrefixes: string[]
+  tax: TaxDefinition
+  shipping: ShippingDefinition
+  // Rate of each class a product may name in its `tax` field.
+  taxClasses?: Record<string, TaxDefinition>
+}
+
+export interface DestinationDefinition extends Omit<ZoneDefinition, 'name' | 'postalPrefixes'> {
+  // Postal prefixes that are not sold directly: they go to a quote.
+  excludedPostalPrefixes?: string[]
+  zones?: ZoneDefinition[]
+}
+
+export interface ShopDefinition {
+  currency: string
+  // Changes with every change of rates or taxes: whoever is buying sees the new total before paying.
+  version: string
+  // Version of the terms of sale. It is stored with each order as proof of what was accepted.
+  legalVersion: string
+  // The buyer must accept the terms (a box in the cart). On unless `false`.
+  terms?: boolean
+  destinations: Record<string, DestinationDefinition>
+  // Life of the payment page, between 30 and 1440. Meanwhile the units are reserved.
+  sessionMinutes?: number
+  // Days that the address and contact are kept once the order is finished.
+  deliveryRetentionDays?: number
+  // On Stripe's page: tax ID of a company, mandatory phone, and optional fields for the courier.
+  taxId?: boolean
+  phone?: boolean
+  fields?: CheckoutField[]
+  // Page the buyer comes back to, with `?commerce=success` or `?commerce=cancel`.
+  returnPath?: string
+  // Folder of the product files.
+  products?: string
+}
+
+export function defineShop (shop: ShopDefinition): ShopDefinition {
+  return shop
+}
+
+// What a page may know of a product. Weight and units stay on the server.
+export interface StorefrontProduct {
+  id: string
+  sku: string
+  names: Record<string, string>
+  priceMinor: number | null
+  quote: boolean
+}
+
+export interface Storefront {
+  currency: string
+  minorUnit: number
+  defaultLocale: string
+  countries: string[]
+  termsRequired: boolean
+  legalVersion: string
+  products: StorefrontProduct[]
+}
+
+// Fields of a product file, for the project's collection: `z.object({ ...productFields(z), image: … })`.
+// The build checks them again and says which file and which field is wrong.
+export function productFields<Z extends { string: any, number: any, boolean: any, record: any, union: any, array: any }> (z: Z) {
+  return {
+    id: z.string(),
+    sku: z.string(),
+    code: z.string().optional(),
+    name: z.union([z.string(), z.record(z.string(), z.string())]),
+    price: z.number().optional(),
+    weightGrams: z.number().optional(),
+    dimensionsCm: z.array(z.number()).optional(),
+    active: z.boolean().default(true),
+    quoteOnly: z.boolean().default(false),
+    stock: z.number().optional(),
+    tax: z.string().optional()
+  }
+}

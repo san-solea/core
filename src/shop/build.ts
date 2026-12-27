@@ -1,0 +1,268 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parse } from 'yaml'
+import type { ShippingDefinition, ShopDefinition, Storefront, TaxDefinition } from './index.ts'
+import { assertCatalog } from './server/catalog.ts'
+import { MAX_ORDER_MINOR, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './server/limits.ts'
+import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './server/stripe.ts'
+import { POSTAL_CODE_FORMATS, assertTotalsPolicy } from './server/totals.ts'
+import type { Catalog, CatalogProduct, CheckoutField, DestinationRule, PostalZone, ShippingRule, TaxRule } from './types.ts'
+
+// Turns `src/shop.ts` and the product files into the catalog the Worker carries. It runs in the build, so a
+// mistake stops the publication and says where it is; the Worker receives only checked data.
+
+export interface ShopSource {
+  shop: ShopDefinition
+  products: Array<{ file: string, data: unknown }>
+  origin: string
+  defaultLocale: string
+}
+
+const FIELDS = ['id', 'sku', 'code', 'name', 'price', 'weightGrams', 'dimensionsCm', 'active', 'quoteOnly', 'stock', 'tax']
+const CHECKOUT_FIELDS: CheckoutField[] = ['recipient_phone', 'delivery_notes']
+const CODE = /^[\p{L}\p{N}][\p{L}\p{N} ._+/-]{0,39}$/u
+const DEFAULT_SESSION_MINUTES = 120
+// Six years, like the accounting records of the order.
+const DEFAULT_RETENTION_DAYS = 2192
+
+const object = (value: unknown): value is Record<string, any> => value !== null && typeof value === 'object' && !Array.isArray(value)
+const empty = (value: unknown) => value === undefined || value === null || value === ''
+
+class ShopConfigError extends Error {}
+const fail = (where: string, what: string): never => { throw new ShopConfigError(`sansolea: ${where}: ${what}`) }
+
+// Exact: 19.99 is 1999, and 19.999 is a mistake, not a rounding.
+export function toUnits (value: unknown, decimals: number, where: string, max = MAX_ORDER_MINOR): number {
+  const text = String(value)
+  if ((typeof value !== 'number' && typeof value !== 'string') || !/^\d+(\.\d+)?$/.test(text)) return fail(where, `«${text}» no es un número positivo (con punto para los decimales)`)
+  const [whole, fraction = ''] = text.split('.')
+  if (fraction.length > decimals) fail(where, `«${text}» tiene más de ${decimals} decimales`)
+  const units = Number(BigInt(whole + fraction.padEnd(decimals, '0')))
+  if (units > max) fail(where, `«${text}» es demasiado grande`)
+  return units
+}
+
+function keys (value: unknown, allowed: string[], where: string): Record<string, any> {
+  if (!object(value)) return fail(where, 'falta o no es un grupo de campos')
+  const unknown = Object.keys(value).find(key => !allowed.includes(key))
+  if (unknown) fail(where, `no conozco «${unknown}» (admite ${allowed.join(', ')})`)
+  return value
+}
+
+function tax (value: TaxDefinition, where: string): TaxRule {
+  keys(value, ['mode', 'ratePercent', 'removeIncludedPercent'], where)
+  if (!['inclusive', 'exclusive', 'exempt'].includes(value.mode)) fail(`${where}.mode`, 'es inclusive, exclusive o exempt')
+  if (value.mode === 'exempt' && value.ratePercent) fail(`${where}.ratePercent`, 'una zona exenta no lleva tipo')
+  if (value.mode !== 'exempt' && value.ratePercent === undefined) fail(`${where}.ratePercent`, 'falta el tipo')
+  if (value.mode === 'inclusive' && value.removeIncludedPercent !== undefined) fail(`${where}.removeIncludedPercent`, 'solo vale con exclusive o exempt')
+  return {
+    mode: value.mode,
+    rateBps: value.mode === 'exempt' ? 0 : toUnits(value.ratePercent, 2, `${where}.ratePercent`, 10000),
+    ...(value.removeIncludedPercent === undefined ? {} : { removeIncludedBps: toUnits(value.removeIncludedPercent, 2, `${where}.removeIncludedPercent`, 10000) })
+  }
+}
+
+function shipping (value: ShippingDefinition, minorUnit: number, where: string): ShippingRule {
+  keys(value, ['tax', 'amount', 'tiers', 'maxKg', 'maxUnits'], where)
+  if ((value.amount === undefined) === (value.tiers === undefined)) fail(where, 'lleva `amount` (un importe) o `tiers` (tramos de peso), uno de los dos')
+  if (value.tiers && value.maxKg !== undefined) fail(`${where}.maxKg`, 'con tramos, el límite es el último tramo')
+  const rule: ShippingRule = { tax: tax(value.tax, `${where}.tax`) }
+  if (value.tiers) {
+    if (!Array.isArray(value.tiers) || !value.tiers.length || value.tiers.length > 20) fail(`${where}.tiers`, 'entre 1 y 20 tramos')
+    rule.weightTiers = value.tiers.map((tier, index) => {
+      const at = `${where}.tiers[${index}]`
+      keys(tier, ['upToKg', 'amount'], at)
+      return { maxWeightGrams: toUnits(tier.upToKg, 3, `${at}.upToKg`, MAX_WEIGHT_GRAMS), amountMinor: toUnits(tier.amount, minorUnit, `${at}.amount`) }
+    })
+    rule.weightTiers.forEach((tier, index, all) => { if (tier.maxWeightGrams <= (all[index - 1]?.maxWeightGrams ?? 0)) fail(`${where}.tiers[${index}]`, 'van de menos a más peso') })
+  } else rule.amountMinor = toUnits(value.amount, minorUnit, `${where}.amount`)
+  if (value.maxKg !== undefined) rule.maxWeightGrams = toUnits(value.maxKg, 3, `${where}.maxKg`, MAX_WEIGHT_GRAMS)
+  if (value.maxUnits !== undefined) {
+    if (!Number.isInteger(value.maxUnits) || value.maxUnits < 1 || value.maxUnits > 100) fail(`${where}.maxUnits`, 'es un número entero entre 1 y 100')
+    rule.maxUnits = value.maxUnits
+  }
+  return rule
+}
+
+function prefixes (value: unknown, where: string): string[] {
+  if (!Array.isArray(value) || value.length > 1000 || value.some(prefix => typeof prefix !== 'string' || !/^\d{1,5}$/.test(prefix))) return fail(where, "es una lista de comienzos de código postal entre comillas ('35', '07')")
+  if (new Set(value).size !== value.length) fail(where, 'hay un prefijo repetido')
+  return value
+}
+
+type Rated = { product: CatalogProduct, file: string, taxClass: string }
+
+// The classes the products use, as rates of each one in this place. A product whose class has no rate here
+// stops the build: selling it with the general one would be deciding a tax by accident.
+function taxBySku (classes: Record<string, TaxDefinition> | undefined, rated: Rated[], where: string): { taxBySku?: Record<string, TaxRule> } {
+  if (classes !== undefined && !object(classes)) fail(`${where}.taxClasses`, 'no es un grupo de campos')
+  const rules = Object.fromEntries(Object.entries(classes ?? {}).map(([name, value]) => [name, tax(value, `${where}.taxClasses.${name}`)]))
+  for (const { file, taxClass } of rated) if (!Object.hasOwn(rules, taxClass)) fail(file, `tax: «${taxClass}» no tiene tipo en src/shop.ts, ${where}.taxClasses`)
+  return rated.length ? { taxBySku: Object.fromEntries(rated.map(({ product, taxClass }) => [product.sku, rules[taxClass]])) } : {}
+}
+
+function compileProduct ({ file, data }: { file: string, data: unknown }, minorUnit: number, defaultLocale: string): { product: CatalogProduct, taxClass: string } {
+  if (!object(data)) return fail(file, 'no tiene campos al principio (entre dos líneas ---)')
+  const at = (field: string) => `${file}: ${field}`
+  if (typeof data.id !== 'string' || !PRODUCT_ID.test(data.id)) fail(at('id'), 'falta o no es un UUID. Se crea una vez (`uuidgen`) y no cambia nunca')
+  if (typeof data.sku !== 'string' || !SKU.test(data.sku)) fail(at('sku'), 'falta o no vale: de 3 a 64 letras mayúsculas, cifras, guiones y guiones bajos')
+  for (const flag of ['active', 'quoteOnly']) if (!empty(data[flag]) && typeof data[flag] !== 'boolean') fail(at(flag), 'es true o false')
+  const names = typeof data.name === 'string' ? { [defaultLocale]: data.name } : data.name
+  if (!object(names) || !Object.keys(names).length || Object.values(names).some(name => typeof name !== 'string' || !name.trim() || name.length > 200)) fail(at('name'), 'falta, está vacío o pasa de 200 letras')
+  const quote = data.quoteOnly === true
+  if (quote && !empty(data.price)) fail(at('price'), 'un producto solo a presupuesto no lleva precio')
+  if (!quote && empty(data.price)) fail(at('price'), 'falta el precio')
+  if (!empty(data.code) && !CODE.test(String(data.code))) fail(at('code'), 'hasta 40 letras, cifras, espacios y . _ + / -')
+  if (!empty(data.weightGrams) && (!Number.isInteger(data.weightGrams) || data.weightGrams < 1 || data.weightGrams > MAX_WEIGHT_GRAMS)) fail(at('weightGrams'), 'gramos con el embalaje, sin decimales')
+  if (!empty(data.stock) && (!Number.isInteger(data.stock) || data.stock < 0 || data.stock > 1000000)) fail(at('stock'), 'unidades, sin decimales')
+  if (!empty(data.dimensionsCm) && (!Array.isArray(data.dimensionsCm) || data.dimensionsCm.length !== 3 || data.dimensionsCm.some(value => typeof value !== 'number' || value <= 0 || value > 1000))) fail(at('dimensionsCm'), 'son tres medidas en centímetros: [43, 33, 15]')
+  if (!empty(data.tax) && typeof data.tax !== 'string') fail(at('tax'), 'es el nombre de una clase de `taxClasses` (src/shop.ts)')
+  return {
+    taxClass: empty(data.tax) ? '' : data.tax,
+    product: {
+      id: data.id.toLowerCase(),
+      sku: data.sku,
+      ...(empty(data.code) ? {} : { code: String(data.code) }),
+      active: data.active !== false,
+      quote,
+      priceMinor: quote ? null : toUnits(data.price, minorUnit, at('price')),
+      weightGrams: empty(data.weightGrams) ? null : data.weightGrams,
+      ...(empty(data.dimensionsCm) ? {} : { dimensionsCm: data.dimensionsCm }),
+      ...(empty(data.stock) ? {} : { stock: data.stock }),
+      names: Object.fromEntries(Object.entries(names as Record<string, string>).map(([locale, name]) => [locale, name.trim()]))
+    }
+  }
+}
+
+const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'destinations', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'products']
+
+export function compileShop ({ shop, products: files, origin, defaultLocale }: ShopSource): Catalog {
+  const at = (field: string) => `src/shop.ts: ${field}`
+  keys(shop, SHOP_KEYS, 'src/shop.ts')
+  if (typeof shop.currency !== 'string' || !/^[a-z]{3}$/.test(shop.currency)) fail(at('currency'), "es el código de la moneda en minúsculas ('eur')")
+  for (const field of ['version', 'legalVersion'] as const) if (typeof shop[field] !== 'string' || !VERSION.test(shop[field])) fail(at(field), 'falta o tiene caracteres que no valen (letras, cifras, punto y guiones)')
+  for (const flag of ['terms', 'taxId', 'phone'] as const) if (shop[flag] !== undefined && typeof shop[flag] !== 'boolean') fail(at(flag), 'es true o false')
+  const minorUnit = new Intl.NumberFormat('en', { style: 'currency', currency: shop.currency }).resolvedOptions().maximumFractionDigits ?? 2
+  const minutes = shop.sessionMinutes ?? DEFAULT_SESSION_MINUTES
+  if (!Number.isInteger(minutes) || minutes * 60 < SESSION_MIN_SECONDS || minutes * 60 > SESSION_MAX_SECONDS) fail(at('sessionMinutes'), 'entre 30 y 1440')
+  const retention = shop.deliveryRetentionDays ?? DEFAULT_RETENTION_DAYS
+  if (!Number.isInteger(retention) || retention < 30 || retention > 3650) fail(at('deliveryRetentionDays'), 'entre 30 y 3650')
+  const fields = shop.fields ?? []
+  if (!Array.isArray(fields) || fields.some(field => !CHECKOUT_FIELDS.includes(field)) || new Set(fields).size !== fields.length) fail(at('fields'), `admite ${CHECKOUT_FIELDS.join(' y ')}`)
+  const returnPath = shop.returnPath ?? '/'
+  if (!/^\/(?:[\w-]+\/)*$/.test(returnPath)) fail(at('returnPath'), 'es una ruta de la web entre barras (/gracias/)')
+
+  const compiled = files.map(file => ({ file: file.file, ...compileProduct(file, minorUnit, defaultLocale) }))
+  for (const field of ['id', 'sku'] as const) {
+    const seen = new Map<string, string>()
+    for (const { file, product } of compiled) {
+      const other = seen.get(product[field])
+      if (other) fail(file, `${field}: repetido, ya lo usa ${other}`)
+      seen.set(product[field], file)
+    }
+  }
+  const rated = compiled.filter(entry => entry.taxClass)
+
+  if (!object(shop.destinations) || !Object.keys(shop.destinations).length) fail(at('destinations'), 'falta al menos un país')
+  const destinations = Object.fromEntries(Object.entries(shop.destinations).map(([country, value]): [string, DestinationRule] => {
+    const where = at(`destinations.${country}`)
+    if (!Object.hasOwn(POSTAL_CODE_FORMATS, country)) fail(where, `no se puede vender a este país: ${Object.keys(POSTAL_CODE_FORMATS).join(', ')}`)
+    keys(value, ['tax', 'shipping', 'taxClasses', 'excludedPostalPrefixes', 'zones'], where)
+    const excluded = prefixes(value.excludedPostalPrefixes ?? [], `${where}.excludedPostalPrefixes`)
+    if (value.zones !== undefined && !Array.isArray(value.zones)) fail(`${where}.zones`, 'es una lista')
+    const taken = new Map<string, string>(excluded.map(prefix => [prefix, 'excludedPostalPrefixes']))
+    const zones = (value.zones ?? []).map((zone, index): PostalZone => {
+      const here = `${where}.zones[${index}]`
+      keys(zone, ['name', 'postalPrefixes', 'tax', 'shipping', 'taxClasses'], here)
+      if (typeof zone.name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(zone.name)) fail(`${here}.name`, 'minúsculas, cifras y guiones')
+      const own = prefixes(zone.postalPrefixes, `${here}.postalPrefixes`)
+      if (!own.length) fail(`${here}.postalPrefixes`, 'falta al menos uno')
+      for (const prefix of own) {
+        const other = [...taken].find(([used, by]) => prefix.startsWith(used) || (by !== 'excludedPostalPrefixes' && used.startsWith(prefix)))
+        if (other) fail(`${here}.postalPrefixes`, `«${prefix}» choca con «${other[0]}» de ${other[1]}: un código postal tendría dos precios`)
+      }
+      for (const prefix of own) taken.set(prefix, zone.name)
+      return { name: zone.name, postalPrefixes: own, tax: tax(zone.tax, `${here}.tax`), shipping: shipping(zone.shipping, minorUnit, `${here}.shipping`), ...taxBySku(zone.taxClasses, rated, here) }
+    })
+    return [country, {
+      tax: tax(value.tax, `${where}.tax`),
+      shipping: shipping(value.shipping, minorUnit, `${where}.shipping`),
+      excludedPostalPrefixes: excluded,
+      ...taxBySku(value.taxClasses, rated, where),
+      ...(zones.length ? { zones } : {})
+    }]
+  }))
+  const totalsPolicy = { schemaVersion: 2 as const, version: shop.version, currency: shop.currency, minorUnit, destinations }
+  try { assertTotalsPolicy(totalsPolicy) } catch { fail(at('destinations'), 'hay una regla que no se puede calcular') }
+
+  const products = compiled.map(entry => entry.product).sort((a, b) => a.id < b.id ? -1 : 1)
+  const tracked = products.filter(product => product.active && product.stock !== undefined).length
+  const content = {
+    schemaVersion: 2 as const,
+    origin,
+    currency: shop.currency,
+    minorUnit,
+    stockMode: tracked === 0 ? 'made_to_order' as const : tracked === products.filter(product => product.active).length ? 'finite' as const : 'mixed' as const,
+    defaultLocale,
+    returnPath,
+    checkout: {
+      legalVersion: shop.legalVersion,
+      termsRequired: shop.terms !== false,
+      sessionSeconds: minutes * 60,
+      deliveryRetentionDays: retention,
+      taxIdCollection: shop.taxId === true,
+      phoneRequired: shop.phone === true,
+      fields,
+      totalsPolicy
+    },
+    products
+  }
+  return assertCatalog({ ...content, release: createHash('sha256').update(JSON.stringify(content)).digest('hex') })
+}
+
+// What the pages of the site receive: only products for sale, and nothing the buyer should not see.
+export function storefrontOf (catalog: Catalog): Storefront {
+  return {
+    currency: catalog.currency,
+    minorUnit: catalog.minorUnit,
+    defaultLocale: catalog.defaultLocale,
+    countries: Object.keys(catalog.checkout.totalsPolicy.destinations),
+    termsRequired: catalog.checkout.termsRequired,
+    legalVersion: catalog.checkout.legalVersion,
+    products: catalog.products.filter(product => product.active).map(({ id, sku, names, priceMinor, quote }) => ({ id, sku, names, priceMinor, quote }))
+  }
+}
+
+export function productFiles (dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.md') && !/(^|[\\/])_/.test(file)).sort().map(file => join(dir, file))
+}
+
+function frontMatter (file: string, name: string): unknown {
+  const block = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(readFileSync(file, 'utf8'))?.[1]
+  if (block === undefined) return fail(name, 'no tiene campos al principio (entre dos líneas ---)')
+  try {
+    const data: unknown = parse(block)
+    // The page's own fields (image, description…) are the collection's business.
+    return object(data) ? Object.fromEntries(Object.entries(data).filter(([key]) => FIELDS.includes(key))) : data
+  } catch (error) {
+    return fail(name, `YAML no válido: ${(error as Error).message.split('\n')[0]}`)
+  }
+}
+
+export interface LoadedShop { catalog: Catalog, files: string[] }
+
+// Reads the project. `src/shop.ts` is loaded by Node itself, which understands its types; the date of the
+// file in the address makes the development server see the changes.
+export async function loadShop (root: string, file: string, options: { origin: string, defaultLocale: string }): Promise<LoadedShop> {
+  const source = resolve(root, file)
+  if (!existsSync(source)) fail(file, 'no existe (opción `shop` de astro.config)')
+  const { default: shop } = await import(`${pathToFileURL(source).href}?v=${statSync(source).mtimeMs}`) as { default: ShopDefinition }
+  if (!object(shop)) fail(file, 'falta `export default defineShop({ … })`')
+  const dir = resolve(root, shop.products ?? 'src/content/products')
+  const files = productFiles(dir)
+  const products = files.map(path => ({ file: relative(root, path), data: frontMatter(path, relative(root, path)) }))
+  return { catalog: compileShop({ shop, products, ...options }), files: [source, dir, ...files] }
+}

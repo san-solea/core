@@ -1,0 +1,19 @@
+// Texts of the engine on Stripe's page. The rest of what the buyer reads belongs to each site.
+const PAYMENT_PAGE = {
+  es: { tax: 'IVA', shipping: 'Envío', recipientPhone: 'Teléfono de quien recibe (si no eres tú)', deliveryNotes: 'Indicaciones para el repartidor', phoneNote: 'Te pedimos el teléfono para que la empresa de reparto pueda contactarte si lo necesita para la entrega.' },
+  en: { tax: 'VAT', shipping: 'Shipping', recipientPhone: 'Recipient phone (if not you)', deliveryNotes: 'Notes for the courier', phoneNote: 'We ask for your phone number so the courier can contact you if needed for delivery.' },
+  de: { tax: 'MwSt.', shipping: 'Versand', recipientPhone: 'Telefon des Empfängers (falls nicht du)', deliveryNotes: 'Hinweise für den Zusteller', phoneNote: 'Wir fragen nach deiner Telefonnummer, damit der Zusteller dich bei Bedarf für die Lieferung kontaktieren kann.' },
+  fr: { tax: 'TVA', shipping: 'Livraison', recipientPhone: 'Téléphone du destinataire (si ce n’est pas vous)', deliveryNotes: 'Instructions pour le livreur', phoneNote: 'Nous demandons votre téléphone pour que le transporteur puisse vous contacter si nécessaire pour la livraison.' },
+  it: { tax: 'IVA', shipping: 'Spedizione', recipientPhone: 'Telefono di chi riceve (se non sei tu)', deliveryNotes: 'Indicazioni per il corriere', phoneNote: 'Ti chiediamo il telefono perché il corriere possa contattarti, se serve, per la consegna.' },
+  pt: { tax: 'IVA', shipping: 'Envio', recipientPhone: 'Telefone de quem recebe (se não fores tu)', deliveryNotes: 'Indicações para o estafeta', phoneNote: 'Pedimos o teu telefone para que a transportadora te possa contactar, se for preciso, para a entrega.' }
+}
+
+export type ShopLocale = keyof typeof PAYMENT_PAGE
+
+export function supportedLocale (value: unknown): ShopLocale | null {
+  return typeof value === 'string' && Object.hasOwn(PAYMENT_PAGE, value) ? value as ShopLocale : null
+}
+
+export function paymentPageText (locale: ShopLocale | null) {
+  return PAYMENT_PAGE[locale ?? 'en']
+}

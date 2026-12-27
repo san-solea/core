@@ -15,5 +15,5 @@
     "noEmit": true
   },
   "include": ["src", "workers"],
-  "exclude": ["src/astro/client"]
+  "exclude": ["src/astro/client", "src/shop/client"]
 }

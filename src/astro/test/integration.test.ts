@@ -6,7 +6,7 @@ test('the virtual module builds the manifest from the Node-free entry', () => {
   let load: ((id: string) => string | undefined) | undefined
   sansolea().hooks['astro:config:setup']({
     config: { root: { href: 'file:///project/' } },
-    updateConfig: config => { load = config.vite.plugins[0]?.load },
+    updateConfig: config => { load = config.vite.plugins[0]?.load as typeof load },
     injectRoute: () => {}
   })
   const code = load?.('\0virtual:sansolea/forms') ?? ''
@@ -18,7 +18,7 @@ test('the CMS module has no rules in a project without src/cms.ts nor config.yml
   let load: ((id: string) => string | undefined) | undefined
   sansolea().hooks['astro:config:setup']({
     config: { root: { href: 'file:///project/' } },
-    updateConfig: config => { load = config.vite.plugins[1]?.load },
+    updateConfig: config => { load = config.vite.plugins[1]?.load as typeof load },
     injectRoute: () => {}
   })
   assert.equal(load?.('\0virtual:sansolea/cms'), 'const project = {}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = []\n')

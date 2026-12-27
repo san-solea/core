@@ -8,9 +8,12 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: '2025-12-10',
         compatibilityFlags: ['nodejs_compat'],
-        d1Databases: ['FORMS_DB'],
+        d1Databases: ['FORMS_DB', 'COMMERCE_DB'],
         kvNamespaces: ['FORMS_FILES'],
-        bindings: { MIGRATIONS: await readD1Migrations('./migrations') }
+        bindings: {
+          MIGRATIONS: await readD1Migrations('./migrations'),
+          SHOP_MIGRATIONS: await readD1Migrations('./migrations-shop')
+        }
       }
     }))
   ],
