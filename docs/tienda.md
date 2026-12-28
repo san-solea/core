@@ -2,7 +2,7 @@
 
 Catálogo en archivos, carrito, envío e impuestos calculados en el servidor y pago con Stripe. Es opcional: sin la opción `shop`, la web no carga nada de esto.
 
-Estado: tercera fase. Hay catálogo, pago, panel de pedidos, avisos por correo, reembolsos y facturas. Todavía no hay presupuestos ni descuentos.
+Estado: cuarta fase. Hay catálogo, envío e IVA por destino, pago, panel de pedidos, avisos por correo, reembolsos y facturas. Todavía no hay presupuestos ni descuentos.
 
 ## Montarla
 
@@ -54,7 +54,8 @@ Estado: tercera fase. Hay catálogo, pago, panel de pedidos, avisos por correo, 
    STRIPE_WEBHOOK_SECRET: bindings.secret(),
    COMMERCE_NOTIFY_TO: bindings.secret(), // quién recibe los avisos de la tienda, separados por comas
    COMMERCE_NOTIFY_ACCOUNT: bindings.text('tienda'), // opcional: cuenta de MAIL_ACCOUNTS con la que salen
-   COMMERCE_ADMIN_TOKEN: bindings.secret() // opcional: automatizaciones; 32 caracteres o más
+   COMMERCE_ADMIN_TOKEN: bindings.secret(), // opcional: automatizaciones; 32 caracteres o más
+   PACKLINK_API_KEY: bindings.secret() // si el envío lo calcula Packlink; en pruebas no hace falta
    ```
 
    Con `compatibilityFlags: ['global_fetch_strictly_public']`, para que los avisos salgan en el momento (ver [Avisos](#avisos)).
@@ -74,7 +75,8 @@ Un archivo `.md` por producto en `src/content/products/` (los que empiezan por `
 | `code` | Código propio, opcional |
 | `name` | Texto, o un texto por idioma (`{ es: …, en: … }`) |
 | `price` | Euros con punto decimal (`12.50`), con el impuesto como diga `tax` del destino |
-| `weightGrams` | Peso con embalaje. Hace falta donde el envío va por peso |
+| `weightGrams` | Peso con embalaje. Hace falta donde el envío va por peso o por transportista |
+| `dimensionsCm` | Largo, ancho y alto de su caja. Es la que se pregunta al transportista cuando va una sola unidad |
 | `stock` | Unidades iniciales. Sin él, se fabrica por encargo y no se agota |
 | `tax` | Clase de impuesto (`libro`), con su tipo en `taxClasses` de **cada** destino y zona |
 | `quoteOnly` | `true`: sin precio, solo a presupuesto |
@@ -90,9 +92,68 @@ En desarrollo, un producto nuevo se ve al reiniciar `astro dev`; los cambios en 
 
 - Se puede vender a España y a los otros 26 países de la UE. El servidor cobra lo que diga cada regla: qué impuesto toca en cada país lo decide quien vende, con su gestoría.
 - `mode`: `inclusive` (el precio ya lo lleva), `exclusive` (se suma) o `exempt`. `removeIncludedPercent` quita del precio un impuesto que ya llevaba.
-- `shipping`: `amount` fijo o `tiers` por peso; `maxKg` y `maxUnits` como límite. Lo que se pasa queda a presupuesto.
+- `shipping`: `amount` fijo, `tiers` por peso o `carrier` (el precio del [transportista](#transportista)); `maxKg` y `maxUnits` como límite. Lo que se pasa queda a presupuesto.
+- `note`, con `exempt`: el motivo de la exención, tal como tiene que decirlo la factura. Lo escribe la gestoría. Sin él sale `invoices.exemptNote`.
+- `idDocument: true`: la página de pago exige el DNI, NIE o NIF, para la aduana. Si llega mal escrito, el pedido no se para: el panel y el aviso dicen que hay que pedirlo antes de enviar.
+- `business: { exemptNote }`: venta sin IVA a [empresas de otro país de la UE](#empresas-de-otro-país-de-la-ue).
 - `zones`: comienzos de código postal con reglas propias, hasta 1000 por lista. `excludedPostalPrefixes`: lugares donde solo se vende a presupuesto.
-- La dirección se escribe en Stripe, después de calcular el precio. Si cae fuera de la zona calculada, el pedido queda pagado y retenido (`inventory_exception`), para que lo revise quien vende.
+- La dirección se escribe en Stripe, después de calcular el precio. Si cae fuera de la zona calculada, el pedido queda pagado y retenido (`inventory_exception`), para que lo revise quien vende. Donde cobra el transportista tiene que ser el mismo código postal, y la página de pago lo dice.
+
+Un ejemplo con todo:
+
+```ts
+country: 'ES', // donde está dada de alta la tienda
+taxId: true,
+faceInvoices: true,
+euSalesLimit: 10000,
+carrier: {
+  provider: 'packlink',
+  company: 'Correos', // como lo escribe Packlink
+  dropOff: true, // se lleva a una oficina; false, lo recogen
+  from: { country: 'ES', postalCode: '28001' },
+  boxCm: [40, 30, 15] // la caja cuando van varias unidades, o de un producto sin `dimensionsCm`
+},
+destinations: {
+  ES: { … },
+  FR: {
+    tax: IVA,
+    shipping: { carrier: { surcharge: 1, fallback: [{ upToKg: 2, amount: 25 }, { upToKg: 5, amount: 40 }] }, maxKg: 10, tax: IVA },
+    business: { exemptNote: '…' }
+  }
+}
+```
+
+### Transportista
+
+De Packlink se usa el servicio más barato de `company` que se entrega en el domicilio. A su precio sin IVA se le suma el de la regla y después `surcharge`, que va en los mismos términos que el resto de importes. Al comprador se le enseña solo el envío.
+
+| Qué pasa | Qué se cobra |
+| --- | --- |
+| No responde en 3 segundos, falla o no conoce el código postal | `fallback`, y el pedido lo dice; sin `fallback`, a presupuesto |
+| Responde, pero esa empresa no va | A presupuesto |
+
+- Cada respuesta vale 30 minutos (5 si fue un fallo) y se guarda por su pregunta exacta: destino, caja y peso. Si caduca antes de pagar se pregunta otra vez, y si el precio es otro se enseña y no se cobra.
+- El peso es la suma de los productos con su embalaje. Varias unidades se preguntan como una sola caja de `boxCm`: comprueba que quepan con `maxKg` o `maxUnits`.
+- Sin `PACKLINK_API_KEY` se pregunta el precio público, solo con `COMMERCE_ENV=test`. En una tienda real, sin clave se cobra `fallback`. **La consulta con clave está sin probar**: falta una cuenta.
+- La API de Packlink no está documentada. `src/shop/server/packlink.ts` dice qué se ha comprobado; con Correos no hay servicio a Chipre, Letonia, Malta y Eslovaquia (28/12/2026).
+- Otro transportista es otra función en `src/shop/server/carriers.ts`.
+
+### Empresas de otro país de la UE
+
+Con `taxId: true` el carrito pide el NIF y los datos fiscales de la empresa. Si el NIF es de otro país de la UE y el envío va a un destino con `business`, el servidor lo consulta en VIES, el registro de la Comisión Europea:
+
+- **Válido**: los productos y el envío van sin IVA. El pedido guarda el justificante (número de consulta, fecha, nombre y dirección según VIES) y la factura lleva `exemptNote`.
+- **No válido, o VIES no responde**: se cobra con IVA y el carrito explica cuál de las dos cosas pasó.
+
+La respuesta vale 30 minutos si es válida, 10 si no lo es y uno si VIES falló. En la tienda de prueba se usa el servicio de pruebas de VIES, donde manda el número: `FR100` es válido, `FR200` no lo es y `FR300` no responde (sirve cualquier país).
+
+### Límite de ventas a la UE
+
+Con `euSalesLimit` (y `country`), el panel enseña lo vendido en el año con IVA al resto de la UE, sin el impuesto, con sus envíos y descontando lo devuelto. Avisa al 80 %. Solo cuenta lo vendido en esta tienda y **no cambia ningún tipo**: qué hacer al pasarlo lo dice la gestoría.
+
+### FACe
+
+Con `faceInvoices: true`, una administración pública puede marcar en el carrito que necesita la factura por FACe. El pedido y el aviso lo recuerdan; presentarla es a mano.
 
 ## Carrito
 
@@ -115,14 +176,16 @@ initCart(storefront)
 | `data-line="…"` | Partes de la línea: `name`, `unit`, `total`, `quantity` (texto o `<input>`), `less`, `more`, `remove` |
 | `<form data-shop-destination>` | Con los campos `country` y `postalCode` |
 | `data-shop-text="…"` | `count`, `subtotal`, `shipping`, `tax-label`, `tax`, `total`, `status` |
-| `data-shop-if="…"` | Se ve si se cumple alguno: `empty`, `filled`, `quoted`, `unquoted`, `ask` (a presupuesto), `status`, `error` |
+| `data-shop-if="…"` | Se ve si se cumple alguno: `empty`, `filled`, `quoted`, `unquoted`, `ask` (a presupuesto), `business` (sin IVA por ser una empresa), `status`, `error` |
 | `data-shop-terms` | Casilla de las condiciones |
 | `data-shop-invoice` | Casilla «Quiero recibir la factura». Solo sirve con `invoices.buyer: 'requested'`: muéstrala si `storefront.invoiceOnRequest` |
+| `data-shop-company` | Datos de la empresa: `taxId`, `fiscalName` y `fiscalAddress` (`<textarea>`, una línea por renglón). Con un NIF escrito, los otros dos son obligatorios. Muéstralo si `storefront.taxId` |
+| `data-shop-face` | Casilla de la factura por FACe. Muéstrala si `storefront.faceInvoices` |
 | `data-shop-pay` | Botón de pagar |
 
 Puede haber varias copias (panel y página) y todas van a la par. El hueco de `status` lleva `role="status"` y está siempre en la página, no dentro de un `data-shop-if`: si aparece a la vez que el texto, el lector de pantalla no lo lee. Los botones traen su nombre accesible; no dejes el foco sin estilo.
 
-El carrito vive en el navegador (`solea-shop-cart:v1`). El código postal no se guarda. Quien vuelve de Stripe trae `?commerce=success` o `cancel`; el carrito pregunta al servidor qué pasó y solo se vacía con el pago confirmado.
+El carrito vive en el navegador (`solea-shop-cart:v1`). El código postal y los datos de la empresa no se guardan. El campo del código postal admite letras (Países Bajos, Irlanda, Malta): no le pongas teclado numérico si vendes allí. Quien vuelve de Stripe trae `?commerce=success` o `cancel`; el carrito pregunta al servidor qué pasó y solo se vacía con el pago confirmado.
 
 ## Stripe
 
@@ -144,14 +207,14 @@ El carrito vive en el navegador (`solea-shop-cart:v1`). El código postal no se 
 
 Qué garantiza el servidor:
 
-- El navegador solo manda productos, cantidades y destino. El total que vio se compara: si ya no es ese, se le enseña el nuevo y no se cobra.
+- El navegador solo manda productos, cantidades, destino y NIF. El total que vio se compara: si ya no es ese, se le enseña el nuevo y no se cobra.
 - Un intento de compra es un pedido y una página de pago, aunque se pulse dos veces o se corte la conexión.
 - Las unidades se reservan al abrir el pago, durante `sessionMinutes` (120 por defecto), y vuelven si se cancela o caduca. Antes de devolverlas se pregunta a Stripe: si alguien pagó y el aviso no llegó, el pedido queda pagado; si Stripe no contesta, siguen reservadas y se vuelve a preguntar en una hora.
 - Quien abre un pago retiene esas unidades aunque no pague. Con muy pocas existencias, baja `sessionMinutes` (mínimo 30).
 - Los avisos de otra web o de otra tienda de la misma cuenta de Stripe se contestan y se ignoran.
 - Solo un aviso firmado por Stripe marca un pedido como pagado, y una sola vez. Debe coincidir en pedido, sesión, importe, moneda y entorno.
 - Un aviso que llega antes que su pedido se guarda sin datos personales y se aplica después, con la dirección pedida otra vez a Stripe.
-- La dirección y el contacto se borran a los `deliveryRetentionDays` (seis años por defecto) de terminar el pedido.
+- La dirección, el contacto y los datos de la empresa se borran a los `deliveryRetentionDays` (seis años por defecto) de terminar el pedido; los de una compra sin pagar, a los 30 días.
 
 Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 
@@ -162,7 +225,7 @@ Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 | Estado | Qué falta |
 | --- | --- |
 | Falta la dirección | «Preguntar a Stripe», que suele traerla |
-| Por revisar | La dirección cae fuera de la zona cobrada, faltan unidades o se devolvió una parte desde Stripe. «Está bien, prepararlo» sigue adelante; si no, se devuelve el dinero |
+| Por revisar | La dirección no es la que se usó para calcular el envío, faltan unidades o se devolvió una parte desde Stripe. «Está bien, prepararlo» sigue adelante; si no, se devuelve el dinero |
 | Por preparar | «Empezar a fabricar» (opcional) o «Marcar como enviado» |
 | En fabricación | «Marcar como enviado» |
 | Enviado | Nada. El seguimiento se puede corregir; no sale otro correo |
@@ -234,9 +297,9 @@ invoices: {
 
 El logo es un SVG de formas y colores planos: se convierte al publicar, y uno que no se puede imprimir detiene la publicación.
 
-**Qué se emite.** Al cobrar, una simplificada, o una completa si el comprador dio su NIF al pagar. Un pedido por revisar espera a que la tienda lo acepte, o a que se devuelva algo de él. Cada reembolso emite su rectificativa: con las líneas y el IVA de cada una si se hizo desde el panel, y repartida entre los tipos si se hizo en Stripe. La fecha es la del día en que se emite; si la venta o el reembolso fueron otro día, también sale ese.
+**Qué se emite.** Al cobrar, una simplificada, o una completa si el comprador dio su NIF en el carrito. Un pedido por revisar espera a que la tienda lo acepte, o a que se devuelva algo de él. Cada reembolso emite su rectificativa: con las líneas y el IVA de cada una si se hizo desde el panel, y repartida entre los tipos si se hizo en Stripe. La fecha es la del día en que se emite; si la venta o el reembolso fueron otro día, también sale ese.
 
-**Domicilio.** La completa de quien da su NIF al pagar lleva la dirección de entrega. Mientras el carrito no pida la fiscal, no abras una tienda real con `taxId: true`: añade el NIF desde el panel, donde sí se escribe.
+**Domicilio.** La completa lleva el nombre y la dirección fiscal que la empresa escribe en el carrito, no la de entrega.
 
 **No se cambian ni se borran**: lo impide la base. El número lo pone la misma orden que guarda la factura, así que dos a la vez no lo repiten ni lo saltan. Todas salen de una sola función, `issueInvoice` (`src/shop/server/invoices.ts`).
 
@@ -254,7 +317,7 @@ Las facturas no llevan VERI*FACTU.
 
 | Ruta | Para qué |
 | --- | --- |
-| `POST /api/commerce/quote` | Total de un carrito. No guarda nada |
+| `POST /api/commerce/quote` | Total de un carrito. No guarda la compra; sí lo que contesten el transportista y VIES |
 | `POST /api/commerce/checkout` | Crea el pedido y devuelve la página de pago. Cabecera `Idempotency-Key` |
 | `GET /api/commerce/status/<pedido>` | Estado, solo para el navegador que compró |
 | `POST /api/commerce/cancel/<pedido>` | Cierra la página de pago y devuelve las unidades |
@@ -264,6 +327,7 @@ Las facturas no llevan VERI*FACTU.
 | `GET /api/commerce/admin/orders/<pedido>` | Detalle |
 | `POST /api/commerce/admin/orders/<pedido>/<acción>` | `manufacture`, `ship`, `tracking`, `review`, `cancel`, `sync`, `refund`, `documents`, `notice`, `invoice`, `taxid` (con `draft: true` devuelve el borrador en PDF), `resend` |
 | `GET /api/commerce/admin/orders/<pedido>/invoices/<id>` | PDF de una factura |
+| `GET /api/commerce/admin/eu-sales` | Ventas del año al resto de la UE |
 | `GET /api/commerce/admin/export` | Filas para el CSV, de 100 en 100 |
 | `GET` y `POST /api/commerce/admin/inventory` | Existencias |
 | `POST /api/commerce/admin/reconcile` | Pregunta a Stripe por lo pendiente |
@@ -271,7 +335,7 @@ Las facturas no llevan VERI*FACTU.
 
 Lo que cambia algo comprueba también el origen. `COMMERCE_ADMIN_TOKEN` (`Authorization: Bearer …`) solo abre las dos últimas; con él, `dispatch` no suelta los avisos retenidos.
 
-El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes de Stripe, averigua qué fue de los reembolsos sin confirmar, envía los correos que falten y borra direcciones y seguimientos antiguos.
+El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes de Stripe, averigua qué fue de los reembolsos sin confirmar, envía los correos que falten y borra direcciones, seguimientos y consultas antiguas.
 
 ## Datos guardados
 
@@ -280,6 +344,11 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
 - `refunds`: un reembolso pedido desde el panel (`requested`, `done`, `failed`), como mucho uno abierto por pedido.
 - `refund_items`: qué se devolvió. `item` es el producto, `shipping`, o `unassigned` cuando antes hubo un reembolso desde Stripe.
 - `order_shipments`: transportista, seguimiento y fecha.
+- `external_quotes`: lo que contestaron el transportista y VIES, unos minutos en uso y dos días guardado. La pregunta va cifrada con la sal: no dice ni el código postal ni el NIF.
+- `order_rates`: la respuesta del transportista con la que se cobró el pedido y el código postal preguntado, que se borra con la dirección.
+- `order_tax_evidence`: el justificante de VIES. Se conserva.
+- `order_billing`: NIF, nombre y dirección fiscal del carrito. Se borran con la dirección; la factura guarda su copia.
+- `order_delivery_details.id_document`: el DNI, NIE o NIF para la aduana.
 - `invoice_deliveries`: a dónde llegó cada factura (`buyer`, `drive`, `advisor`). Lo que falta por llegar está en `outbox`.
 
 `invoices` es de SanSoul. `reference` dice qué es cada documento dentro de su pedido: `order` (la factura de la venta), `replacement` (la completa que la sustituye), `refund-<céntimos devueltos hasta entonces>` (rectificativa) y `replacement-refund-<…>` (la completa en negativo que sustituye a esa rectificativa).
@@ -295,10 +364,13 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
   "test": true, // solo si se compró con COMMERCE_ENV distinto de live
   "invoicing": "own", // si la tienda emitía facturas al comprarlo
   "invoiceRequested": true, // si pidió la factura en el carrito y la tienda solo envía las pedidas
+  "faceInvoice": true, // si la pidió por FACe
+  "rateId": "…", "postalKey": "…", // respuesta del transportista y huella del código postal, donde cobra él
+  "vatId": "…", // respuesta de VIES, si fue sin IVA por ella
   "terms": { "version": "v1", "acceptedAt": 0 }, // si se piden
   "subtotalMinor": 0, "totalMinor": 0,
   "items": [{ "productId": "…", "sku": "…", "code": "…", "name": "…", "quantity": 1, "unitAmountMinor": 0, "lineTotalMinor": 0, "weightGrams": 0, "catalogUnitAmountMinor": 0, "tracked": true }],
-  "totals": { "schemaVersion": 2, "policyVersion": "…", "destination": { "country": "ES", "zone": "…", "excludedPostalPrefixes": [], "includedPostalPrefixes": [] }, "lines": [], "…": "desglose de impuestos y envío" }
+  "totals": { "schemaVersion": 2, "policyVersion": "…", "destination": { "country": "ES", "zone": "…", "excludedPostalPrefixes": [], "includedPostalPrefixes": [], "exactPostalCode": true, "idDocument": true }, "business": true, "exemptNote": "…", "lines": [], "…": "desglose de impuestos y envío" }
 }
 ```
 
@@ -309,5 +381,5 @@ Quien cambie uno de estos formatos debe seguir leyendo los anteriores.
 ## Límites
 
 - 10 productos distintos y 10 unidades de cada uno por pedido.
-- 20 intentos de pago por conexión cada 10 minutos.
+- 20 intentos de pago por conexión cada 10 minutos, y 40 consultas nuevas al transportista o a VIES.
 - D1 rechaza patrones `GLOB` de más de 50 bytes y consultas con más de 100 parámetros. Las pruebas usan la D1 de Miniflare, que también lo hace; otro SQLite no avisa.

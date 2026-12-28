@@ -2,7 +2,9 @@
 import { storefront } from 'virtual:sansolea/shop'
 interface Props { id: string }
 const { id } = Astro.props
-const country = new Intl.DisplayNames(['es'], { type: 'region' })
+const names = new Intl.DisplayNames(['es'], { type: 'region' })
+const [home, ...rest] = storefront.countries.map(code => ({ code, name: names.of(code)! }))
+const countries = [home, ...rest.sort((a, b) => a.name.localeCompare(b.name, 'es'))]
 ---
 <div class="cart">
   <div data-shop-if="empty" class="empty">
@@ -31,15 +33,35 @@ const country = new Intl.DisplayNames(['es'], { type: 'region' })
       <div>
         <label for={`${id}-country`}>País de envío</label>
         <select id={`${id}-country`} name="country">
-          {storefront.countries.map(code => <option value={code}>{country.of(code)}</option>)}
+          {countries.map(({ code, name }) => <option value={code}>{name}</option>)}
         </select>
       </div>
       <div>
         <label for={`${id}-postal`}>Código postal</label>
-        <input id={`${id}-postal`} name="postalCode" inputmode="numeric" autocomplete="shipping postal-code">
+        <input id={`${id}-postal`} name="postalCode" autocomplete="shipping postal-code">
       </div>
       <button type="submit" class="secondary">Calcular envío</button>
     </form>
+
+    {storefront.taxId && (
+      <details class="company" data-shop-company>
+        <summary>Compro como empresa</summary>
+        <div>
+          <label for={`${id}-tax`}>NIF</label>
+          <input id={`${id}-tax`} name="taxId" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby={`${id}-tax-help`}>
+          <p id={`${id}-tax-help`} class="help">Si es de otro país de la UE, con sus dos letras. En esta prueba: FR100 es válido, FR200 no lo es y FR300 no responde.</p>
+        </div>
+        <div>
+          <label for={`${id}-fiscal-name`}>Nombre fiscal</label>
+          <input id={`${id}-fiscal-name`} name="fiscalName" autocomplete="organization">
+        </div>
+        <div>
+          <label for={`${id}-fiscal-address`}>Dirección fiscal</label>
+          <textarea id={`${id}-fiscal-address`} name="fiscalAddress" rows="3" autocomplete="off"></textarea>
+        </div>
+        {storefront.faceInvoices && <label class="terms"><input type="checkbox" data-shop-face> <span>Es para una administración pública y necesita la factura por FACe. Te pediremos los códigos DIR3.</span></label>}
+      </details>
+    )}
 
     <dl class="totals">
       <div><dt>Productos</dt><dd data-shop-text="subtotal"></dd></div>

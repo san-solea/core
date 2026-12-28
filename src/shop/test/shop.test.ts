@@ -533,9 +533,11 @@ describe('delivery address', () => {
     const shop = client(catalogWith({ taxId: true, phone: true, fields: ['recipient_phone', 'delivery_notes'] }))
     const { order } = await shop.buy()
     const { form } = stripe.requests[0]
-    assert.equal(form!.get('tax_id_collection[enabled]'), 'true')
+    // The tax ID may change the price, so the cart asks for it and Stripe does not.
+    assert.equal(form!.get('tax_id_collection[enabled]'), null)
     assert.equal(form!.get('phone_number_collection[enabled]'), 'true')
     assert.equal(form!.get('custom_fields[0][key]'), 'recipientphone')
+    // An order made in SanSoul still brings it from Stripe.
     await shop.webhook(sessionEvent(order, { object: {
       customer_details: { email: 'compra@example.invalid', name: 'Persona', business_name: 'Empresa Ficticia SL', tax_ids: [{ type: 'es_cif', value: 'B00000000' }] },
       custom_fields: [{ key: 'recipientphone', type: 'text', text: { value: '+34 600 000 000' } }, { key: 'deliverynotes', type: 'text', text: { value: 'Portal verde,\ntimbre 2' } }, { key: 'otro', type: 'text', text: { value: 'x' } }]
