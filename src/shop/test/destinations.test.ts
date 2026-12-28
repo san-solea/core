@@ -24,6 +24,7 @@ const db = bindings.COMMERCE_DB
 const now = () => Math.floor(Date.now() / 1000)
 const BOX = '66666666-6666-4666-8666-666666666666'
 const FRAMED = '77777777-7777-4777-8777-777777777777'
+const LIGHT = '88888888-8888-4888-8888-888888888888'
 const OWNER = 'tienda@example.test'
 const EXPORT_NOTE = 'Exenta: texto inventado para un envío fuera del territorio del impuesto.'
 const UNION_NOTE = 'Exenta: texto inventado para una empresa de otro país de la UE.'
@@ -32,7 +33,8 @@ const IVA = { mode: 'inclusive', ratePercent: 21 } as const
 const items = [
   ...products,
   { file: 'products/caja.md', data: { id: BOX, sku: 'CAJA-01', name: 'Caja', price: 22.9, weightGrams: 2000 } },
-  { file: 'products/cuadro.md', data: { id: FRAMED, sku: 'CUADRO-01', name: 'Cuadro', price: 22.9, weightGrams: 2000, dimensionsCm: [80, 60, 5] } }
+  { file: 'products/cuadro.md', data: { id: FRAMED, sku: 'CUADRO-01', name: 'Cuadro', price: 22.9, weightGrams: 2000, dimensionsCm: [80, 60, 5] } },
+  { file: 'products/ovillo.md', data: { id: LIGHT, sku: 'OVILLO-01', name: 'Ovillo', price: 8.5, weightGrams: 350, dimensionsCm: [40, 30, 15] } }
 ]
 const MEMBER_STATES = Object.keys(POSTAL_CODE_FORMATS).filter(code => code !== 'ES')
 const definition: Partial<ShopDefinition> = {
@@ -252,24 +254,31 @@ describe('the carrier', () => {
 
   test('the cheapest of the company is used: a light parcel goes as such', async () => {
     // Real answer of 28/12/2026 for 350 g in a box of 40 × 30 × 15 cm.
-    stripe.others['api.packlink.com'] = () => Response.json([
-      { id: 21263, name: 'Internacional Paq Standard', carrier_name: 'Correos', dropoff: true, delivery_to_parcelshop: false, currency: 'EUR', price: { base_price: 18.32, tax_price: 3.85, total_price: 22.17 } },
-      { name: 'Paq Light Oficina-Domicilio', carrier_name: 'Correos', dropoff: true, delivery_to_parcelshop: false, currency: 'EUR', price: { base_price: 7.02, tax_price: 1.47, total_price: 8.49 } }
-    ])
+    stripe.others['api.packlink.com'] = request => {
+      const said = new URL(request.url).searchParams
+      assert.deepEqual(['length', 'width', 'height', 'weight'].map(side => Number(said.get(`packages[0][${side}]`))), [40, 30, 15, 0.35])
+      return Response.json([
+        { id: 21263, name: 'Internacional Paq Standard', carrier_name: 'Correos', dropoff: true, delivery_to_parcelshop: false, currency: 'EUR', price: { base_price: 18.32, tax_price: 3.85, total_price: 22.17 } },
+        { name: 'Paq Light Oficina-Domicilio', carrier_name: 'Correos', dropoff: true, delivery_to_parcelshop: false, currency: 'EUR', price: { base_price: 7.02, tax_price: 1.47, total_price: 8.49 } }
+      ])
+    }
     const web = shop()
-    const { order, quote, session } = await web.sell('FR', '75001')
-    assert.deepEqual([quote.shipping_minor, session.amount_total, order.amount_total_minor], [949, 2290 + 949, 2290 + 949])
+    const { order, quote, session } = await web.sell('FR', '75001', { id: LIGHT })
+    assert.deepEqual([quote.shipping_minor, session.amount_total, order.amount_total_minor], [949, 850 + 949, 850 + 949])
     assert.match((await web.panel(`orders/${order.id}`)).body.order.rate.service, /Paq Light/)
   })
 
   test('each country has its own reserve, and without one it goes to a quote', async () => {
-    const reserve = (amounts?: number[]) => ({ ...definition.destinations!.FR, shipping: { carrier: { surcharge: 1, ...(amounts ? { fallback: [1, 2, 5].map((upToKg, index) => ({ upToKg, amount: amounts[index] })) } : {}) }, maxKg: 10, tax: IVA } })
-    const web = shop({}, { destinations: { ...definition.destinations!, FR: reserve([12, 16, 25]), FI: reserve([31, 41, 44]), CY: reserve() } })
+    const reserve = (amounts?: number[]) => ({ ...definition.destinations!.FR, shipping: { carrier: { surcharge: 1, ...(amounts ? { fallback: [1, 2, 5, 10].map((upToKg, index) => ({ upToKg, amount: amounts[index] })) } : {}) }, maxKg: 10, tax: IVA } })
+    const web = shop({}, { destinations: { ...definition.destinations!, FR: reserve([12, 16, 25, 31]), FI: reserve([31, 41, 44, 64]), CY: reserve() } })
     carrier.mode = 'down'
     // The surcharge is already in the reserve.
-    for (const [country, code, quantity, expected] of [['FR', '75001', 1, 1600], ['FR', '75001', 2, 2500], ['FI', '00100', 1, 4100], ['FI', '00100', 2, 4400]] as const) {
-      const { order, quote, session } = await web.sell(country, code, { quantity })
-      const total = 2290 * quantity + expected
+    for (const [country, code, id, quantity, expected] of [
+      ['FR', '75001', LIGHT, 1, 1200], ['FR', '75001', BOX, 1, 1600], ['FR', '75001', BOX, 2, 2500], ['FR', '75001', BOX, 5, 3100],
+      ['FI', '00100', LIGHT, 1, 3100], ['FI', '00100', BOX, 1, 4100], ['FI', '00100', BOX, 2, 4400], ['FI', '00100', BOX, 5, 6400]
+    ] as const) {
+      const { order, quote, session } = await web.sell(country, code, { id, quantity })
+      const total = (id === LIGHT ? 850 : 2290) * quantity + expected
       assert.deepEqual([quote.shipping_minor, session.amount_total, order.amount_total_minor], [expected, total, total], `${country} × ${quantity}`)
     }
     assert.equal((await web.ask('CY', '1010')).body.error, 'shipping_quote_required')
