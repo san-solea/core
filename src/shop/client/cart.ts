@@ -45,6 +45,10 @@ export interface CartDeps {
   lock?: <T>(work: () => Promise<T>) => Promise<T>
 }
 
+// What the buyer ticked before paying. The address of the reminder is never written on the disk.
+export interface PayOptions { termsAccepted: boolean, invoiceRequested?: boolean, faceInvoice?: boolean, reminderEmail?: string | null, promotions?: boolean }
+
+const EMAIL = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,63}$/
 const quantityOk = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_QUANTITY
 
 export function readItems (text: string | null): Items {
@@ -60,6 +64,9 @@ export function readItems (text: string | null): Items {
     return []
   }
 }
+
+// `?cart=<product>.<quantity>_…`: the cart of a reminder, opened perhaps in another browser.
+export const readCartLink = (value: string | null): Items => readItems(JSON.stringify({ items: (value ?? '').split('_').map(part => { const [id, quantity] = part.split('.'); return { id, quantity: Number(quantity) } }) }))
 
 export function createCart ({ storefront, locale, storage, fetch, go, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), lock = work => work() }: CartDeps) {
   const products = new Map(storefront.products.map(product => [product.id, product]))
@@ -78,6 +85,8 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
   // Answers of an older question are dropped.
   let turn = 0
 
+  // One product on request makes the whole cart one.
+  const asks = () => askForQuote || items.some(item => products.get(item.id)?.quote)
   const lines = (): Line[] => items.map(item => ({ ...item, product: products.get(item.id) ?? null }))
   const nameOf = (id: string) => {
     const names = products.get(id)?.names
@@ -92,7 +101,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       subtotalMinor: direct ? all.reduce((sum, line) => sum + line.product!.priceMinor! * line.quantity, 0) : null,
       destination,
       quote,
-      askForQuote,
+      askForQuote: asks(),
       company,
       busy,
       notice
@@ -142,6 +151,10 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
 
   async function calculate (quiet = false): Promise<void> {
     if (busy === 'checkout' || !destination || !items.length) return
+    if (asks() && !askForQuote) {
+      say('askForQuote', true)
+      return emit()
+    }
     const mine = ++turn
     busy = 'quote'
     quote = null
@@ -195,7 +208,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     return status === 'pending' ? { stop: 'pending' } : { previous: null }
   }
 
-  async function pay ({ termsAccepted, invoiceRequested = false, faceInvoice = false }: { termsAccepted: boolean, invoiceRequested?: boolean, faceInvoice?: boolean }): Promise<keyof CartMessages | null> {
+  async function pay ({ termsAccepted, invoiceRequested = false, faceInvoice = false, reminderEmail = null, promotions = false }: PayOptions): Promise<keyof CartMessages | null> {
     const stop = (key: keyof CartMessages) => {
       busy = ''
       say(key, true)
@@ -203,7 +216,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       return key
     }
     if (busy === 'checkout' || busy === 'return' || !items.length) return null
-    if (askForQuote) return stop('askForQuote')
+    if (asks()) return stop('askForQuote')
     if (!destination) return stop('destinationMissing')
     if (company && (!company.name || !company.address.length)) return stop('companyMissing')
     if (!quote) {
@@ -213,6 +226,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       return null
     }
     if (storefront.termsRequired && !termsAccepted) return stop('termsRequired')
+    if (reminderEmail !== null && !EMAIL.test(reminderEmail)) return stop('reminderEmail')
     turn++
     busy = 'checkout'
     say('preparing')
@@ -225,10 +239,12 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       terms_accepted: termsAccepted,
       ...(invoiceRequested ? { invoice_requested: true } : {}),
       ...(faceInvoice ? { face_invoice: true } : {}),
+      ...(reminderEmail ? { recovery_email: reminderEmail } : {}),
+      ...(promotions ? { promotions_accepted: true } : {}),
       ...(company ? { tax_id: company.taxId, billing: { name: company.name, address: company.address } } : {})
     }
     // The same data the server compares; the postal code and the company stay out of the disk.
-    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted, ...(invoiceRequested ? ['invoice'] : []), ...(faceInvoice ? ['face'] : []), ...(company ? ['company'] : [])])
+    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted, ...(invoiceRequested ? ['invoice'] : []), ...(faceInvoice ? ['face'] : []), ...(company ? ['company'] : []), ...(reminderEmail ? ['reminder'] : []), ...(promotions ? ['promotions'] : [])])
     return lock(() => send(body, scope, stop))
   }
 
@@ -277,6 +293,15 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
   // `?commerce=success|cancel&order_id=…`: what really happened is asked to the server, never read from the address.
   async function comeBack (search: URLSearchParams): Promise<void> {
     const result = search.get('commerce')
+    if (result === 'cart') {
+      // The one here wins: it is newer, or the same.
+      const saved = readCartLink(search.get('cart')).filter(item => products.has(item.id))
+      if (items.length || !saved.length) return
+      items = saved
+      write(CART_KEY, JSON.stringify({ items }))
+      say('restored')
+      return emit()
+    }
     const orderId = search.get('order_id') ?? ''
     if (!['success', 'cancel'].includes(result ?? '') || !/^[0-9a-f-]{36}$/i.test(orderId)) return
     busy = 'return'
@@ -365,6 +390,8 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       emit()
     },
     pay,
+    // What a form sends to ask for a quote: no prices, which are the server's.
+    request: () => JSON.stringify({ items, ...destination }),
     comeBack,
     // Another tab changed the cart, or the browser brought this page back from memory.
     refresh () {

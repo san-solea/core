@@ -41,6 +41,8 @@ export interface CartMessages {
   taxIdNotValid: string
   taxIdUnavailable: string
   companyMissing: string
+  reminderEmail: string
+  restored: string
 }
 
 export const messages: Record<string, CartMessages> = {
@@ -85,7 +87,9 @@ export const messages: Record<string, CartMessages> = {
     taxIdValid: 'NIF-IVA comprobado: el total va sin IVA.',
     taxIdNotValid: 'Ese NIF-IVA no figura en el registro europeo (VIES), así que el total lleva IVA. Revísalo, paga con IVA o pídenos un presupuesto.',
     taxIdUnavailable: 'El registro europeo (VIES) no responde y no podemos quitar el IVA. Prueba en unos minutos, paga con IVA o pídenos un presupuesto.',
-    companyMissing: 'Escribe el nombre y la dirección fiscal para la factura, o quita el NIF.'
+    companyMissing: 'Escribe el nombre y la dirección fiscal para la factura, o quita el NIF.',
+    reminderEmail: 'Escribe tu correo para poder avisarte, o quita la casilla.',
+    restored: 'Aquí tienes el carrito que dejaste a medias.'
   },
   en: {
     added: '{name}: added to the cart.',
@@ -128,7 +132,9 @@ export const messages: Record<string, CartMessages> = {
     taxIdValid: 'VAT number checked: the total has no VAT.',
     taxIdNotValid: 'That VAT number is not in the European register (VIES), so the total includes VAT. Check it, pay with VAT or ask us for a quote.',
     taxIdUnavailable: 'The European register (VIES) is not answering and we cannot take the VAT out. Try in a few minutes, pay with VAT or ask us for a quote.',
-    companyMissing: 'Write the name and tax address for the invoice, or remove the tax ID.'
+    companyMissing: 'Write the name and tax address for the invoice, or remove the tax ID.',
+    reminderEmail: 'Write your email so we can remind you, or untick the box.',
+    restored: 'Here is the cart you left unfinished.'
   }
 }
 
@@ -155,6 +161,7 @@ const ERRORS: Record<string, keyof CartMessages> = {
   offline: 'offline',
   invalid_tax_id: 'taxId',
   invalid_name: 'companyMissing',
-  invalid_address: 'companyMissing'
+  invalid_address: 'companyMissing',
+  invalid_email: 'reminderEmail'
 }
 export const errorMessage = (code: string): keyof CartMessages => Object.hasOwn(ERRORS, code) ? ERRORS[code] : 'failed'

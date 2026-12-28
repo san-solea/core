@@ -58,3 +58,24 @@
 .rate {
   margin-block: .5rem 0;
 }
+
+/* The editor of a quote. */
+.quote-heading { margin: 12px 0 0; padding-bottom: 4px; font-size: var(--sui-font-size-default); }
+.quote-lines { list-style: none; margin: 0; padding: 0; }
+.quote-lines li { display: grid; grid-template-columns: minmax(180px, 1fr) 72px auto 96px minmax(76px, auto) 36px; align-items: start; gap: 8px; padding: 8px 0; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+.quote-lines li > :is(span, .button) { line-height: 32px; }
+.quote-lines .input { width: 100%; }
+.quote-line-name { display: grid; gap: 2px; }
+.quote-add { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0 16px; }
+.quote-add .editor-field { flex: 1 1 220px; }
+.quote-editor .editor-field .inline label { flex: 1; margin: 0; }
+.quote-actions { position: sticky; bottom: 0; margin-top: 16px; padding: 8px 0; background: hsl(var(--sui-background-color-1-hsl)); border-top: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+.preline { white-space: pre-line; }
+.contacts { max-width: 860px; }
+.stock-page > .actions > p { flex: 1 1 320px; margin: 0; }
+
+@media (max-width: 599px) {
+  .quote-lines li { grid-template-columns: 64px auto minmax(0, 1fr) minmax(68px, auto) 40px; }
+  .quote-line-name { grid-column: 1 / -1; }
+  .quote-actions { position: static; }
+}

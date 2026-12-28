@@ -47,13 +47,14 @@ const T = {
     refundUnits: 'Las unidades vuelven a estar a la venta.', refundUnitsShipped: 'Ya se envió: si los artículos vuelven, súmalos en Existencias.', refundCancels: 'El pedido quedará cancelado.', refundLoose: 'Ya se devolvió una parte desde Stripe, así que el resto solo se puede devolver entero.',
     refundButton: amount => `Devolver ${amount}`, refundConfirm: amount => `¿Devolver ${amount} al comprador? No se puede deshacer.`, refundDone: amount => `Se han devuelto ${amount}.`,
     refunds: 'Reembolsos', refundStates: { requested: 'Sin confirmar', done: 'Hecho', failed: 'No se hizo' }, refundCheck: 'Comprobar', unassigned: 'Resto del pedido', refundPending: 'Stripe no ha confirmado el reembolso. Pulsa «Comprobar»: no se repetirá.',
-    notices: 'Avisos', noticeNames: { 'payment.paid': 'A la tienda: pedido nuevo', 'payment.awaiting_address': 'A la tienda: falta la dirección', 'payment.destination_review': 'A la tienda: revisar el destino', 'payment.inventory_exception': 'A la tienda: revisar el pedido', 'payment.partially_refunded': 'A la tienda: reembolso parcial', 'payment.refunded': 'A la tienda: reembolso', 'buyer.confirmation': 'Al comprador: pedido recibido', 'buyer.shipped': 'Al comprador: pedido enviado', 'buyer.refund': 'Al comprador: reembolso', 'invoice.issue': 'Emitir la factura', 'invoice.credit': 'Emitir la factura del reembolso', 'invoice.buyer': 'Al comprador: factura', 'invoice.drive': 'Factura a Drive', 'invoice.advisor': 'Factura a la gestoría' },
+    notices: 'Avisos', noticeNames: { 'payment.paid': 'A la tienda: pedido nuevo', 'payment.awaiting_address': 'A la tienda: falta la dirección', 'payment.destination_review': 'A la tienda: revisar el destino', 'payment.inventory_exception': 'A la tienda: revisar el pedido', 'payment.partially_refunded': 'A la tienda: reembolso parcial', 'payment.refunded': 'A la tienda: reembolso', 'buyer.confirmation': 'Al comprador: pedido recibido', 'buyer.shipped': 'Al comprador: pedido enviado', 'buyer.refund': 'Al comprador: reembolso', 'invoice.issue': 'Emitir la factura', 'invoice.credit': 'Emitir la factura del reembolso', 'invoice.buyer': 'Al comprador: factura', 'invoice.drive': 'Factura a Drive', 'invoice.advisor': 'Factura a la gestoría', 'buyer.recovery': 'Al comprador: compra a medias', 'audience.sync': 'Contacto a Brevo', 'audience.unsubscribe': 'Baja en Brevo' },
     noticeSent: 'Enviado', noticeQueued: 'En cola', noticeHeld: 'Sin enviar', noticeDoubt: 'Pudo llegar', noticeSkipped: 'No hacía falta', noticeSend: 'Enviar', noticeAgain: 'Enviar otra vez', noticeAgainConfirm: 'Este correo pudo llegar. ¿Enviarlo otra vez?',
     invoices: 'Facturas', invoiceIssue: 'Emitir la factura', invoiceMissing: 'Este pedido no tiene factura.', invoiceCurrent: 'Vigente', invoiceReplaced: number => `Sustituida por ${number}`, invoiceRefund: 'De un reembolso',
     invoiceDownload: 'Descargar', copyTo: { buyer: 'Enviar al comprador', drive: 'Guardar en Drive', advisor: 'Pasar a la gestoría' }, copyDone: { buyer: 'Al comprador', drive: 'En Drive', advisor: 'En la gestoría' }, copyAsked: 'En marcha. En unos segundos lo verás aquí.',
     addTaxId: 'Añadir el NIF', addTaxIdForm: 'Factura con NIF', addTaxIdNote: 'Se emite una factura completa que sustituye a la simplificada. El importe es el mismo. Una vez emitida no se puede cambiar: revisa antes el borrador.', fiscalName: 'Nombre o razón social', fiscalAddress: 'Dirección fiscal', oneLineEach: 'una línea para cada parte', draft: 'Ver borrador', issue: 'Emitir', issueConfirm: 'Una factura emitida no se puede cambiar ni borrar. ¿Los datos son correctos?', issued: 'Factura emitida.',
     correct: 'Corregir', correctNote: 'Corregir una factura con NIF ya emitida todavía no se puede hacer desde aquí.',
     documents: 'Documentos', documentsMark: 'Marcar como enviados', documentsUnmark: 'Quitar la marca', documentsSent: 'Enviados', documentsPending: 'Sin enviar',
+    discount: 'Descuento', fromQuote: 'Presupuesto', paidTransfer: 'Pagado por transferencia', refundTransfer: 'Se pagó por transferencia: aquí solo se apunta. El dinero lo tienes que devolver tú desde el banco.', refundTransferConfirm: amount => `¿Apuntar la devolución de ${amount}? El dinero lo tienes que enviar tú desde el banco.`, refundTransferDone: amount => `Apuntada la devolución de ${amount}. Acuérdate de hacer la transferencia.`,
     stripe: 'Pago en Stripe', stockIntro: 'Unidades que se pueden vender ahora. Las de pedidos pagados o con el pago abierto ya están descontadas.', available: 'A la venta', reserved: 'Pagándose ahora', product: 'Producto', save: 'Guardar', saved: 'Guardado.', inactive: 'retirado',
     preparing: n => `Preparando el archivo… ${n} pedidos`, truncated: n => `El archivo lleva los ${n} pedidos más recientes.`,
     signin: 'Entra en el panel para ver los pedidos.', enter: 'Entrar', denied: 'Tu cuenta no puede ver los pedidos de esta web.', openCms: 'Abrir el CMS', unavailable: 'La tienda no responde ahora.', error: 'No se ha podido hacer'
@@ -91,13 +92,14 @@ const T = {
     refundUnits: 'The units go back on sale.', refundUnitsShipped: 'Already shipped: if the items come back, add them in Stock.', refundCancels: 'The order will be cancelled.', refundLoose: 'Part was already returned from Stripe, so the rest can only be returned whole.',
     refundButton: amount => `Return ${amount}`, refundConfirm: amount => `Return ${amount} to the buyer? This cannot be undone.`, refundDone: amount => `${amount} returned.`,
     refunds: 'Refunds', refundStates: { requested: 'Not confirmed', done: 'Done', failed: 'Not made' }, refundCheck: 'Check', unassigned: 'Rest of the order', refundPending: 'Stripe has not confirmed the refund. Press “Check”: it will not be repeated.',
-    notices: 'Notices', noticeNames: { 'payment.paid': 'To the shop: new order', 'payment.awaiting_address': 'To the shop: address missing', 'payment.destination_review': 'To the shop: check the destination', 'payment.inventory_exception': 'To the shop: check the order', 'payment.partially_refunded': 'To the shop: partial refund', 'payment.refunded': 'To the shop: refund', 'buyer.confirmation': 'To the buyer: order received', 'buyer.shipped': 'To the buyer: order shipped', 'buyer.refund': 'To the buyer: refund', 'invoice.issue': 'Issue the invoice', 'invoice.credit': 'Issue the refund invoice', 'invoice.buyer': 'To the buyer: invoice', 'invoice.drive': 'Invoice to Drive', 'invoice.advisor': 'Invoice to the accountant' },
+    notices: 'Notices', noticeNames: { 'payment.paid': 'To the shop: new order', 'payment.awaiting_address': 'To the shop: address missing', 'payment.destination_review': 'To the shop: check the destination', 'payment.inventory_exception': 'To the shop: check the order', 'payment.partially_refunded': 'To the shop: partial refund', 'payment.refunded': 'To the shop: refund', 'buyer.confirmation': 'To the buyer: order received', 'buyer.shipped': 'To the buyer: order shipped', 'buyer.refund': 'To the buyer: refund', 'invoice.issue': 'Issue the invoice', 'invoice.credit': 'Issue the refund invoice', 'invoice.buyer': 'To the buyer: invoice', 'invoice.drive': 'Invoice to Drive', 'invoice.advisor': 'Invoice to the accountant', 'buyer.recovery': 'To the buyer: unfinished purchase', 'audience.sync': 'Contact to Brevo', 'audience.unsubscribe': 'Unsubscribed in Brevo' },
     noticeSent: 'Sent', noticeQueued: 'Queued', noticeHeld: 'Not sent', noticeDoubt: 'May have arrived', noticeSkipped: 'Not needed', noticeSend: 'Send', noticeAgain: 'Send again', noticeAgainConfirm: 'This mail may have arrived. Send it again?',
     invoices: 'Invoices', invoiceIssue: 'Issue the invoice', invoiceMissing: 'This order has no invoice.', invoiceCurrent: 'In force', invoiceReplaced: number => `Replaced by ${number}`, invoiceRefund: 'For a refund',
     invoiceDownload: 'Download', copyTo: { buyer: 'Send to the buyer', drive: 'Save in Drive', advisor: 'Pass to the accountant' }, copyDone: { buyer: 'To the buyer', drive: 'In Drive', advisor: 'With the accountant' }, copyAsked: 'On its way. You will see it here in a few seconds.',
     addTaxId: 'Add the tax ID', addTaxIdForm: 'Invoice with a tax ID', addTaxIdNote: 'A full invoice is issued that replaces the simplified one, for the same amount. Once issued it cannot be changed: check the draft first.', fiscalName: 'Name or company', fiscalAddress: 'Tax address', oneLineEach: 'one line for each part', draft: 'See a draft', issue: 'Issue', issueConfirm: 'An issued invoice cannot be changed or deleted. Are the details right?', issued: 'Invoice issued.',
     correct: 'Correct', correctNote: 'An invoice with a tax ID already issued cannot be corrected from here yet.',
     documents: 'Documents', documentsMark: 'Mark as sent', documentsUnmark: 'Remove the mark', documentsSent: 'Sent', documentsPending: 'Not sent',
+    discount: 'Discount', fromQuote: 'Quote', paidTransfer: 'Paid by bank transfer', refundTransfer: 'It was paid by bank transfer: here it is only written down. You have to return the money from the bank.', refundTransferConfirm: amount => `Write down the return of ${amount}? You have to send the money yourself from the bank.`, refundTransferDone: amount => `The return of ${amount} is written down. Remember to make the transfer.`,
     stripe: 'Payment in Stripe', stockIntro: 'Units that can be sold now. The ones of paid orders or open payments are already taken out.', available: 'On sale', reserved: 'Being paid now', product: 'Product', save: 'Save', saved: 'Saved.', inactive: 'withdrawn',
     preparing: n => `Preparing the file… ${n} orders`, truncated: n => `The file has the ${n} newest orders.`,
     signin: 'Sign in to the panel to see the orders.', enter: 'Sign in', denied: 'Your account cannot see the orders of this site.', openCms: 'Open the CMS', unavailable: 'The shop is not answering right now.', error: 'It could not be done'
@@ -114,7 +116,10 @@ const ERRORS = {
     invalid_tax_id: 'Ese NIF no es válido. Revisa las cifras y la letra.', invalid_name: 'Falta el nombre o la razón social.', invalid_address: 'Falta la dirección fiscal, o tiene más de seis líneas.',
     replacement_exists: 'Esta venta ya tiene una factura con NIF.', replacement_after_refund: 'Este pedido ya tiene un reembolso: la factura con NIF se tiene que hacer a mano. Consúltalo con la gestoría.', replacement_customer_incomplete: 'Faltan el nombre o la dirección para la factura.', replacement_not_simplified: 'Esta factura ya lleva NIF.',
     invoice_not_issued: 'Todavía no hay factura de este pedido.', invoice_not_found: 'Esa factura no es de este pedido.', invoice_order_not_paid: 'El pedido no está pagado.', invoice_totals_missing: 'el pedido no guarda el desglose que necesita la factura', invoice_total_mismatch: 'los importes del pedido no cuadran con la factura', invoices_not_issued: 'Esta tienda no emite facturas.', credit_note_amount_invalid: 'el importe devuelto no cuadra con la factura', invoice_missing: 'la factura no existe', buyer_unknown: 'Stripe aún no ha enviado los datos del comprador',
-    buyer_without_email: 'El comprador no dejó correo.', drive_not_configured: 'Esa carpeta no está configurada en la tienda.', drive_unconfigured: 'no hay una cuenta de Google elegida para Drive', drive_root_missing: 'la cuenta de Google no puede abrir esa carpeta', drive_scope_missing: 'la cuenta de Google no dio permiso para Drive', drive_storage_full: 'no queda sitio en Drive', test_shop: 'es una tienda de prueba', refund_unconfirmed: 'espera a que Stripe confirme el reembolso', interrupted: 'se cortó a medias'
+    buyer_without_email: 'El comprador no dejó correo.', drive_not_configured: 'Esa carpeta no está configurada en la tienda.', drive_unconfigured: 'no hay una cuenta de Google elegida para Drive', drive_root_missing: 'la cuenta de Google no puede abrir esa carpeta', drive_scope_missing: 'la cuenta de Google no dio permiso para Drive', drive_storage_full: 'no queda sitio en Drive', test_shop: 'es una tienda de prueba', refund_unconfirmed: 'espera a que Stripe confirme el reembolso', interrupted: 'se cortó a medias',
+    quote_changed: 'El presupuesto ha cambiado mientras lo mirabas. Ciérralo y ábrelo otra vez para verlo al día.', quote_locked: 'Este presupuesto ya está pagado o cancelado y no se puede cambiar.', quote_incomplete: 'Falta algo, o no es correcto. Está marcado.', quote_exists: 'Esa solicitud ya tiene un presupuesto.', quote_not_found: 'Ese presupuesto no existe.', invalid_quote: 'Hay un dato que no es correcto. Está marcado.', invalid_quote_amount: 'Hay un importe que no es correcto. Está marcado.', quote_tax_note: 'Elige el motivo por el que va sin IVA.', quotes_disabled: 'Esta tienda no hace presupuestos.',
+    quote_payment_received: 'El cliente ya lo ha pagado con tarjeta. No lo cambies ni lo marques como transferencia: actualiza y lo verás en Pedidos.', quote_payment_processing: 'El cliente ya ha pagado y su banco lo está confirmando. Espera antes de tocarlo.', quote_payment_unknown: 'No se ha podido comprobar en Stripe si el cliente lo está pagando. No se ha cambiado nada: prueba en unos minutos.', link_changed: 'el enlace ya no vale: envía el presupuesto otra vez',
+    contact_not_found: 'Ese contacto ya no está.', contacts_disabled: 'Esta tienda no guarda contactos.', brevo_key_missing: 'falta la clave de Brevo', brevo_key_rejected: 'Brevo no acepta la clave', brevo_rejected: 'Brevo no lo ha aceptado: comprueba el número de la lista', bought: 'terminó la compra', later_attempt: 'volvió a intentarlo después', recent_reminder: 'ya recibió un aviso hace poco', unsubscribed: 'está de baja', test: 'es un pedido de prueba'
   },
   en: {
     order_state_changed: 'The order changed while you were looking. You see it up to date now.', refund_state_changed: 'The order changed while you were looking. Check the amount and try again.', refund_in_progress: 'Another refund of this order is not confirmed yet.', order_not_refundable: 'This order cannot be refunded.',
@@ -125,7 +130,10 @@ const ERRORS = {
     invalid_tax_id: 'That tax ID is not valid. Check its digits and letter.', invalid_name: 'The name or company is missing.', invalid_address: 'The tax address is missing, or has more than six lines.',
     replacement_exists: 'This sale already has an invoice with a tax ID.', replacement_after_refund: 'This order already has a refund: the invoice with a tax ID has to be made by hand. Ask your accountant.', replacement_customer_incomplete: 'The name or the address for the invoice is missing.', replacement_not_simplified: 'This invoice already has a tax ID.',
     invoice_not_issued: 'This order has no invoice yet.', invoice_not_found: 'That invoice is not of this order.', invoice_order_not_paid: 'The order is not paid.', invoice_totals_missing: 'the order does not keep the breakdown the invoice needs', invoice_total_mismatch: 'the amounts of the order do not add up', invoices_not_issued: 'This shop does not issue invoices.', credit_note_amount_invalid: 'the amount returned does not match the invoice', invoice_missing: 'the invoice does not exist', buyer_unknown: 'Stripe has not sent the buyer yet',
-    buyer_without_email: 'The buyer left no email.', drive_not_configured: 'That folder is not set up in the shop.', drive_unconfigured: 'no Google account is chosen for Drive', drive_root_missing: 'the Google account cannot open that folder', drive_scope_missing: 'the Google account gave no permission for Drive', drive_storage_full: 'there is no room left in Drive', test_shop: 'it is a test shop', refund_unconfirmed: 'waits for Stripe to confirm the refund', interrupted: 'it was cut halfway'
+    buyer_without_email: 'The buyer left no email.', drive_not_configured: 'That folder is not set up in the shop.', drive_unconfigured: 'no Google account is chosen for Drive', drive_root_missing: 'the Google account cannot open that folder', drive_scope_missing: 'the Google account gave no permission for Drive', drive_storage_full: 'there is no room left in Drive', test_shop: 'it is a test shop', refund_unconfirmed: 'waits for Stripe to confirm the refund', interrupted: 'it was cut halfway',
+    quote_changed: 'The quote changed while you were looking. Close it and open it again to see it up to date.', quote_locked: 'This quote is already paid or cancelled and cannot be changed.', quote_incomplete: 'Something is missing or not right. It is marked.', quote_exists: 'That request already has a quote.', quote_not_found: 'That quote does not exist.', invalid_quote: 'Something is not right. It is marked.', invalid_quote_amount: 'An amount is not right. It is marked.', quote_tax_note: 'Choose why it has no VAT.', quotes_disabled: 'This shop does not make quotes.',
+    quote_payment_received: 'The customer has already paid it by card. Do not change it or mark it as a transfer: refresh and you will see it in Orders.', quote_payment_processing: 'The customer has already paid and their bank is confirming it. Wait before touching it.', quote_payment_unknown: 'Stripe could not say whether the customer is paying it. Nothing was changed: try in a few minutes.', link_changed: 'the link is no longer valid: send the quote again',
+    contact_not_found: 'That contact is gone.', contacts_disabled: 'This shop keeps no contacts.', brevo_key_missing: 'the Brevo key is missing', brevo_key_rejected: 'Brevo does not accept the key', brevo_rejected: 'Brevo refused it: check the number of the list', bought: 'finished the purchase', later_attempt: 'tried again later', recent_reminder: 'got a reminder not long ago', unsubscribed: 'is unsubscribed', test: 'it is a test order'
   }
 }[lang]
 const errorText = code => ERRORS[code] ?? `${T.error} (${code}).`
@@ -136,7 +144,9 @@ const app = document.getElementById('app')
 const state = {
   tab: 'orders', view: 'todo', query: '', orders: null, cursor: null, meta: null, stock: null, stockDrafts: {},
   euSales: null,
-  selected: null, detail: null, form: null, busy: false, message: null, notice: null, copied: false
+  selected: null, detail: null, form: null, busy: false, message: null, notice: null, copied: false,
+  // The quote a mail named, until it is open.
+  wanted: null
 }
 const scrolls = new Map()
 
@@ -203,8 +213,9 @@ function sessionToken () {
 }
 
 class ApiError extends Error {
-  constructor (status, code) {
+  constructor (status, code, fields) {
     super(code)
+    this.fields = fields
     this.status = status
     this.code = code
   }
@@ -227,7 +238,7 @@ async function api (path, body, asFile = false) {
   }
   if (response.ok && asFile) return { file: await response.blob(), name: /filename="([^"]+)"/.exec(response.headers.get('content-disposition'))?.[1] }
   const data = await response.json().catch(() => null)
-  if (!response.ok || !data) throw new ApiError(response.status, data?.error ?? 'not_enabled')
+  if (!response.ok || !data) throw new ApiError(response.status, data?.error ?? 'not_enabled', data?.fields)
   return data
 }
 
@@ -242,7 +253,7 @@ function fail (error) {
   if (code === 'session_expired') try { localStorage.removeItem('sveltia-cms.user') } catch {}
   if (code === 'signin' || code === 'session_expired') {
     // The CMS comes back to its own page: the order a mail named waits in this tab.
-    try { if (state.selected) sessionStorage.setItem(NEXT_ORDER, state.selected) } catch {}
+    try { if (state.wanted ?? state.selected) sessionStorage.setItem(NEXT_ORDER, state.wanted ? `quote=${state.wanted}` : state.selected) } catch {}
     return fullScreen(T.signin, h('a', { class: 'button primary', href: '/admin/#/pages/orders', target: '_top' }, T.enter))
   }
   if (error.status === 401 || code === 'forbidden') return fullScreen(T.denied, h('a', { class: 'button', href: '/admin/', target: '_top' }, T.openCms))
@@ -270,6 +281,8 @@ async function load ({ more = false } = {}) {
   if (state.meta) render()
   try {
     if (state.tab === 'stock') state.stock = (await api('inventory')).products
+    else if (state.tab === 'quotes') await quotes.load({ more })
+    else if (state.tab === 'contacts') await quotes.loadContacts({ more })
     else {
       const query = new URLSearchParams({ view: state.view, ...(state.query ? { q: state.query } : {}), ...(more && state.cursor ? { cursor: state.cursor } : {}) })
       const [{ orders, cursor, ...meta }, detail] = await Promise.all([
@@ -370,19 +383,33 @@ function chips (order) {
   return list
 }
 
+function goTo (tab) {
+  if (state.tab === 'quotes') quotes.own.edit = null
+  state.tab = tab
+  clearMessages()
+  return load()
+}
+
+async function openQuote (id) {
+  state.wanted = id
+  await goTo('quotes')
+  if (!quotes.own.quotes) return
+  state.wanted = null
+  await quotes.find(id)
+}
+
 function toolbar () {
-  const tabs = ['orders', ...(state.meta.stock ? ['stock'] : [])]
+  const tabs = ['orders', ...(state.meta.quotes ? ['quotes'] : []), ...(state.meta.stock ? ['stock'] : []), ...(state.meta.contacts ? ['contacts'] : [])]
+  const names = { orders: T.title, stock: T.stock, ...quotes.names }
   return h('header', { class: 'toolbar orders-toolbar' },
     h('h1', {}, T.title),
     tabs.length > 1 ? h('div', { class: 'tabs' }, tabs.map(tab => h('button', {
       type: 'button', class: 'tab', 'data-focus': `tab-${tab}`, 'aria-current': state.tab === tab ? 'page' : null, 'aria-selected': String(state.tab === tab), role: 'tab',
       onclick: () => {
-        if (state.tab === tab) return
-        state.tab = tab
-        clearMessages()
-        load()
+        if (state.tab === tab || (state.tab === 'quotes' && !quotes.mayLeave())) return
+        goTo(tab)
       }
-    }, tab === 'orders' ? T.title : T.stock))) : null,
+    }, names[tab]))) : null,
     h('button', { type: 'button', class: 'button icon-button refresh', title: T.refresh, 'aria-label': T.refresh, disabled: state.busy, onclick: () => { clearMessages(); state.euSales = null; load() } }, icon('refresh'), h('span', { class: 'spinner busy-indicator', 'aria-hidden': 'true' })))
 }
 
@@ -516,6 +543,7 @@ function lines (order) {
       `${item.quantity} × ${item.name}`,
       h('span', { class: 'muted small' }, ` ${[item.code || item.sku, item.quantity > 1 ? `${amount(item.unit_minor)} ${T.each}` : null, item.dimensions_cm ? `${item.dimensions_cm.join(' × ')} cm` : null].filter(Boolean).join(' · ')}`)
     ], amount(item.total_minor))),
+    order.discount_minor ? row(T.discount, `−${amount(order.discount_minor)}`) : null,
     order.shipping_minor ? row(T.shipping, amount(order.shipping_minor)) : null,
     order.added_tax_minor ? row(T.tax, amount(order.added_tax_minor)) : null,
     row(T.total, amount(order.total_minor), 'total'),
@@ -613,18 +641,19 @@ function refundForm (order) {
   return h('form', {
     onsubmit: async event => {
       event.preventDefault()
-      if (state.busy || !amount || !confirm(T.refundConfirm(text))) return
+      if (state.busy || !amount || !confirm((order.transfer ? T.refundTransferConfirm : T.refundConfirm)(text))) return
       const { id } = state.form
       const answer = await act('refund', { id, refunded_minor: order.refunded_minor, amount_minor: amount, items, reason: state.form.reason ?? '' })
       if (!answer) return
       const { status, error } = answer.refund
       state.form = null
-      if (status === 'done') state.notice = T.refundDone(text)
+      if (status === 'done') state.notice = (order.transfer ? T.refundTransferDone : T.refundDone)(text)
       else state.message = status === 'requested' ? T.refundPending : errorText(error)
       render()
     }
   },
   h('strong', {}, T.refundForm),
+  order.transfer ? h('p', { class: 'small' }, T.refundTransfer) : null,
   loose
     ? h('p', { class: 'small' }, T.refundLoose)
     : h('table', { class: 'lines' }, h('tbody', {}, open.map(line => {
@@ -806,6 +835,7 @@ function detailPane () {
       ? [h('h3', {}, T.documents), h('ul', { class: 'history' }, h('li', {}, h('span', {}, order.documents_sent_at ? `${T.documentsSent}: ${dateText(order.documents_sent_at)}` : T.documentsPending), button(order.documents_sent_at ? T.documentsUnmark : T.documentsMark, () => act('documents', { sent: !order.documents_sent_at }))))]
       : null,
     noticesPane(order),
+    order.quote ? [h('h3', {}, T.fromQuote), h('div', { class: 'actions' }, button(order.quote.reference, () => openQuote(order.quote.id)), order.transfer ? h('span', { class: 'muted' }, T.paidTransfer) : null)] : null,
     order.payment_intent ? [h('h3', {}, T.stripe), h('p', {}, h('a', { href: `https://dashboard.stripe.com/${live ? '' : 'test/'}payments/${order.payment_intent}`, target: '_blank', rel: 'noopener noreferrer' }, order.payment_intent))] : null)
 }
 
@@ -859,6 +889,8 @@ function stockPage () {
       : h('div', { class: 'loader delayed' }, h('span', { class: 'spinner', 'aria-hidden': 'true' })))
 }
 
+const quotes = globalThis.soleaQuotes({ h, icon, button, api, lang, render, fail, download, dateText, shortDate, countryName, reason, errorText, state, clearMessages, openOrder: async id => { if (!quotes.mayLeave()) return; quotes.own.edit = null; state.tab = 'orders'; state.view = 'all'; state.selected = null; await load(); await select(id) } })
+
 // --- Painting: everything again, keeping the focus and the scroll ---
 
 function render () {
@@ -868,7 +900,11 @@ function render () {
   const caret = focused && 'selectionStart' in active ? active.selectionStart : null
   const main = state.tab === 'stock'
     ? stockPage()
-    : h('div', { class: `layout orders-layout${state.selected ? ' has-detail' : ''}` },
+    : state.tab === 'quotes'
+      ? quotes.page()
+      : state.tab === 'contacts'
+        ? quotes.contactsPage()
+        : h('div', { class: `layout orders-layout${state.selected ? ' has-detail' : ''}` },
       h('section', { class: 'table-pane', 'aria-label': T.title, 'aria-busy': String(state.busy) },
         ordersBar(),
         state.view === 'unpaid' ? h('p', { class: 'pad muted small' }, T.unpaidHint) : null,
@@ -915,24 +951,29 @@ if (framedElsewhere()) document.documentElement.replaceChildren()
 else {
   adoptTheme()
   document.title = `${T.title} · ${document.title.split(' · ').slice(1).join(' · ')}`.replace(/ · $/, '')
-  // The mail of an order opens it: /admin/orders/#<id>.
-  const fromHash = () => {
-    const id = location.hash.slice(1).toLowerCase()
-    return ORDER_ID.test(id) ? id : null
-  }
+  // The mail of an order opens it (/admin/orders/#<id>), and the one of a request its quote (#quote=<id>).
+  const named = text => ({ order: ORDER_ID.test(text.toLowerCase()) ? text.toLowerCase() : null, quote: /^quote=([\w-]{16,64})$/.exec(text)?.[1] ?? null })
   const waiting = () => {
-    if (!sessionToken()) return null
+    if (!sessionToken()) return ''
     try {
-      const id = sessionStorage.getItem(NEXT_ORDER) ?? ''
+      const text = sessionStorage.getItem(NEXT_ORDER) ?? ''
       sessionStorage.removeItem(NEXT_ORDER)
-      return ORDER_ID.test(id) ? id : null
+      return text
     } catch {
-      return null
+      return ''
     }
   }
-  state.selected = fromHash() ?? waiting()
-  load()
-  window.addEventListener('hashchange', () => { const id = fromHash(); if (state.meta && id && id !== state.selected) { state.tab = 'orders'; select(id) } })
+  const { order, quote } = named(location.hash.slice(1) || waiting())
+  state.selected = order
+  state.wanted = quote
+  // Always the orders first: they say what this shop has.
+  load().then(() => { if (state.meta && quote) openQuote(quote) })
+  window.addEventListener('hashchange', () => {
+    const next = named(location.hash.slice(1))
+    if (!state.meta || (!next.order && !next.quote) || !quotes.mayLeave()) return
+    if (next.quote) openQuote(next.quote)
+    else if (next.order !== state.selected) { quotes.own.edit = null; state.tab = 'orders'; select(next.order) }
+  })
   window.addEventListener('storage', event => { if (event.key === 'sveltia-cms.user') load() })
   window.addEventListener('focus', adoptTheme)
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', adoptTheme)

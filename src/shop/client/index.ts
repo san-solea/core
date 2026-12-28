@@ -79,6 +79,10 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     }
   }
 
+  // Read when it is needed too: a form is emptied once sent.
+  const fillRequests = () => { for (const input of all<HTMLInputElement>('[data-shop-request]')) input.value = cart.state.lines.length ? cart.request() : '' }
+  const ticked = (selector: string) => all<HTMLInputElement>(selector).some(box => box.checked)
+
   function draw (state: CartState) {
     const { quote } = state
     const removed = quote?.removed_tax_minor ?? 0
@@ -100,11 +104,13 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
       ask: state.askForQuote,
       status: state.notice !== null,
       error: state.notice?.error === true,
-      business: quote?.business === true
+      business: quote?.business === true,
+      reminder: ticked('[data-shop-reminder]')
     }
     for (const node of all('[data-shop-if]')) node.hidden = !node.dataset.shopIf!.split(' ').some(name => flags[name])
     for (const list of all('[data-shop-lines]')) drawLines(list, state.lines)
     for (const button of all('[data-shop-pay]')) button.setAttribute('aria-busy', String(state.busy === 'checkout'))
+    fillRequests()
     for (const node of all('[data-shop-text="status"]')) node.toggleAttribute('data-error', state.notice?.error === true)
   }
 
@@ -143,11 +149,15 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     }
     if ('shopClose' in button.dataset) return dialog?.close()
     if ('shopPay' in button.dataset) {
-      const terms = all<HTMLInputElement>('[data-shop-terms]')
-      const invoice = all<HTMLInputElement>('[data-shop-invoice]')
-      const face = all<HTMLInputElement>('[data-shop-face]')
-      void cart.pay({ termsAccepted: terms.some(box => box.checked), invoiceRequested: invoice.some(box => box.checked), faceInvoice: face.some(box => box.checked) }).then(problem => {
+      void cart.pay({
+        termsAccepted: ticked('[data-shop-terms]'),
+        invoiceRequested: ticked('[data-shop-invoice]'),
+        faceInvoice: ticked('[data-shop-face]'),
+        reminderEmail: ticked('[data-shop-reminder]') ? all<HTMLInputElement>('[data-shop-reminder-email]')[0]?.value.trim() ?? '' : null,
+        promotions: ticked('[data-shop-promotions]')
+      }).then(problem => {
         if (problem === 'termsRequired') visible('[data-shop-terms]')?.focus()
+        if (problem === 'reminderEmail') visible('[data-shop-reminder-email]')?.focus()
         if (problem === 'companyMissing') (visible(`[data-shop-company] [name="${cart.state.company?.name ? 'fiscalAddress' : 'fiscalName'}"]`))?.focus()
         if (problem === 'taxId') visible('[data-shop-company] [name="taxId"]')?.focus()
         if (problem === 'destinationMissing') visible('[data-shop-destination] [name="postalCode"]')?.focus()
@@ -178,9 +188,14 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
       return
     }
     // Several copies of the box (drawer and page) are one.
-    for (const kind of ['[data-shop-terms]', '[data-shop-invoice]', '[data-shop-face]']) {
+    for (const kind of ['[data-shop-terms]', '[data-shop-invoice]', '[data-shop-face]', '[data-shop-reminder]', '[data-shop-promotions]']) {
       if (!(target instanceof HTMLInputElement) || !target.matches(kind)) continue
       for (const box of all<HTMLInputElement>(kind)) box.checked = target.checked
+      if (kind === '[data-shop-reminder]') draw(cart.state)
+      return
+    }
+    if (target instanceof HTMLInputElement && target.matches('[data-shop-reminder-email]')) {
+      for (const other of all<HTMLInputElement>('[data-shop-reminder-email]')) other.value = target.value
       return
     }
     const company = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-shop-company]') : null
@@ -203,6 +218,7 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     if (event.target instanceof HTMLInputElement && event.target.name === 'taxId' && event.target.closest('[data-shop-company]')) markTaxId(false)
   })
 
+  document.addEventListener('submit', fillRequests, true)
   document.addEventListener('submit', event => {
     const form = event.target
     if (!(form instanceof HTMLFormElement) || !form.matches('[data-shop-destination]')) return
@@ -220,14 +236,16 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     draw(state)
     if (state.notice?.key === 'postalCode') markPostal(true)
     if (state.notice?.key === 'taxId') markTaxId(true)
+    mark('[data-shop-reminder-email]', state.notice?.key === 'reminderEmail')
   })
 
   const url = new URL(location.href)
   if (url.searchParams.has('commerce')) {
     const search = new URLSearchParams(url.search)
-    for (const name of ['commerce', 'order_id']) url.searchParams.delete(name)
+    for (const name of ['commerce', 'order_id', 'cart']) url.searchParams.delete(name)
     history.replaceState(history.state, '', url)
     void cart.comeBack(search)
+    if (search.get('commerce') === 'cart') open()
   }
   return cart
 }

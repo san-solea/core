@@ -70,7 +70,7 @@ const setup = (catalog: QuotesCatalog, env: ShopEnv) => ({
   taxes: quoteTaxes(catalog).map(({ mode, rateBps }) => ({ mode, rate_bps: rateBps })),
   exempt_notes: catalog.quotes.exemptNotes,
   places: taxPlaces(catalog),
-  products: catalog.products.filter(product => product.active).map(({ id, sku, names, priceMinor }) => ({ id, sku, names, price_minor: priceMinor }))
+  products: catalog.products.filter(product => product.active).map(({ id, sku, code, names, priceMinor, weightGrams }) => ({ id, sku, ...(code ? { code } : {}), names, price_minor: priceMinor, weight_grams: weightGrams }))
 })
 
 async function listQuotes ({ db, env, catalog, now }: Context, forms: Manifest, url: URL) {

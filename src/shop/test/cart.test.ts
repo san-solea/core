@@ -294,6 +294,50 @@ describe('paying from the cart', () => {
   })
 })
 
+describe('quotes, the reminder and the promotions', () => {
+  const withReminder = () => catalogWith({ recovery: { consentVersion: 'r1' }, contacts: { consentVersion: 'c1' } })
+
+  test('one product on request makes the whole cart one, and the form carries what it needs', async () => {
+    const { load, visits } = browser()
+    const cart = load()
+    await cart.setDestination(MADRID)
+    await cart.add(PLAIN)
+    assert.equal(cart.state.askForQuote, false)
+    await cart.add(QUOTE, 2)
+    assert.deepEqual([cart.state.askForQuote, cart.state.notice!.key], [true, 'askForQuote'])
+    assert.equal(await cart.pay({ termsAccepted: true }), 'askForQuote')
+    assert.deepEqual(visits, [])
+    assert.deepEqual(JSON.parse(cart.request()), { items: [{ id: PLAIN, quantity: 1 }, { id: QUOTE, quantity: 2 }], ...MADRID })
+    await cart.remove(QUOTE)
+    assert.equal(cart.state.askForQuote, false)
+    assert.ok(cart.state.quote)
+  })
+
+  test('the address of the reminder reaches the server and never the disk', async () => {
+    const { load, disk, visits } = browser(withReminder())
+    const cart = load()
+    await cart.add(PLAIN)
+    await cart.setDestination(MADRID)
+    assert.equal(await cart.pay({ termsAccepted: true, reminderEmail: 'ana@' }), 'reminderEmail')
+    assert.equal(visits.length, 0)
+    await cart.pay({ termsAccepted: true, reminderEmail: 'ana@example.com', promotions: true })
+    assert.equal(visits.length, 1)
+    assert.deepEqual((await rows('SELECT email FROM checkout_recoveries')).map(row => row.email), ['ana@example.com'])
+    assert.ok(![...disk.values()].join().includes('ana@'))
+  })
+
+  test('the link of the reminder brings the cart back, and never replaces another one', async () => {
+    const { load } = browser()
+    const link = (cart: string) => new URLSearchParams({ commerce: 'cart', cart })
+    const cart = load()
+    await cart.comeBack(link(`${PLAIN}.2_${SCARCE}.1_nada.3`))
+    assert.deepEqual(cart.state.lines.map(line => [line.id, line.quantity]), [[PLAIN, 2], [SCARCE, 1]])
+    assert.equal(cart.state.notice!.key, 'restored')
+    await cart.comeBack(link(`${HEAVY}.1`))
+    assert.equal(cart.state.lines.length, 2)
+  })
+})
+
 test('texts: every language has all of them, and an unknown error is not blamed on the buyer', () => {
   for (const [lang, texts] of Object.entries(messages)) assert.deepEqual(Object.keys(texts), Object.keys(messages.es), lang)
   assert.equal(messagesFor('es-AR').free, 'Gratis')

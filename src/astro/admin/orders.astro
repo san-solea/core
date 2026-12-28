@@ -3,6 +3,7 @@ import { site } from 'virtual:sansolea/forms'
 import css from './panel.css?url'
 import own from './orders.css?url&no-inline'
 import csv from './orders-csv.js?url&no-inline'
+import quotes from './quotes-panel.js?url&no-inline'
 import js from './orders-panel.js?url&no-inline'
 
 const lang = site.forms[0]?.lang ?? 'es'
@@ -19,6 +20,7 @@ const lang = site.forms[0]?.lang ?? 'es'
   <link rel="stylesheet" href={css}>
   <link rel="stylesheet" href={own}>
   <script src={csv} defer></script>
+  <script src={quotes} defer></script>
   <script src={js} defer></script>
 </head>
 <body>
