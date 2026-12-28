@@ -1,6 +1,6 @@
 import { decodeLink, resolveLink } from '../link-target.ts'
 
-export const OBFUSCATED_LINK = ':is(button,span)[role="link"][data-solea-link]'
+export const OBFUSCATED_LINK = 'button[role="link"][data-solea-link],span[role="link"][data-solea-link]'
 
 export function initObfuscatedLinks (document: Document): void {
   const linkFrom = (event: Event): HTMLElement | null | undefined =>
