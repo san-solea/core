@@ -46,7 +46,7 @@ class Skip extends Error {}
 class Hold extends Error {}
 
 const loadOrder = (db: D1Database, orderId: string) => db.prepare(`
-  SELECT o.id, o.currency, o.amount_total_minor, o.refund_amount_minor, o.payment_intent_id, o.snapshot_json,
+  SELECT o.id, o.fulfillment_status, o.currency, o.amount_total_minor, o.refund_amount_minor, o.payment_intent_id, o.snapshot_json,
     d.buyer_name, d.buyer_email, d.buyer_phone, d.recipient_name, d.address_line1, d.address_line2, d.locality, d.administrative_area,
     d.postal_code, d.country_code, d.buyer_business_name, d.buyer_tax_id, d.recipient_phone, d.delivery_notes, s.carrier, s.tracking
   FROM orders o LEFT JOIN order_delivery_details d ON d.order_id = o.id LEFT JOIN order_shipments s ON s.order_id = o.id
@@ -56,6 +56,9 @@ const loadOrder = (db: D1Database, orderId: string) => db.prepare(`
 // What the panel returned in the refund that reached this total, if it was the panel.
 const ownRefund = async (db: D1Database, orderId: string, total: number) => (await db.prepare("SELECT amount_minor FROM refunds WHERE order_id = ? AND status <> 'failed' AND refunded_before_minor + amount_minor = ?").bind(orderId, total).first<{ amount_minor: number }>())?.amount_minor ?? null
 
+// What went back this time, when Stripe did it: its events only tell the total so far.
+const externalRefund = async (db: D1Database, orderId: string, total: number) => total - ((await db.prepare("SELECT MAX(payload_json ->> 'refundAmountMinor') AS before FROM outbox WHERE event_key >= ?1 || ':buyer.refund:' AND event_key < ?1 || ':buyer.refund;' AND (payload_json ->> 'refundAmountMinor') < ?2").bind(orderId, total).first<{ before: number | null }>())?.before ?? 0)
+
 async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow): Promise<{ kind: string, message: MailMessage }> {
   const buyer = Object.hasOwn(BUYER_EVENTS, row.event_type) ? BUYER_EVENTS[row.event_type] : null
   if (!buyer && !MERCHANT_EVENTS.includes(row.event_type)) throw new Hold('unsupported_event')
@@ -64,9 +67,11 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
   if (!order) throw new Skip('order_missing')
   const refundTotal: unknown = JSON.parse(row.payload_json).refundAmountMinor
   const own = typeof refundTotal === 'number' ? await ownRefund(db, order.id, refundTotal) : null
-  const refunded = own ?? (typeof refundTotal === 'number' ? refundTotal : null)
+  const refunded = own ?? (buyer && typeof refundTotal === 'number' ? await externalRefund(db, order.id, refundTotal) : null)
   // The shop does not need to be told what it has just done in its own panel.
   if (!buyer && own !== null) throw new Skip('own_refund')
+  // It waited so long that there is nothing left to prepare.
+  if (!buyer && typeof refundTotal !== 'number' && ['shipped', 'cancelled'].includes(order.fulfillment_status)) throw new Skip('outdated')
   if (buyer && !validAddress(order.buyer_email)) throw new Skip('no_address')
   const shop = notifyTo(env)
   const test = env.COMMERCE_ENV !== 'live'
@@ -197,8 +202,9 @@ export const NOTICES_PATH = '/api/commerce/notices'
 
 const turnSignature = (env: ShopEnv, turn: number, at: number) => hmacSha256Hex(`notices:${turn}:${at}`, env.COMMERCE_RATE_LIMIT_SALT!)
 
+// Also the ones a cut left halfway, which `dispatchNotices` picks up.
 export async function countDue (db: D1Database, now: number): Promise<number> {
-  return (await db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?").bind(now).first<{ n: number }>())!.n
+  return (await db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE (status = 'pending' AND next_attempt_at <= ?1) OR (status = 'processing' AND claimed_at < ?2)").bind(now, now - LEASE_SECONDS).first<{ n: number }>())!.n
 }
 
 async function callTurn (env: ShopEnv, origin: string, turn: number): Promise<boolean> {

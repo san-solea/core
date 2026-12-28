@@ -199,12 +199,14 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
   async ship ({ db, order, body, now }) {
     const carrier = optionalText(body.carrier, 80)
     const tracking = optionalText(body.tracking, 300)
+    // Part was returned after this screen was opened: what is to be sent is no longer what it shows.
+    if (body.refunded_minor !== order.refund_amount_minor) throw new ShopError('order_state_changed', 409)
     const key = `${order.id}:buyer.shipped`
     const [moved] = await db.batch([
       db.prepare(`
         UPDATE orders SET fulfillment_status = 'shipped', updated_at = ?
-        WHERE id = ? AND fulfillment_status IN ('ready', 'manufacturing') AND payment_status IN ('paid', 'partially_refunded') AND ${NO_OPEN_REFUND}
-      `).bind(now, order.id),
+        WHERE id = ? AND fulfillment_status IN ('ready', 'manufacturing') AND payment_status IN ('paid', 'partially_refunded') AND refund_amount_minor = ? AND ${NO_OPEN_REFUND}
+      `).bind(now, order.id, order.refund_amount_minor),
       db.prepare('INSERT OR REPLACE INTO order_shipments (order_id, carrier, tracking, shipped_at, updated_at) SELECT ?1, ?2, ?3, ?4, ?4 WHERE changes() > 0').bind(order.id, carrier, tracking, now),
       db.prepare(`
         INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
@@ -217,10 +219,13 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
   // Corrects the tracking without another mail: one not sent yet carries the new one.
   async tracking ({ db, order, body, now }) {
     if (order.fulfillment_status !== 'shipped') throw new ShopError('order_state_changed', 409)
-    await db.prepare(`
-      INSERT INTO order_shipments (order_id, carrier, tracking, shipped_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+    // Not once the details of the buyer were erased: nothing would erase this one again.
+    const saved = await db.prepare(`
+      INSERT INTO order_shipments (order_id, carrier, tracking, shipped_at, updated_at)
+      SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM order_delivery_details WHERE order_id = ?1)
       ON CONFLICT(order_id) DO UPDATE SET carrier = excluded.carrier, tracking = excluded.tracking, updated_at = excluded.updated_at
     `).bind(order.id, optionalText(body.carrier, 80), optionalText(body.tracking, 300), order.updated_at, now).run()
+    if (!saved.meta.changes) throw new ShopError('order_state_changed', 409)
   },
 
   // The shop has looked at a held order and it can go on: its units are taken for good, if there are any.
@@ -233,6 +238,7 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
       db.prepare(`
         UPDATE orders SET fulfillment_status = 'ready', updated_at = ?1
         WHERE id = ?2 AND fulfillment_status = 'inventory_exception' AND payment_status IN ('paid', 'partially_refunded') AND ${NO_OPEN_REFUND}
+          AND refund_amount_minor = ?4
           AND EXISTS (SELECT 1 FROM order_delivery_details WHERE order_id = ?2 AND address_line1 IS NOT NULL)
           AND NOT EXISTS (
             SELECT 1 FROM json_each(?3) AS wanted LEFT JOIN inventory ON inventory.product_id = wanted.value ->> 'id'
@@ -241,7 +247,7 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
               WHERE product_id = wanted.value ->> 'id' AND order_id <> ?2 AND status IN ('held', 'committed')
             )
           )
-      `).bind(now, order.id, JSON.stringify(needed)),
+      `).bind(now, order.id, JSON.stringify(needed), order.refund_amount_minor),
       db.prepare(`
         INSERT INTO stock_reservations (order_id, product_id, quantity, status, expires_at, created_at, updated_at)
         SELECT ?1, value ->> 'id', value ->> 'quantity', 'committed', ?2, ?2, ?2 FROM json_each(?3) WHERE changes() > 0

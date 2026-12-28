@@ -69,6 +69,9 @@ const findRefund = (db: D1Database, id: string) => db.prepare('SELECT * FROM ref
 const findOrder = (db: D1Database, id: string) => db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<OrderRow>()
 
 const fail = (db: D1Database, refund: RefundRow, code: string, now: number) => db.prepare("UPDATE refunds SET status = 'failed', error = ?, updated_at = ? WHERE id = ? AND status = 'requested'").bind(code.slice(0, 120), now, refund.id).run()
+// Stripe did not have it when asked. Only if nobody has asked for it since (`updated_at`): one on its way
+// would be given for not made, and another could be asked for.
+const failUnmade = (db: D1Database, refund: RefundRow, now: number) => db.prepare("UPDATE refunds SET status = 'failed', error = 'refund_not_made', updated_at = ? WHERE id = ? AND status = 'requested' AND updated_at = ?").bind(now, refund.id, refund.updated_at).run()
 
 // Stripe has done it. In one batch: the units go back, the refund is closed and the order changes as with
 // the event of Stripe, which then finds nothing to do (or came before, and this finds the same).
@@ -103,7 +106,8 @@ async function lookUp (env: ShopEnv, order: OrderRow, refund: RefundRow): Promis
 
 // A refusal that asking again would repeat.
 function refusal (error: unknown): string | null {
-  if (!(error instanceof ShopError) || !error.providerStatus || error.providerStatus >= 500 || error.providerStatus === 429) return null
+  // 409: the same request is being answered at this moment, to somebody else.
+  if (!(error instanceof ShopError) || !error.providerStatus || error.providerStatus >= 500 || [409, 429].includes(error.providerStatus)) return null
   if ([401, 403].includes(error.providerStatus)) return 'refund_permission_missing'
   if (error.providerCode === 'charge_already_refunded' || error.providerCode === 'balance_insufficient') return error.providerCode
   return 'refund_rejected'
@@ -113,9 +117,11 @@ async function send (db: D1Database, env: ShopEnv, order: OrderRow, refund: Refu
   if (now - refund.created_at > RESEND_SECONDS) {
     const found = await lookUp(env, order, refund)
     if (found) await applyAnswer(db, order, refund, found, now)
-    else await fail(db, refund, 'refund_not_made', now)
+    else await failUnmade(db, refund, now)
     return
   }
+  const claimed = await db.prepare("UPDATE refunds SET updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND status = 'requested'").bind(now, refund.id).run()
+  if (!claimed.meta.changes) return
   let answer
   try {
     answer = await stripeRequest(env, '/refunds', {
@@ -195,7 +201,7 @@ export async function settleRefunds (db: D1Database, env: ShopEnv, now: number):
       const order = (await findOrder(db, refund.order_id))!
       const found = await lookUp(env, order, refund)
       if (found) await applyAnswer(db, order, refund, found, now)
-      else await fail(db, refund, 'refund_not_made', now)
+      else await failUnmade(db, refund, now)
     } catch (error) {
       console.error('shop_refund_not_settled', refund.order_id, refund.id, String((error as Error)?.message).slice(0, 200))
       // The others get their turn first.

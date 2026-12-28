@@ -7,6 +7,7 @@ import type { BuyerText } from './notice-texts.ts'
 
 // An order with what its mails need. The personal data may be missing: not arrived yet, or already erased.
 export interface NoticeOrder {
+  fulfillment_status: string
   id: string
   currency: string
   amount_total_minor: number

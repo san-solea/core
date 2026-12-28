@@ -163,7 +163,7 @@ describe('orders', () => {
 
     assert.equal((await shop.send(`orders/${order.id}/manufacture`)).body.order.fulfillment_status, 'manufacturing')
     assert.deepEqual(await shop.send(`orders/${order.id}/manufacture`), { status: 409, body: { error: 'order_state_changed' } })
-    const shipped = await Promise.all([1, 2].map(() => shop.send(`orders/${order.id}/ship`, { carrier: 'Correos', tracking: 'https://seguimiento.example/ABC' })))
+    const shipped = await Promise.all([1, 2].map(() => shop.send(`orders/${order.id}/ship`, { refunded_minor: 0, carrier: 'Correos', tracking: 'https://seguimiento.example/ABC' })))
     assert.deepEqual(shipped.map(answer => answer.status).sort(), [200, 409])
     assert.deepEqual((await rows('SELECT carrier, tracking FROM order_shipments')), [{ carrier: 'Correos', tracking: 'https://seguimiento.example/ABC' }])
     assert.equal(mails.filter(mail => mail.subject.includes('en camino')).length, 1)
@@ -218,7 +218,7 @@ describe('orders', () => {
     const shop = site()
     const order = await shop.paid([{ id: SCARCE, quantity: 1 }], { postalCode: '35001' })
     assert.equal(await stateOf(order.id), 'paid/inventory_exception')
-    assert.equal((await shop.send(`orders/${order.id}/ship`)).body.error, 'order_state_changed')
+    assert.equal((await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0 })).body.error, 'order_state_changed')
     assert.equal((await shop.send(`orders/${order.id}/review`)).body.order.fulfillment_status, 'ready')
     assert.deepEqual(await reservations(order.id), ['committed:1'])
   })
@@ -307,8 +307,9 @@ describe('refunds', () => {
     await shop.dispatch()
     assert.equal(mails.filter(mail => mail.subject.includes('devuelto')).length, 1)
     assert.equal((await outbox(order.id))['payment.partially_refunded'], 'delivered:skipped:own_refund')
-    // It can still be prepared and sent.
-    assert.equal((await shop.send(`orders/${order.id}/ship`)).status, 200)
+    // It can still be prepared and sent, but not from a screen that shows the unit returned.
+    assert.deepEqual(await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0 }), { status: 409, body: { error: 'order_state_changed' } })
+    assert.equal((await shop.send(`orders/${order.id}/ship`, { refunded_minor: 3000 })).status, 200)
   })
 
   test('two people refunding different things at once: one of them is told', async () => {
@@ -370,7 +371,7 @@ describe('refunds', () => {
     stripe.mode = 'ok'
     // Another one waits until that one is known.
     assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 1850))).body.error, 'refund_in_progress')
-    assert.equal((await shop.send(`orders/${order.id}/ship`)).body.error, 'order_state_changed')
+    assert.equal((await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0 })).body.error, 'order_state_changed')
     assert.equal((await shop.send(`orders/${order.id}/refund`, { id: body.id })).body.refund.status, 'done')
     assert.equal(stripe.refunds.length, 1)
     assert.equal(await stateOf(order.id), 'refunded/cancelled')
@@ -396,6 +397,44 @@ describe('refunds', () => {
     assert.equal((await shop.send(`orders/${never.id}/refund`, refund('all', 1850))).body.refund.status, 'done')
   })
 
+  test('somebody presses again while the periodic task looks: it is not given for not made', async () => {
+    const shop = site()
+    const order = await shop.paid()
+    const body = refund('all', 1850)
+    stripe.mode = 'down'
+    await shop.send(`orders/${order.id}/refund`, body)
+    const fake = globalThis.fetch
+    let pressed = false
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const list = await fake(input, init)
+      // Stripe has answered «none»; before the task writes it, the same refund is asked for and its answer is lost.
+      if (!pressed && String(input).includes('/refunds?')) {
+        pressed = true
+        stripe.mode = 'cut'
+        await shop.send(`orders/${order.id}/refund`, { id: body.id })
+        stripe.mode = 'ok'
+      }
+      return list
+    }) as typeof fetch
+    stripe.mode = 'ok'
+    await maintain(shop.env, db, shop.catalog, now() + 601)
+    assert.deepEqual([pressed, stripe.refunds.length], [true, 1])
+    assert.deepEqual(await rows('SELECT status FROM refunds'), [{ status: 'requested' }])
+    assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 1850))).body.error, 'refund_in_progress')
+    assert.equal((await shop.send(`orders/${order.id}/refund`, { id: body.id })).body.refund.status, 'done')
+    assert.equal(stripe.refunds.length, 1)
+  })
+
+  test('Stripe is still answering the same request: it stays open, not refused', async () => {
+    const shop = site()
+    const order = await shop.paid()
+    const body = refund('all', 1850)
+    stripe.refusal = { status: 409, code: 'idempotency_key_in_use' }
+    assert.equal((await shop.send(`orders/${order.id}/refund`, body)).body.refund.status, 'requested')
+    stripe.refusal = null
+    assert.equal((await shop.send(`orders/${order.id}/refund`, { id: body.id })).body.refund.status, 'done')
+  })
+
   test('Stripe refuses: it says why and nothing changes', async () => {
     const shop = site()
     const order = await shop.paid()
@@ -419,6 +458,16 @@ describe('refunds', () => {
     assert.equal(await stateOf(order.id), 'refunded/cancelled')
   })
 
+  test('two refunds from Stripe: each mail tells its own amount', async () => {
+    const shop = site()
+    const order = await shop.paid([{ id: PLAIN, quantity: 2 }])
+    for (const total of [500, 1200]) await shop.webhook(refundEvent(order, total))
+    await shop.dispatch()
+    const texts = mails.filter(mail => mail.subject.includes('devuelto')).map(mail => mail.text_body)
+    assert.equal(texts.length, 2)
+    for (const amount of ['5,00', '7,00']) assert.equal(texts.filter(text => text.includes(`Devuelto: ${amount}`)).length, 1, amount)
+  })
+
   test('the event of Stripe before our own answer: the units go back once', async () => {
     const shop = site()
     const order = await shop.paid([{ id: SCARCE, quantity: 2 }])
@@ -437,7 +486,7 @@ describe('refunds', () => {
   test('a shipped order keeps its units: what comes back is counted by hand', async () => {
     const shop = site()
     const order = await shop.paid([{ id: SCARCE, quantity: 1 }])
-    await shop.send(`orders/${order.id}/ship`)
+    await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0 })
     await shop.send(`orders/${order.id}/refund`, refund('all', 3600))
     assert.equal(await stateOf(order.id), 'refunded/shipped')
     assert.equal((await free(shop, SCARCE)).available, 1)
@@ -472,7 +521,7 @@ describe('notices', () => {
     assert.deepEqual(mails.map(mail => mail.to[0]).sort(), ['compra@example.invalid', OWNER])
     assert.match(mails.find(mail => mail.to[0] === OWNER).text_body, /Calle Inventada 1/)
     assert.ok(mails.every(mail => !mail.subject.includes('[Prueba]') && mail.sender === '"Tienda" <web@example.test>'))
-    await shop.send(`orders/${order.id}/ship`, { tracking: 'https://seguimiento.example/1' })
+    await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0, tracking: 'https://seguimiento.example/1' })
     const mail = mails.at(-1)
     assert.equal(mail.subject, 'Va para <i>Ana</i>')
     assert.match(mail.html_body, /<p>Hola &lt;i&gt;Ana&lt;\/i&gt; &lt;b&gt;<\/p><p><strong>Llega<\/strong> pronto: <a href="https:\/\/tienda.example\/">web<\/a><\/p>/)
@@ -552,6 +601,24 @@ describe('notices', () => {
     assert.deepEqual(await outbox(order.id), { 'buyer.confirmation': 'held:maybe_sent:interrupted', 'payment.paid': 'delivered' })
   })
 
+  test('cut in the last one: the periodic task picks it up, with nothing else to send', async () => {
+    const shop = site()
+    await shop.paid()
+    await shop.dispatch()
+    await db.prepare("UPDATE outbox SET status = 'processing', claimed_at = ?, last_error = NULL WHERE event_type = 'payment.paid'").bind(now() - 400).run()
+    await maintain(shop.env, db, shop.catalog)
+    await shop.settle()
+    assert.equal(mails.length, 3)
+  })
+
+  test('a notice of a new order that waited until it was closed is not sent', async () => {
+    const shop = site()
+    const order = await shop.paid()
+    await db.prepare("UPDATE orders SET fulfillment_status = 'shipped' WHERE id = ?").bind(order.id).run()
+    await shop.dispatch()
+    assert.deepEqual(await outbox(order.id), { 'buyer.confirmation': 'delivered', 'payment.paid': 'delivered:skipped:outdated' })
+  })
+
   test('two sending at once do not repeat a mail', async () => {
     const shop = site()
     for (let index = 0; index < 3; index++) await shop.paid()
@@ -589,10 +656,11 @@ describe('notices', () => {
 test('when the time of an order passes, its address and its tracking are erased', async () => {
   const shop = site({ deliveryRetentionDays: 30 })
   const order = await shop.paid()
-  await shop.send(`orders/${order.id}/ship`, { carrier: 'Correos', tracking: 'ABC123' })
+  await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0, carrier: 'Correos', tracking: 'ABC123' })
   await maintain(shop.env, db, shop.catalog, now() + 31 * 86400)
   const { order: detail } = (await shop.get(`orders/${order.id}`)).body
   assert.deepEqual([detail.delivery, detail.shipment.tracking, detail.shipment.carrier], [null, null, 'Correos'])
-  // Nor does looking at Stripe bring it back.
+  // Nor does looking at Stripe bring it back, nor can it be written again.
+  assert.equal((await shop.send(`orders/${order.id}/tracking`, { tracking: 'ABC123' })).body.error, 'order_state_changed')
   assert.equal((await shop.send(`orders/${order.id}/sync`)).body.error, 'order_state_changed')
 })

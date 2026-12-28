@@ -168,13 +168,13 @@ Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 | Cancelado | Nada |
 
 - **Enviar** guarda transportista y seguimiento, los dos opcionales, y avisa al comprador.
-- **Devolver dinero**, todo o por unidades, con el envío como una línea más. La decisión se guarda antes de pedírsela a Stripe y lleva su propio número: dos clics, dos personas o un corte son un solo reembolso. Mientras uno está sin confirmar no se abre otro. Las unidades vuelven a la venta si el pedido no se había enviado.
+- **Devolver dinero**, todo o por unidades, con el envío como una línea más. La decisión se guarda antes de pedírsela a Stripe y lleva su propio número: dos clics, dos personas o un corte son un solo reembolso. Mientras uno está sin confirmar no se abre otro, ni se envía el pedido. Las unidades vuelven a la venta si el pedido no se había enviado.
 - **Cancelar** un pedido pagado exige devolver antes: devolverlo entero ya lo cancela. Uno sin pagar cierra su página de pago.
 - Un reembolso hecho en Stripe también cambia el pedido, pero sin decir de qué artículos: el resto solo se puede devolver entero.
 - **Documentos enviados**, con `documents: true` en `src/shop.ts`: una marca manual por pedido, para lo que se manda aparte.
 - **CSV** del filtro que se está viendo, con separador y decimales del idioma del navegador, para abrirlo en una hoja de cálculo.
 
-Límite: si un banco rechaza un reembolso días después de aceptarlo (`refund.failed`), Stripe avisa por correo al titular de la cuenta; el panel sigue mostrándolo como hecho.
+Límite: un reembolso que Stripe acepta cuenta como hecho, aunque el medio de pago tarde días. Si el banco lo rechaza después (`refund.failed`), Stripe avisa por correo al titular de la cuenta; el panel sigue mostrándolo como hecho.
 
 ## Avisos
 

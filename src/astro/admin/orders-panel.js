@@ -92,14 +92,14 @@ const ERRORS = {
     refund_permission_missing: 'La clave de Stripe no tiene permiso para devolver dinero (permiso «Refunds: Write»).', charge_already_refunded: 'Stripe dice que ya estaba devuelto.', balance_insufficient: 'No hay saldo suficiente en Stripe para devolverlo.', refund_rejected: 'Stripe ha rechazado el reembolso.', refund_failed: 'El banco ha rechazado el reembolso.', refund_not_made: 'Stripe no llegó a hacerlo. Puedes pedirlo otra vez.',
     refund_first: 'Está pagado: primero devuelve el dinero.', out_of_stock: 'No quedan unidades para este pedido. Súmalas en Existencias o devuelve el dinero.', address_missing: 'Falta la dirección de envío.', payment_in_progress: 'El pago está en marcha en el banco: hay que esperar.', checkout_in_progress: 'El comprador acaba de abrir el pago. Prueba en unos minutos.',
     inventory_changed: 'Se ha vendido alguna unidad mientras lo mirabas. Ya ves el número al día.', invalid_quantity: 'Escribe un número entero, de cero en adelante.', invalid_shipment: 'El transportista o el seguimiento son demasiado largos o tienen caracteres raros.', notice_not_pending: 'Ese aviso ya no está pendiente.',
-    payment_provider_unavailable: 'Stripe no responde. Prueba en un momento.', network: 'No hay conexión. Prueba en un momento.', mail_unconfigured: 'no hay una cuenta de correo', mail_account_missing: 'la cuenta de correo elegida ya no existe', notify_to_missing: 'falta la dirección de la tienda (COMMERCE_NOTIFY_TO)', delivery_disabled: 'el envío está desactivado', disabled: 'desactivado en la tienda', own_refund: 'lo hiciste desde aquí', no_address: 'no dejó correo'
+    payment_provider_unavailable: 'Stripe no responde. Prueba en un momento.', network: 'No hay conexión. Prueba en un momento.', mail_unconfigured: 'no hay una cuenta de correo', mail_account_missing: 'la cuenta de correo elegida ya no existe', notify_to_missing: 'falta la dirección de la tienda (COMMERCE_NOTIFY_TO)', delivery_disabled: 'el envío está desactivado', disabled: 'desactivado en la tienda', own_refund: 'lo hiciste desde aquí', no_address: 'no dejó correo', outdated: 'el pedido ya estaba cerrado'
   },
   en: {
     order_state_changed: 'The order changed while you were looking. You see it up to date now.', refund_state_changed: 'The order changed while you were looking. Check the amount and try again.', refund_in_progress: 'Another refund of this order is not confirmed yet.', order_not_refundable: 'This order cannot be refunded.',
     refund_permission_missing: 'The Stripe key may not return money (permission “Refunds: Write”).', charge_already_refunded: 'Stripe says it was already refunded.', balance_insufficient: 'There is not enough balance in Stripe to return it.', refund_rejected: 'Stripe refused the refund.', refund_failed: 'The bank refused the refund.', refund_not_made: 'Stripe did not make it. You can ask for it again.',
     refund_first: 'It is paid: return the money first.', out_of_stock: 'There are no units left for this order. Add them in Stock or return the money.', address_missing: 'The shipping address is missing.', payment_in_progress: 'The payment is on its way at the bank: it has to wait.', checkout_in_progress: 'The buyer has just opened the payment. Try in a few minutes.',
     inventory_changed: 'A unit was sold while you were looking. You see the number up to date now.', invalid_quantity: 'Write a whole number, zero or more.', invalid_shipment: 'The carrier or the tracking are too long or have strange characters.', notice_not_pending: 'That notice is no longer pending.',
-    payment_provider_unavailable: 'Stripe is not answering. Try in a moment.', network: 'No connection. Try in a moment.', mail_unconfigured: 'there is no mail account', mail_account_missing: 'the chosen mail account no longer exists', notify_to_missing: 'the address of the shop is missing (COMMERCE_NOTIFY_TO)', delivery_disabled: 'delivery is disabled', disabled: 'turned off in the shop', own_refund: 'you did it from here', no_address: 'left no email'
+    payment_provider_unavailable: 'Stripe is not answering. Try in a moment.', network: 'No connection. Try in a moment.', mail_unconfigured: 'there is no mail account', mail_account_missing: 'the chosen mail account no longer exists', notify_to_missing: 'the address of the shop is missing (COMMERCE_NOTIFY_TO)', delivery_disabled: 'delivery is disabled', disabled: 'turned off in the shop', own_refund: 'you did it from here', no_address: 'left no email', outdated: 'the order was already closed'
   }
 }[lang]
 const errorText = code => ERRORS[code] ?? `${T.error} (${code}).`
@@ -477,7 +477,7 @@ function shipmentForm (order) {
   return h('form', {
     onsubmit: event => {
       event.preventDefault()
-      if (!state.busy) act(correcting ? 'tracking' : 'ship', { carrier: state.form.carrier ?? '', tracking: state.form.tracking ?? '' })
+      if (!state.busy) act(correcting ? 'tracking' : 'ship', { refunded_minor: order.refunded_minor, carrier: state.form.carrier ?? '', tracking: state.form.tracking ?? '' })
     }
   },
   h('strong', {}, T.shipForm),
@@ -563,7 +563,7 @@ function nextStep (order) {
     text = T.awaiting
     if (order.has_session) actions.push(button(T.sync, () => act('sync'), 'primary'))
   }
-  if (step === 'shipped') actions.push(button(T.editTracking, () => open({ kind: 'ship', carrier: order.shipment?.carrier ?? '', tracking: order.shipment?.tracking ?? '' })))
+  if (step === 'shipped' && order.delivery) actions.push(button(T.editTracking, () => open({ kind: 'ship', carrier: order.shipment?.carrier ?? '', tracking: order.shipment?.tracking ?? '' })))
   if (paid && !pendingRefund) actions.push(button(T.refund, () => open({ kind: 'refund', id: crypto.randomUUID(), units: {} })))
   if (order.payment_status === 'partially_refunded' && !['shipped', 'cancelled'].includes(step) && !pendingRefund) actions.push(button(T.cancel, () => confirm(T.cancelConfirm) && act('cancel'), 'danger'))
   if (order.payment_status === 'pending') {
