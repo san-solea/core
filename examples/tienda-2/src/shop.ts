@@ -13,7 +13,7 @@ export default defineShop({
   // Made up, like everything here. It signs the quotes; invoices are made elsewhere.
   seller: { name: 'Drill & Dibble, an invented shop', taxId: 'IE0000000X', address: ['4 Nowhere Lane', 'Ballynowhere', 'Ireland'], email: 'hello@drillanddibble.example' },
   invoices: { issuer: 'none' },
-  quotes: { termsPath: '/terms/', language: 'en', transfer: { iban: 'IE29 AIBK 9311 5212 3456 78' } },
+  quotes: { termsPath: '/terms/', language: 'en', timezone: 'Europe/Dublin', transfer: { iban: 'IE29 AIBK 9311 5212 3456 78' } },
   recovery: { consentVersion: 'demo-1', delayMinutes: 60 },
   destinations: {
     IE: { tax: VAT, shipping: { amount: 4.5, tax: VAT } }

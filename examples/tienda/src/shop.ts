@@ -4,8 +4,6 @@ import { defineShop } from 'sansolea/shop'
 // Melilla sin IVA y por peso; y el resto de la UE a lo que cueste cada paquete.
 const IVA = { mode: 'inclusive', ratePercent: 21 } as const
 
-const EXENTA = 'Operación exenta por envío fuera del territorio del IVA: texto de ejemplo, lo escribe la gestoría.'
-
 // Lo que se cobra si Packlink no responde, hasta 1, 2, 5 y 10 kg: el Correos más barato del 28/12/2026 con IVA, más el
 // recargo de 1 €, redondeado hacia arriba.
 const RESERVE: Record<string, number[]> = {
@@ -66,7 +64,6 @@ export default defineShop({
     termsPath: '/condiciones/',
     validityDays: 15,
     transfer: { iban: 'ES91 2100 0418 4502 0005 1332' },
-    exemptNotes: [EXENTA],
     logo: 'public/icon.svg'
   },
   // Compra a medias: un solo correo a quien lo pidió, media hora después de caducar el pago.
@@ -80,7 +77,7 @@ export default defineShop({
       zones: [{
         name: 'canarias-ceuta-melilla',
         postalPrefixes: ['35', '38', '51', '52'],
-        tax: { mode: 'exempt', removeIncludedPercent: 21, note: EXENTA },
+        tax: { mode: 'exempt', removeIncludedPercent: 21, note: 'Operación exenta por envío fuera del territorio del IVA: texto de ejemplo, lo escribe la gestoría.' },
         shipping: { tiers: [{ upToKg: 2, amount: 14 }, { upToKg: 5, amount: 38 }, { upToKg: 10, amount: 47 }], tax: { mode: 'exempt' } },
         idDocument: true
       }]

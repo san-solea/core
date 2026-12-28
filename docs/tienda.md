@@ -2,9 +2,27 @@
 
 Catálogo en archivos, carrito, envío e impuestos calculados en el servidor y pago con Stripe. Es opcional: sin la opción `shop`, la web no carga nada de esto.
 
-Estado: cuarta fase. Hay catálogo, envío e IVA por destino, pago, panel de pedidos, avisos por correo, reembolsos y facturas. Todavía no hay presupuestos ni descuentos.
+Hay catálogo, envío e IVA por destino, pago, panel de pedidos, avisos por correo, reembolsos, facturas, presupuestos, aviso de compra a medias y contactos. No hay variantes de producto, cupones, suscripciones ni descargas.
+
+Dos tiendas de ejemplo, montadas solo con lo que se explica aquí: [`examples/tienda`](../examples/tienda/), que lo usa todo, y [`examples/tienda-2`](../examples/tienda-2/), en inglés, con existencias, un solo país y sin facturas propias.
 
 ## Montarla
+
+Lo mínimo, en orden. Todo lo demás es opcional y se añade después en `src/shop.ts`.
+
+| Qué | Dónde |
+| --- | --- |
+| Moneda, destinos y tarifas | `src/shop.ts` (paso 1) |
+| Opción `shop` y dirección de la web | `astro.config.mjs` (paso 2) |
+| El servidor de la tienda | `src/worker.ts` (paso 3) |
+| Base de datos y secretos | `cloudflare.config.ts` (paso 4) |
+| Los productos | `src/content.config.ts` y un archivo por producto ([Productos](#productos)) |
+| Listado, carrito y página de vuelta, con el diseño de la web | `src/pages/` y `src/components/` ([Carrito](#carrito)) |
+| Condiciones de venta, con su `legalVersion` | Una página de la web |
+| Clave y aviso de Stripe | [Stripe](#stripe) |
+| Cuenta de correo | `/admin/mail/` o el secreto `MAIL_ACCOUNTS`, con `"fallback": true` para que valga para todo ([correo](correo.md)) |
+
+Después, `solea provision`, `solea migrate`, `solea deploy` y una compra de prueba.
 
 1. `src/shop.ts`, con la moneda, los destinos y las tarifas. Los importes van en euros y los tipos en tanto por ciento:
 
@@ -40,8 +58,11 @@ Estado: cuarta fase. Hay catálogo, envío e IVA por destino, pago, panel de ped
    import catalog from 'virtual:sansolea/shop'
    import { createShopServer } from 'sansolea/shop/server'
 
-   const site = createSiteWorker({ forms, shop: createShopServer(catalog) })
+   const shop = createShopServer(catalog)
+   const site = createSiteWorker({ forms, shop, enrichers: shop.enrichers })
    ```
+
+   `enrichers` es lo que entiende la [petición de presupuesto](#presupuestos); sin ella no estorba.
 
 4. En `cloudflare.config.ts`, una D1 propia y las variables. Los pedidos nunca comparten base con los formularios; `solea` se para si las dos tienen el mismo ID.
 
@@ -55,7 +76,9 @@ Estado: cuarta fase. Hay catálogo, envío e IVA por destino, pago, panel de ped
    COMMERCE_NOTIFY_TO: bindings.secret(), // quién recibe los avisos de la tienda, separados por comas
    COMMERCE_NOTIFY_ACCOUNT: bindings.text('tienda'), // opcional: cuenta de MAIL_ACCOUNTS con la que salen
    COMMERCE_ADMIN_TOKEN: bindings.secret(), // opcional: automatizaciones; 32 caracteres o más
-   PACKLINK_API_KEY: bindings.secret() // si el envío lo calcula Packlink; en pruebas no hace falta
+   PACKLINK_API_KEY: bindings.secret(), // si el envío lo calcula Packlink; en pruebas no hace falta
+   BREVO_API_KEY: bindings.secret(), // si los contactos se pasan a Brevo
+   BREVO_WEBHOOK_SECRET: bindings.secret() // lo mismo; 20 caracteres o más
    ```
 
    Con `compatibilityFlags: ['global_fetch_strictly_public']`, para que los avisos salgan en el momento (ver [Avisos](#avisos)).
@@ -178,16 +201,23 @@ initCart(storefront)
 | `data-line="…"` | Partes de la línea: `name`, `unit`, `total`, `quantity` (texto o `<input>`), `less`, `more`, `remove` |
 | `<form data-shop-destination>` | Con los campos `country` y `postalCode` |
 | `data-shop-text="…"` | `count`, `subtotal`, `shipping`, `tax-label`, `tax`, `total`, `status` |
-| `data-shop-if="…"` | Se ve si se cumple alguno: `empty`, `filled`, `quoted`, `unquoted`, `ask` (a presupuesto), `business` (sin IVA por ser una empresa), `status`, `error` |
+| `data-shop-if="…"` | Se ve si se cumple alguno: `empty`, `filled`, `quoted`, `unquoted`, `ask` (a presupuesto), `business` (sin IVA por ser una empresa), `reminder` (casilla del aviso marcada), `status`, `error` |
 | `data-shop-terms` | Casilla de las condiciones |
 | `data-shop-invoice` | Casilla «Quiero recibir la factura». Solo sirve con `invoices.buyer: 'requested'`: muéstrala si `storefront.invoiceOnRequest` |
 | `data-shop-company` | Datos de la empresa: `taxId`, `fiscalName` y `fiscalAddress` (`<textarea>`, una línea por renglón). Con un NIF escrito, los otros dos son obligatorios. Muéstralo si `storefront.taxId` |
 | `data-shop-face` | Casilla de la factura por FACe. Muéstrala si `storefront.faceInvoices` |
+| `data-shop-reminder` y `data-shop-reminder-email` | Casilla del [aviso de compra a medias](#compra-a-medias) y su campo de correo. Muéstralos si `storefront.recovery` |
+| `data-shop-promotions` | Casilla para recibir [novedades](#contactos-y-brevo). Muéstrala si `storefront.promotions` |
+| `data-shop-request="<campo>"` | Alrededor del formulario de la [petición de presupuesto](#presupuestos): escribe el carrito en ese campo oculto |
 | `data-shop-pay` | Botón de pagar |
 
 Puede haber varias copias (panel y página) y todas van a la par. El hueco de `status` lleva `role="status"` y está siempre en la página, no dentro de un `data-shop-if`: si aparece a la vez que el texto, el lector de pantalla no lo lee. Los botones traen su nombre accesible; no dejes el foco sin estilo.
 
-El carrito vive en el navegador (`solea-shop-cart:v1`). El código postal y los datos de la empresa no se guardan. El campo del código postal admite letras (Países Bajos, Irlanda, Malta): no le pongas teclado numérico si vendes allí. Quien vuelve de Stripe trae `?commerce=success` o `cancel`; el carrito pregunta al servidor qué pasó y solo se vacía con el pago confirmado.
+Las casillas del aviso y de las novedades van siempre sin marcar.
+
+Un producto `quoteOnly` también se añade al carrito: basta uno para que todo el carrito vaya a presupuesto.
+
+El carrito vive en el navegador (`solea-shop-cart:v1`). El código postal, los datos de la empresa y el correo del aviso no se guardan en él. El campo del código postal admite letras (Países Bajos, Irlanda, Malta): no le pongas teclado numérico si vendes allí. Quien vuelve de Stripe trae `?commerce=success` o `cancel`; el carrito pregunta al servidor qué pasó y solo se vacía con el pago confirmado.
 
 ## Stripe
 
@@ -238,6 +268,7 @@ Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 - **Cancelar** un pedido pagado exige devolver antes: devolverlo entero ya lo cancela. Uno sin pagar cierra su página de pago.
 - Un reembolso hecho en Stripe también cambia el pedido, pero sin decir de qué artículos: el resto solo se puede devolver entero.
 - **Documentos enviados**, con `documents: true` en `src/shop.ts`: una marca manual por pedido, para lo que se manda aparte.
+- **Presupuestos** y **Contactos** son dos pestañas más, si la tienda los usa.
 - **CSV** del filtro que se está viendo, con separador y decimales del idioma del navegador, para abrirlo en una hoja de cálculo.
 
 Límite: un reembolso que Stripe acepta cuenta como hecho, aunque el medio de pago tarde días. Si el banco lo rechaza después (`refund.failed`), Stripe avisa por correo al titular de la cuenta; el panel sigue mostrándolo como hecho.
@@ -250,6 +281,8 @@ Límite: un reembolso que Stripe acepta cuenta como hecho, aunque el medio de pa
 | `paid` | Comprador | Pago confirmado |
 | `shipped` | Comprador | Al marcar el envío |
 | `refunded` | Comprador | Con cada reembolso |
+| Presupuesto | Cliente | Al enviarlo desde el panel |
+| Compra a medias | Quien lo pidió | Una vez, al caducar el pago y pasar la espera |
 
 En `src/shop.ts`, todo opcional:
 
@@ -315,6 +348,88 @@ El logo es un SVG de formas y colores planos: se convierte al publicar, y uno qu
 
 Las facturas no llevan VERI*FACTU.
 
+## Presupuestos
+
+Para lo que no se cobra en la web: productos a medida, envíos pesados o destinos sin tarifa. Quien vende le pone precio en el panel y el cliente lo paga desde un enlace. No dependen de las facturas: valen también con `issuer: 'none'`.
+
+```ts
+seller: { … }, // quien firma; los mismos datos que en las facturas
+quotes: {
+  termsPath: '/condiciones/', // la página que se acepta al pagar
+  transfer: { iban: 'ES91 2100 0418 4502 0005 1332' } // opcional; `holder` si el titular no es `seller.name`
+}
+```
+
+| Campo | Qué es |
+| --- | --- |
+| `validityDays` | Días que se puede pagar (15), de 1 a 90. En cada presupuesto se puede cambiar |
+| `language`, `timezone` | El idioma de partida (`es` o `en`) y la zona que decide el último día. Por defecto, los de las facturas |
+| `note` | Texto que va en todos |
+| `exemptNotes` | Motivos para ir sin IVA, además de los que ya tienen los destinos. Los escribe la gestoría |
+| `shippingLabel`, `logo`, `qr` | Como en las facturas |
+
+**La petición** es un formulario normal de la web, con un campo oculto y `enrich`:
+
+```ts
+defineForm({
+  id: 'presupuesto', lang: 'es', subject: 'Petición de presupuesto', to: ['tienda@ejemplo.com'],
+  // Qué campo es cada dato, para no volver a escribirlo en el panel. También `phone`, `business_name`, `tax_id`,
+  // `line1`, `line2`, `locality`, `region` y `postal_code`.
+  enrich: { type: 'commerce_quote', cart: 'Carrito', fields: { name: 'Nombre', email: 'Correo' } },
+  fields: [
+    { name: 'Nombre', type: 'text', required: true },
+    { name: 'Correo', type: 'email', required: true },
+    { name: 'Carrito', type: 'hidden' }
+  ]
+})
+```
+
+```astro
+<div data-shop-if="filled" hidden data-shop-request="Carrito"><Form id="presupuesto" /></div>
+```
+
+El navegador solo manda productos y cantidades: los nombres y los precios los pone el servidor. El aviso que recibe la tienda dice por qué el carrito va a presupuesto y abre esa petición en el panel. El carrito no se vacía al pedirlo.
+
+**En el panel**, pestaña «Presupuestos»: preparar una petición o hacer uno desde cero, con productos o líneas libres, envío, descuento, un tipo de IVA y nota. Se puede guardar a medias. Después:
+
+- **Enviar.** El enlace se guarda antes de que salga el correo. Enviar otra vez sin cambios repite el mismo enlace con días nuevos.
+- **Cambiar uno enviado** lo devuelve a borrador: el enlace deja de cobrar hasta que se vuelve a enviar.
+- **Ha pagado por transferencia** crea el pedido pagado, igual que uno con tarjeta.
+- **Cancelar** apaga el enlace.
+
+**Nunca se cobra dos veces.** Cada versión tiene un único pago posible: dos pestañas o dos clics llegan a la misma página de Stripe. Antes de cambiar, cancelar o marcar la transferencia se cierra el pago abierto, y se comprueba. Si el cliente ya ha pagado, o Stripe no contesta, no se cambia nada y el panel lo dice.
+
+**Límites.** Un solo tipo de IVA por presupuesto, de los que ya usa la tienda. Al quitar el IVA los precios no cambian solos: hay un botón para quitárselo a los del catálogo. Lo presupuestado no reserva ni descuenta existencias. Con tarjeta, desde 0,50 €. Devolver un pedido cobrado por transferencia solo lo apunta (y emite la rectificativa): el dinero se devuelve desde el banco.
+
+## Compra a medias
+
+Un solo correo a quien abrió el pago, no lo terminó y había pedido el aviso.
+
+```ts
+recovery: { consentVersion: 'v1', delayMinutes: 60 }
+```
+
+- Hace falta la casilla del carrito (`data-shop-reminder`), sin marcar. `consentVersion` es la versión de ese texto y se guarda con el pedido: cámbiala si cambia el texto.
+- La espera (60 minutos si no se dice, hasta una semana) empieza cuando el pago caduca (`sessionMinutes`) o se cierra. El cron pasa cada media hora. Con `0` sale al momento, también a quien solo ha vuelto atrás para cambiar algo: vale para probar.
+- No sale si esa persona compró después o abrió otro pago, si recibió otro en los últimos 7 días o si está de baja en los contactos.
+- El enlace abre la web con el mismo carrito. Si ese navegador ya tiene otro, no lo cambia.
+- El correo y el enlace se borran a los 30 días. Queda solo si se envió.
+
+## Contactos y Brevo
+
+Quien marca la casilla de las novedades (`data-shop-promotions`) y termina de pagar.
+
+```ts
+contacts: { consentVersion: 'v1', brevoListId: 7 } // sin `brevoListId`, solo se guardan
+```
+
+La pestaña «Contactos» los enseña, los descarga y los da de baja. Con `brevoListId` y `BREVO_API_KEY` se copian a esa lista:
+
+- **Baja en la tienda**: sale de la lista de Brevo.
+- **Baja en Brevo**: llega por un aviso (webhook) que se crea en Brevo, de tipo marketing y con el suceso `unsubscribed`, hacia `https://<web>/api/commerce/audience/brevo?s=<BREVO_WEBHOOK_SECRET>`.
+- Quien se dio de baja solo vuelve marcando otra vez la casilla.
+- Los pedidos de prueba no van nunca a Brevo.
+
 ## Rutas
 
 | Ruta | Para qué |
@@ -324,6 +439,8 @@ Las facturas no llevan VERI*FACTU.
 | `GET /api/commerce/status/<pedido>` | Estado, solo para el navegador que compró |
 | `POST /api/commerce/cancel/<pedido>` | Cierra la página de pago y devuelve las unidades |
 | `POST /api/commerce/webhook` | Avisos de Stripe |
+| `GET /api/commerce/quote/<enlace>` | La página de un presupuesto. `POST …/pay` abre su pago |
+| `POST /api/commerce/audience/brevo` | Bajas que llegan de Brevo |
 | `POST /api/commerce/notices` | Solo la propia web, con su firma: envía un correo |
 | `GET /api/commerce/admin/orders` | Lista: `view`, `q`, `cursor`, `limit` |
 | `GET /api/commerce/admin/orders/<pedido>` | Detalle |
@@ -332,16 +449,20 @@ Las facturas no llevan VERI*FACTU.
 | `GET /api/commerce/admin/eu-sales` | Ventas del año al resto de la UE |
 | `GET /api/commerce/admin/export` | Filas para el CSV, de 100 en 100 |
 | `GET` y `POST /api/commerce/admin/inventory` | Existencias |
+| `GET` y `POST /api/commerce/admin/quotes` | Lista (con las peticiones pendientes) y guardar un presupuesto |
+| `GET /api/commerce/admin/quotes/<id>` y `…/pdf` | Detalle y documento |
+| `POST /api/commerce/admin/quotes/<id>/<acción>` | `send`, `transfer`, `cancel`, `mail` |
+| `GET /api/commerce/admin/contacts` | Contactos. `POST …/unsubscribe` da de baja |
 | `POST /api/commerce/admin/reconcile` | Pregunta a Stripe por lo pendiente |
 | `POST /api/commerce/admin/outbox/dispatch` | Envía un aviso y dice cuántos quedan (`due`) |
 
 Lo que cambia algo comprueba también el origen. `COMMERCE_ADMIN_TOKEN` (`Authorization: Bearer …`) solo abre las dos últimas; con él, `dispatch` no suelta los avisos retenidos.
 
-El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes de Stripe, averigua qué fue de los reembolsos sin confirmar, envía los correos que falten y borra direcciones, seguimientos y consultas antiguas.
+El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes de Stripe, averigua qué fue de los reembolsos sin confirmar, envía los correos que falten y borra direcciones, seguimientos, consultas antiguas, correos de compras a medias y los datos del cliente en presupuestos viejos.
 
 ## Datos guardados
 
-Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicada. El esquema es el de SanSoul 14.52, para poder traspasar una tienda con sus pedidos, más lo que añade el motor:
+Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicada. El esquema es el de SanSoul 14.52.1, para poder traspasar una tienda con sus pedidos, más lo que añade el motor:
 
 - `refunds`: un reembolso pedido desde el panel (`requested`, `done`, `failed`), como mucho uno abierto por pedido.
 - `refund_items`: qué se devolvió. `item` es el producto, `shipping`, o `unassigned` cuando antes hubo un reembolso desde Stripe.
@@ -351,6 +472,10 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
 - `order_tax_evidence`: el justificante de VIES. Se conserva.
 - `order_billing`: NIF, nombre y dirección fiscal del carrito. Se borran con la dirección; la factura guarda su copia.
 - `order_delivery_details.id_document`: el DNI, NIE o NIF para la aduana.
+- `quotes`: un presupuesto. `data_json` es lo escrito en el panel, `version` sube con cada envío distinto, `token_hash` es la huella del enlace (el enlace no se guarda) y `order_id` su único pago.
+- `quote_outbox`: los correos de los presupuestos.
+- `checkout_recoveries`: el aviso de compra a medias de un pedido. `email` se borra a los 30 días.
+- `contacts`: quien aceptó recibir novedades, con la versión del texto y las bajas.
 - `invoice_deliveries`: a dónde llegó cada factura (`buyer`, `drive`, `advisor`). Lo que falta por llegar está en `outbox`.
 
 `invoices` es de SanSoul. `reference` dice qué es cada documento dentro de su pedido: `order` (la factura de la venta), `replacement` (la completa que la sustituye), `refund-<céntimos devueltos hasta entonces>` (rectificativa) y `replacement-refund-<…>` (la completa en negativo que sustituye a esa rectificativa).
@@ -367,6 +492,8 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
   "invoicing": "own", // si la tienda emitía facturas al comprarlo
   "invoiceRequested": true, // si pidió la factura en el carrito y la tienda solo envía las pedidas
   "faceInvoice": true, // si la pidió por FACe
+  "quote": { "id": "…", "reference": "P-2026-0001", "version": 1 }, // si viene de un presupuesto; `stockMode` es "quote"
+  "paymentMethod": "card", // o "transfer"; solo en presupuestos
   "rateId": "…", "postalKey": "…", // respuesta del transportista y huella del código postal, donde cobra él
   "vatId": "…", // respuesta de VIES, si fue sin IVA por ella
   "terms": { "version": "v1", "acceptedAt": 0 }, // si se piden
