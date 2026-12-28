@@ -57,7 +57,7 @@ export function helpText (input: HelpInput, lang: 'es' | 'en'): HelpText {
       icon: 'folder',
       role: 'editor',
       lines: [
-        { text: t('En «Recursos» puedes abrir carpetas y crear subcarpetas para organizar los archivos de la web.', 'In “Assets” you can browse folders and create subfolders to organise the site’s files.') },
+        { text: t('En «Recursos» (icono de foto) puedes abrir carpetas y crear subcarpetas para organizar los archivos de la web.', 'In “Assets” you can browse folders and create subfolders to organise the site’s files.') },
         { text: t('Si un PDF o vídeo supera el tamaño que indica el aviso de subida, comprímelo antes de volver a intentarlo. Para un vídeo largo, puedes enlazarlo desde YouTube.', 'If a PDF or video exceeds the size shown in the upload warning, compress it before retrying. For a long video, you can link to it from YouTube.') }
       ]
     })

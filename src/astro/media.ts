@@ -7,7 +7,7 @@ const WORKERS_MAX = 25 * MIB
 
 const image = { limit: MB, fix: "magick entrada.jpg -auto-orient -resize '2048x2048>' -quality 85 foto.webp" }
 const pdf = { limit: 5 * MB, fix: 'gs -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook -o ligero.pdf entrada.pdf' }
-const video = { limit: 10 * MB, fix: 'ffmpeg -i entrada.mov -c:v libx264 -pix_fmt yuv420p -crf 24 -c:a aac -movflags +faststart ligero.mp4 (o enlaza un vídeo de YouTube)' }
+const video = { limit: 10 * MB, fix: 'ffmpeg -i entrada.mov -c:v libx264 -pix_fmt yuv420p -crf 24 -c:a aac -movflags +faststart ligero.mp4  # o enlaza un vídeo de YouTube' }
 const media = new Map([
   ...['avif', 'bmp', 'gif', 'heic', 'heif', 'jpeg', 'jpg', 'png', 'tif', 'tiff', 'webp'].map(ext => [`.${ext}`, image] as const),
   ['.pdf', pdf],
