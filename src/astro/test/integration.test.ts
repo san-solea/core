@@ -38,6 +38,21 @@ test('injects the admin panels and an on-demand route that keeps the Worker', ()
   assert.ok(admin.every(route => route.prerender && route.entrypoint.startsWith('sansolea/astro/admin/')))
 })
 
+test('the panel of orders and its place in the menu exist only with a shop', () => {
+  const setup = (options: Parameters<typeof sansolea>[0]) => {
+    const routes: string[] = []
+    let menu: string | undefined
+    sansolea(options).hooks['astro:config:setup']({
+      config: { root: { href: 'file:///project/' }, site: 'https://tienda.example' },
+      updateConfig: config => { menu = (config.vite.plugins[2]!.load as (id: string) => string | undefined)('\0virtual:sansolea/panels') },
+      injectRoute: route => routes.push(route.pattern)
+    })
+    return { menu, panel: routes.includes('/admin/orders') }
+  }
+  assert.deepEqual(setup({}), { menu: 'export const shop = false\n', panel: false })
+  assert.deepEqual(setup({ shop: 'src/shop.ts' }), { menu: 'export const shop = true\n', panel: true })
+})
+
 test('the fallback route tells the Worker entry is missing', async () => {
   const { ALL, prerender } = await import('../endpoint.ts')
   assert.equal(prerender, false)
@@ -56,7 +71,7 @@ test('a site without `shop` registers nothing of it; with it, needs its address'
     })
     return names
   }
-  assert.deepEqual(plugins({}), ['sansolea:forms', 'sansolea:cms'])
-  assert.deepEqual(plugins({ shop: 'src/shop.ts' }, 'https://tienda.example'), ['sansolea:forms', 'sansolea:cms', 'sansolea:shop'])
+  assert.deepEqual(plugins({}), ['sansolea:forms', 'sansolea:cms', 'sansolea:panels'])
+  assert.deepEqual(plugins({ shop: 'src/shop.ts' }, 'https://tienda.example'), ['sansolea:forms', 'sansolea:cms', 'sansolea:panels', 'sansolea:shop'])
   assert.throws(() => plugins({ shop: 'src/shop.ts' }), /define `site/)
 })

@@ -1,6 +1,7 @@
 import { escapeHtml } from '../../server/forms/render.ts'
 import type { Catalog, NoticeKind, OrderSnapshot } from '../types.ts'
 import { formatMoney } from './money.ts'
+import { regionName } from './regions.ts'
 import { buyerText, merchantText } from './notice-texts.ts'
 import type { BuyerText } from './notice-texts.ts'
 
@@ -75,12 +76,17 @@ function amounts (order: NoticeOrder, snapshot: OrderSnapshot, language: string,
   ]
 }
 
+const regionOf = (order: NoticeOrder) => {
+  const region = regionName(order.country_code, order.administrative_area)
+  return region === order.locality ? null : region
+}
+
 const address = (order: NoticeOrder) => [
   order.recipient_name || order.buyer_name,
   order.address_line1,
   order.address_line2,
   [order.postal_code, order.locality].filter(Boolean).join(' '),
-  order.administrative_area,
+  regionOf(order),
   order.country_code
 ].filter(Boolean).join('\n')
 

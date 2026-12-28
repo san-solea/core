@@ -20,7 +20,13 @@ export default defineConfig({
       COMMERCE_CHECKOUT_APPROVED: bindings.text('true'),
       COMMERCE_RATE_LIMIT_SALT: bindings.secret(),
       STRIPE_SECRET_KEY: bindings.secret(),
-      STRIPE_WEBHOOK_SECRET: bindings.secret()
+      STRIPE_WEBHOOK_SECRET: bindings.secret(),
+      // Avisos: a quién (separados por comas) y con qué cuenta de correo.
+      COMMERCE_NOTIFY_TO: bindings.secret(),
+      COMMERCE_NOTIFY_ACCOUNT: bindings.text('demo'),
+      MAIL_ACCOUNTS: bindings.secret(),
+      // Automatizaciones: solo concilia con Stripe y envía lo pendiente.
+      COMMERCE_ADMIN_TOKEN: bindings.secret()
     },
     observability: { enabled: true }
   }

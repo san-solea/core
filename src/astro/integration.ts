@@ -13,6 +13,9 @@ export const VIRTUAL_FORMS = 'virtual:sansolea/forms'
 const RESOLVED = `\0${VIRTUAL_FORMS}`
 export const VIRTUAL_CMS = 'virtual:sansolea/cms'
 const RESOLVED_CMS = `\0${VIRTUAL_CMS}`
+// Whether the site sells, for the menu of the CMS. Apart from the rules, which are the project's code.
+export const VIRTUAL_PANELS = 'virtual:sansolea/panels'
+const RESOLVED_PANELS = `\0${VIRTUAL_PANELS}`
 export const VIRTUAL_SHOP = 'virtual:sansolea/shop'
 const RESOLVED_SHOP = `\0${VIRTUAL_SHOP}`
 
@@ -139,6 +142,10 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
               name: 'sansolea:cms',
               resolveId: id => id === VIRTUAL_CMS ? RESOLVED_CMS : undefined,
               load: (id: string) => id === RESOLVED_CMS ? cmsModule(root) : undefined
+            }, {
+              name: 'sansolea:panels',
+              resolveId: id => id === VIRTUAL_PANELS ? RESOLVED_PANELS : undefined,
+              load: (id: string) => id === RESOLVED_PANELS ? `export const shop = ${Boolean(options.shop)}\n` : undefined
             }, ...(options.shop ? [shopPlugin(root, options.shop, config.site, config.i18n?.defaultLocale ?? 'es')] : [])]
           }
         })
@@ -150,6 +157,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         injectRoute({ pattern: '/admin/login', entrypoint: 'sansolea/astro/admin/login.astro', prerender: true })
         injectRoute({ pattern: '/admin/forms', entrypoint: 'sansolea/astro/admin/forms.astro', prerender: true })
         injectRoute({ pattern: '/admin/mail', entrypoint: 'sansolea/astro/admin/mail.astro', prerender: true })
+        if (options.shop) injectRoute({ pattern: '/admin/orders', entrypoint: 'sansolea/astro/admin/orders.astro', prerender: true })
       }
     }
   }

@@ -6,10 +6,11 @@ import { trackedItems } from './catalog.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase } from './http.ts'
 import { PRODUCT_ID as UUID } from './limits.ts'
 import { reconcile } from './maintenance.ts'
-import { HELD, dispatchNotices, releaseHeld, releaseNotice } from './notices.ts'
+import { HELD, countDue, dispatchNotices, releaseHeld, releaseNotice, wakeNotices } from './notices.ts'
 import type { NoticeContext } from './notices.ts'
 import { refundOrder, refundableLines } from './refunds.ts'
 import type { RefundItemRow, RefundRow } from './refunds.ts'
+import { regionName } from './regions.ts'
 import { settleWithStripe } from './settle.ts'
 
 // `/api/commerce/admin/*`: what /admin/orders/ reads and does. The same people as the rest of the panel
@@ -23,7 +24,6 @@ export interface AdminContext {
 
 // What the automation token may do; everything else needs a person.
 const AUTOMATION = ['reconcile', 'outbox/dispatch']
-const NOTICES_PER_CALL = 3
 
 async function requireAccess (request: Request, env: ShopEnv, forms: Manifest, path: string): Promise<'person' | 'automation'> {
   const [, bearer] = (request.headers.get('authorization') ?? '').match(/^Bearer\s+(\S{20,400})$/i) ?? []
@@ -126,7 +126,7 @@ async function exportOrders (db: D1Database, url: URL) {
       s.carrier, s.tracking, s.shipped_at
     ${sql}
   `).bind(...args).all<any>()
-  return page(results, limit)
+  return page(results.map(row => ({ ...row, administrative_area: regionName(row.country_code, row.administrative_area) })), limit)
 }
 
 async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
@@ -165,7 +165,7 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
       added_tax_minor: snapshot.totals.addedTaxMinor,
       tax_minor: snapshot.totals.taxMinor,
       terms: snapshot.terms ?? null,
-      delivery: details.results.length ? delivery : null,
+      delivery: details.results.length ? { ...delivery, administrative_area: regionName(delivery.country_code, delivery.administrative_area) } : null,
       shipment: shipments.results[0] ?? null,
       refundable: refundableLines(snapshot, done),
       refunds: refundRows.map(refund => ({ ...refund, items: itemRows.filter(row => row.refund_id === refund.id).map(({ item, quantity, amount_minor }) => ({ item, quantity, amount_minor })) })),
@@ -361,9 +361,9 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   if (path === 'outbox/dispatch') {
     // Letting the held ones go is a decision; the automation only sends what is due.
     const released = who === 'person' ? await releaseHeld(db, now) : 0
-    const results = await dispatchNotices(notices, { limit: NOTICES_PER_CALL })
-    const due = await db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?").bind(now).first<{ n: number }>()
-    return jsonResponse({ released, results, due: due!.n })
+    const results = await dispatchNotices(notices, { limit: 1 })
+    // One mail per call (notices.ts); `due` says whether to call again.
+    return jsonResponse({ released, results, due: await countDue(db, now) })
   }
   const { value: body } = await readJsonBody(request)
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ShopError('invalid_body')
@@ -378,6 +378,6 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
     await ACTIONS[action]({ db, env, catalog, order, body, now })
   }
   // The mail does not make whoever pressed wait; if this is cut, the cron sends it.
-  site.ctx?.waitUntil(dispatchNotices(notices, { limit: 2, orderId }).catch(error => console.error('shop_notices_error', String((error as Error)?.message).slice(0, 200))))
+  site.ctx?.waitUntil(wakeNotices(notices, url.origin))
   return jsonResponse({ ...await orderDetail(db, catalog, orderId), ...(refund ? { refund: { id: refund.id, status: refund.status, error: refund.error } } : {}) })
 }

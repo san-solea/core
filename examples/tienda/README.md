@@ -2,7 +2,7 @@
 
 «Cordel», una tienda inventada que usa todo lo de [docs/tienda.md](../../docs/tienda.md): un producto normal, uno con existencias, uno pesado y uno solo a presupuesto. No va en el paquete de npm.
 
-Publicada, con Stripe en modo prueba, en https://sansolea-tienda.example-2d2.workers.dev. No vende nada: se paga con la tarjeta 4242 4242 4242 4242, cualquier fecha futura y cualquier código.
+Publicada, con Stripe en modo prueba, en https://sansolea-tienda.example-2d2.workers.dev. No vende nada: se paga con la tarjeta 4242 4242 4242 4242, cualquier fecha futura y cualquier código. Los pedidos se ven en `/admin/orders/`; los avisos, también los del comprador, van a la dirección de `COMMERCE_NOTIFY_TO`.
 
 ```sh
 pnpm pack --out examples/tienda/sansolea.tgz   # desde la raíz del repositorio

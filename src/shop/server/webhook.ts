@@ -3,7 +3,7 @@ import type { Catalog, OrderRow, PaymentTarget, ShopEnv } from '../types.ts'
 import { PRODUCT_ID as ORDER_ID } from './limits.ts'
 import { deliveryDetails } from './delivery.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase, sha256Hex } from './http.ts'
-import { dispatchNotices } from './notices.ts'
+import { wakeNotices } from './notices.ts'
 import { WEBHOOK_CLAIMED_AT, paymentStatements } from './orders.ts'
 import { retrieveSession } from './payment.ts'
 import { verifyStripeSignature } from './signature.ts'
@@ -184,7 +184,7 @@ export async function handleWebhook (request: Request, env: ShopEnv, catalog: Ca
   requireMatch(event, target, order)
   if (!await applyEvent(db, event, bodyHash, order, target, now)) return received({ duplicate: true })
   // After answering, so a slow mail never makes Stripe repeat the event. If it is cut, the cron sends it.
-  ctx?.waitUntil(dispatchNotices({ env, db, catalog }, { limit: 2, orderId: order.id }).catch(error => console.error('shop_notices_error', String((error as Error)?.message).slice(0, 200))))
+  ctx?.waitUntil(wakeNotices({ env, db, catalog }, new URL(request.url).origin))
   return received()
 }
 

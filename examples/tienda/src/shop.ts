@@ -14,6 +14,13 @@ export default defineShop({
   taxId: true,
   phone: true,
   fields: ['delivery_notes'],
+  notices: {
+    senderName: 'Cordel',
+    texts: {
+      paid: { outro: { es: 'Preparamos los pedidos en **dos días laborables**. Si necesitas algo, responde a este correo.', en: 'We prepare orders in **two working days**. If you need anything, reply to this email.' } }
+    }
+  },
+  documents: true,
   destinations: {
     ES: {
       tax: IVA,

@@ -1,9 +1,12 @@
 import { validAddress } from '../../server/forms/mime.ts'
 import { DeliveryError, createMailer } from '../../server/mail/index.ts'
-import type { MailMessage } from '../../server/types.ts'
+import { timingSafeEqual } from '../../server/forms/http.ts'
+import type { MailMessage, WaitContext } from '../../server/types.ts'
 import type { Catalog, NoticeKind, ShopEnv } from '../types.ts'
+import { ShopError, jsonResponse, methodNotAllowed } from './http.ts'
 import { buyerNotice, merchantNotice } from './notice-mail.ts'
 import type { NoticeOrder } from './notice-mail.ts'
+import { hmacSha256Hex } from './signature.ts'
 
 // The outbox: each notice is a row written together with what it tells, so it is never lost nor repeated.
 // Three states only (the base is SanSoul's). A notice held for a person is `pending` for the year 3000.
@@ -139,7 +142,7 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
 }
 
 // Sends what is due, one by one, each claimed just before: two at once never take the same.
-export async function dispatchNotices (context: NoticeContext, { limit, orderId = null }: { limit: number, orderId?: string | null }): Promise<Record<string, number>> {
+export async function dispatchNotices (context: NoticeContext, { limit }: { limit: number }): Promise<Record<string, number>> {
   const { db, mailer = createMailer(), now = seconds } = context
   const results: Record<string, number> = {}
   await db.prepare(`
@@ -153,11 +156,11 @@ export async function dispatchNotices (context: NoticeContext, { limit, orderId 
     const row = await db.prepare(`
       UPDATE outbox SET status = 'processing', claimed_at = ?1, attempts = attempts + 1, last_error = NULL, updated_at = ?1
       WHERE status = 'pending' AND event_key = (
-        SELECT event_key FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?1 ${orderId ? 'AND order_id = ?2' : ''}
+        SELECT event_key FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?1
         ORDER BY next_attempt_at, event_key LIMIT 1
       )
       RETURNING event_key, order_id, event_type, payload_json, attempts, claimed_at
-    `).bind(at, ...(orderId ? [orderId] : [])).first<OutboxRow>()
+    `).bind(at).first<OutboxRow>()
     if (!row) break
     const result = await deliver(context, row, mailer, now)
     results[result] = (results[result] ?? 0) + 1
@@ -181,4 +184,64 @@ export async function releaseNotice (db: D1Database, orderId: string, eventKey: 
     WHERE event_key = ?2 AND order_id = ?3 AND status = 'pending'
   `).bind(now, eventKey, orderId).run()
   return result.meta.changes === 1
+}
+
+// --- One mail per invocation ---
+// Encrypting one mail takes most of the 10 ms of CPU of the Free plan. So who has a notice to send (Stripe's
+// event, an action of the panel, the cron) only calls the shop's own address, and each of those calls sends
+// one mail in its own invocation and calls the next.
+
+const MAX_TURNS = 12
+const TURN_SECONDS = 120
+export const NOTICES_PATH = '/api/commerce/notices'
+
+const turnSignature = (env: ShopEnv, turn: number, at: number) => hmacSha256Hex(`notices:${turn}:${at}`, env.COMMERCE_RATE_LIMIT_SALT!)
+
+export async function countDue (db: D1Database, now: number): Promise<number> {
+  return (await db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?").bind(now).first<{ n: number }>())!.n
+}
+
+async function callTurn (env: ShopEnv, origin: string, turn: number): Promise<boolean> {
+  if (!env.COMMERCE_RATE_LIMIT_SALT) return false
+  const at = seconds()
+  try {
+    const response = await fetch(`${origin}${NOTICES_PATH}`, {
+      method: 'POST',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+      headers: { 'x-shop-turn': `${turn}.${at}.${await turnSignature(env, turn, at)}` }
+    })
+    await response.body?.cancel()
+    return response.status === 202
+  } catch {
+    return false
+  }
+}
+
+// `origin`: an address that reaches this Worker. If it does not (a domain that still points elsewhere), one
+// mail goes from here and the cron sends the rest.
+export async function wakeNotices (context: NoticeContext, origin: string, turn = 0): Promise<void> {
+  try {
+    // The first call does not look whether there is anything: it is asked right after writing it.
+    if ((turn && !await countDue(context.db, seconds())) || await callTurn(context.env, origin, turn)) return
+    await dispatchNotices(context, { limit: 1 })
+  } catch (error) {
+    console.error('shop_notices_error', String((error as Error)?.message).slice(0, 200))
+  }
+}
+
+// POST /api/commerce/notices: only the shop itself, with its signature.
+export async function handleNotices (request: Request, context: NoticeContext, wait?: WaitContext): Promise<Response> {
+  if (request.method !== 'POST') return methodNotAllowed(['POST'])
+  const [, turn, at, signature] = (request.headers.get('x-shop-turn') ?? '').match(/^(\d{1,2})\.(\d{10})\.([0-9a-f]{64})$/) ?? []
+  if (!signature || !context.env.COMMERCE_RATE_LIMIT_SALT || Math.abs(seconds() - Number(at)) > TURN_SECONDS ||
+    !timingSafeEqual(signature, await turnSignature(context.env, Number(turn), Number(at)))) throw new ShopError('forbidden', 403)
+  const work = async () => {
+    const done = await dispatchNotices(context, { limit: 1 })
+    if (Object.keys(done).length && Number(turn) < MAX_TURNS) await wakeNotices(context, new URL(request.url).origin, Number(turn) + 1)
+  }
+  const pending = work().catch(error => console.error('shop_notices_error', String((error as Error)?.message).slice(0, 200)))
+  if (wait) wait.waitUntil(pending)
+  else await pending
+  return jsonResponse({ ok: true }, 202)
 }

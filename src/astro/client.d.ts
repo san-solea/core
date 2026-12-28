@@ -15,6 +15,11 @@ declare module 'virtual:sansolea/cms' {
   export const rules: CmsRule[]
 }
 
+// The site has a shop: its orders are in the menu of the CMS.
+declare module 'virtual:sansolea/panels' {
+  export const shop: boolean
+}
+
 // `src/shop.ts` and the product files, compiled. The whole catalog is for the Worker; pages use `storefront`.
 declare module 'virtual:sansolea/shop' {
   import type { Catalog } from 'sansolea/shop/server'

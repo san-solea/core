@@ -7,6 +7,7 @@ import { assertCatalog } from './catalog.ts'
 import { handleCheckout } from './checkout.ts'
 import { ShopError, errorResponse, requireDatabase } from './http.ts'
 import { maintain } from './maintenance.ts'
+import { handleNotices } from './notices.ts'
 import { handleQuote } from './quote.ts'
 import { handleCancel, handleStatus } from './status.ts'
 import { handleWebhook } from './webhook.ts'
@@ -36,6 +37,7 @@ export function createShopServer (catalog: Catalog): ShopServer {
         if (route === 'webhook') return await handleWebhook(request, env, catalog, site?.ctx)
         if (name === 'status' && orderId && !rest.length) return await handleStatus(request, env, orderId.toLowerCase())
         if (name === 'cancel' && orderId && !rest.length) return await handleCancel(request, env, catalog, orderId.toLowerCase())
+        if (route === 'notices') return await handleNotices(request, { env, db: requireDatabase(env), catalog }, site?.ctx)
         if (name === 'admin') return await handleAdmin(request, env, catalog, route.slice('admin/'.length), site)
         throw new ShopError('not_found', 404)
       } catch (error) {

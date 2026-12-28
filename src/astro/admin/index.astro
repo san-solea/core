@@ -1,5 +1,6 @@
 ---
 import { site } from 'virtual:sansolea/forms'
+import { shop } from 'virtual:sansolea/panels'
 import publish from './publish.js?url'
 import session from './session.js?url&no-inline'
 
@@ -20,7 +21,21 @@ const access = Boolean(site.access)
   <title>CMS · {site.project ?? site.site}</title>
   <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
   {access && <script is:inline src={session}></script>}
-  <script is:inline src={SVELTIA}></script>
+  <script is:inline src={SVELTIA}></script>{shop && <script is:inline>
+    // The orders of the shop, first in the menu. A site that does not sell has none of this.
+    {
+      const add = () => {
+        const es = (navigator.language || 'en').toLowerCase().startsWith('es')
+        try {
+          window.CMS?.registerCustomPage?.({ id: 'orders', label: es ? 'Pedidos' : 'Orders', icon: 'shopping_bag', url: '/admin/orders/' })
+        } catch (error) {
+          console.error('orders panel left out of the menu (open /admin/orders/)', error)
+        }
+      }
+      if (window.CMS) add()
+      else window.addEventListener('load', add, { once: true })
+    }
+  </script>}
   <script is:inline>
     // Adds the project's panels to the Sveltia CMS menu (Forms, Mail). The panels
     // live at /admin/forms/ and /admin/mail/ and share the CMS GitHub session.

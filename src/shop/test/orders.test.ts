@@ -10,6 +10,7 @@ import type { ShopDefinition } from '../index.ts'
 import { maintain } from '../server/maintenance.ts'
 import { HELD, dispatchNotices } from '../server/notices.ts'
 import { refundableLines } from '../server/refunds.ts'
+import { makeStripeSignature } from '../server/signature.ts'
 import type { OrderSnapshot, ShopEnv } from '../types.ts'
 import { HEAVY, ORIGIN, PLAIN, SCARCE, catalogWith, client, fakeStripe, orderRow, products, refundEvent, reservations, resetDatabase, rows, sessionEvent, shopEnv, stateOf } from './helpers.ts'
 import type { FakeStripe } from './helpers.ts'
@@ -83,8 +84,14 @@ function site (shop: Partial<ShopDefinition> = {}, env = mailEnv(), items = prod
     assert.equal((await buyer.webhook(sessionEvent(order, options))).status, 200)
     return order
   }
+  // The shop calls its own address to send each mail in an invocation of its own.
+  let turns = 0
+  stripe.others['tienda.example'] = request => {
+    turns++
+    return worker.fetch(request, env, ctx)
+  }
   const dispatch = (limit = 5, at = now()) => dispatchNotices({ env, db, catalog, now: () => at }, { limit })
-  return { ...buyer, catalog, worker, get: (path: string, options?: Parameters<typeof call>[3]) => call('GET', path, undefined, options), send: (path: string, body: unknown = {}, options?: Parameters<typeof call>[3]) => call('POST', path, body, options), paid, dispatch }
+  return { ...buyer, catalog, worker, ctx, settle, turns: () => turns, get: (path: string, options?: Parameters<typeof call>[3]) => call('GET', path, undefined, options), send: (path: string, body: unknown = {}, options?: Parameters<typeof call>[3]) => call('POST', path, body, options), paid, dispatch }
 }
 
 const outbox = async (id: string) => Object.fromEntries((await rows('SELECT event_type, status, last_error, next_attempt_at FROM outbox WHERE order_id = ? ORDER BY event_type', id)).map(row => [row.event_type, row.next_attempt_at === HELD && row.status === 'pending' ? `held:${row.last_error}` : row.last_error ? `${row.status}:${row.last_error}` : row.status]))
@@ -151,6 +158,8 @@ describe('orders', () => {
     const { order: detail } = (await shop.get(`orders/${order.id}`)).body
     assert.equal(detail.items.reduce((sum: number, item: any) => sum + item.total_minor, 0) + detail.shipping_minor, detail.total_minor)
     assert.equal(detail.delivery.address_line1, 'Calle Inventada 1')
+    await db.prepare("UPDATE order_delivery_details SET administrative_area = 'BI' WHERE order_id = ?").bind(order.id).run()
+    assert.equal((await shop.get(`orders/${order.id}`)).body.order.delivery.administrative_area, 'Vizcaya')
 
     assert.equal((await shop.send(`orders/${order.id}/manufacture`)).body.order.fulfillment_status, 'manufacturing')
     assert.deepEqual(await shop.send(`orders/${order.id}/manufacture`), { status: 409, body: { error: 'order_state_changed' } })
@@ -455,9 +464,9 @@ describe('notices', () => {
   })
 
   test('in the live shop the buyer receives theirs, in their language and with the texts of the project', async () => {
+    const order = await site().paid()
     const env = mailEnv({ COMMERCE_ENV: 'live', STRIPE_SECRET_KEY: 'rk_live_local' })
     const shop = site({ notices: { merchant: 'full', senderName: 'Tienda', texts: { shipped: { subject: { es: 'Va para {name}', '*': '{order}' }, intro: 'Hola {name} <b>\n\n**Llega** pronto: [web](https://tienda.example/)' } } } }, env)
-    const order = await site().paid()
     await db.prepare("UPDATE order_delivery_details SET buyer_name = '<i>Ana</i>'").run()
     await shop.dispatch()
     assert.deepEqual(mails.map(mail => mail.to[0]).sort(), ['compra@example.invalid', OWNER])
@@ -510,7 +519,8 @@ describe('notices', () => {
       assert.equal(mails.length, 0)
       assert.equal((await shop.get('orders')).body.held.total, 2)
       // Once fixed, one button lets them go.
-      assert.deepEqual((await site().send('outbox/dispatch')).body, { released: 2, results: { sent: 2 }, due: 0 })
+      assert.deepEqual((await site().send('outbox/dispatch')).body, { released: 2, results: { sent: 1 }, due: 1 })
+      assert.deepEqual((await site().send('outbox/dispatch')).body, { released: 0, results: { sent: 1 }, due: 0 })
       mails = []
     }
   })
@@ -551,19 +561,28 @@ describe('notices', () => {
     assert.equal(new Set(mails.map(mail => mail.custom_headers[0].value)).size, 6)
   })
 
-  test('the webhook answers Stripe and sends after it; the cron sends what was left', async () => {
+  test('the webhook answers Stripe and each mail goes in its own invocation; the cron sends what was left', async () => {
     const shop = site()
     const { order } = await shop.buy()
-    const pending: Promise<unknown>[] = []
     const raw = JSON.stringify(sessionEvent(order))
-    const { makeStripeSignature } = await import('../server/signature.ts')
-    const response = await shop.worker.fetch(new Request(`${ORIGIN}/api/commerce/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': await makeStripeSignature(raw, shop.env.STRIPE_WEBHOOK_SECRET!) }, body: raw }), shop.env, { waitUntil: (promise: Promise<unknown>) => { pending.push(promise) } } as unknown as ExecutionContext)
-    assert.equal(response.status, 200)
-    await Promise.all(pending)
-    assert.equal(mails.length, 2)
+    const deliver = async () => shop.worker.fetch(new Request(`${ORIGIN}/api/commerce/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': await makeStripeSignature(raw, shop.env.STRIPE_WEBHOOK_SECRET!) }, body: raw }), shop.env, shop.ctx)
+    assert.equal((await deliver()).status, 200)
+    await shop.settle()
+    assert.deepEqual([mails.length, shop.turns()], [2, 2])
     await shop.paid()
     await maintain(shop.env, db, shop.catalog)
-    assert.equal(mails.length, 4)
+    await shop.settle()
+    assert.deepEqual([mails.length, shop.turns()], [4, 4])
+  })
+
+  test('its own address does not reach it: one mail goes anyway, and nobody else can ask', async () => {
+    const shop = site()
+    await shop.paid()
+    stripe.others['tienda.example'] = () => new Response('old site', { status: 404 })
+    await maintain(shop.env, db, shop.catalog)
+    assert.equal(mails.length, 1)
+    for (const turn of ['', `0.${now()}.${'0'.repeat(64)}`]) assert.equal((await shop.post('notices', {}, { 'x-shop-turn': turn })).body.error, 'forbidden')
+    assert.equal(mails.length, 1)
   })
 })
 

@@ -2,7 +2,7 @@
 
 Catálogo en archivos, carrito, envío e impuestos calculados en el servidor y pago con Stripe. Es opcional: sin la opción `shop`, la web no carga nada de esto.
 
-Estado: primera fase. Todavía no hay panel de pedidos, correos, facturas ni reembolsos desde la web; los pedidos se ven en Stripe y en la D1.
+Estado: segunda fase. Hay catálogo, pago, panel de pedidos, avisos por correo y reembolsos. Todavía no hay facturas.
 
 ## Montarla
 
@@ -51,8 +51,13 @@ Estado: primera fase. Todavía no hay panel de pedidos, correos, facturas ni ree
    COMMERCE_CHECKOUT_APPROVED: bindings.text('true'), // cualquier otro valor cierra la tienda
    COMMERCE_RATE_LIMIT_SALT: bindings.secret(),
    STRIPE_SECRET_KEY: bindings.secret(),
-   STRIPE_WEBHOOK_SECRET: bindings.secret()
+   STRIPE_WEBHOOK_SECRET: bindings.secret(),
+   COMMERCE_NOTIFY_TO: bindings.secret(), // quién recibe los avisos de la tienda, separados por comas
+   COMMERCE_NOTIFY_ACCOUNT: bindings.text('tienda'), // opcional: cuenta de MAIL_ACCOUNTS con la que salen
+   COMMERCE_ADMIN_TOKEN: bindings.secret() // opcional: automatizaciones; 32 caracteres o más
    ```
+
+   Con `compatibilityFlags: ['global_fetch_strictly_public']`, para que los avisos salgan en el momento (ver [Avisos](#avisos)).
 
    `solea provision` crea la base (`<web>-tienda`) y pone su ID. `solea migrate` aplica a cada base sus migraciones. En el primer despliegue, `solea deploy` inventa la sal y pide las claves de Stripe en el entorno. Si la tienda se añade a una web ya publicada, hay que crear antes los tres secretos en su Worker.
 
@@ -77,7 +82,7 @@ Un archivo `.md` por producto en `src/content/products/` (los que empiezan por `
 
 Para la colección de Astro: `z.object({ ...productFields(z), image: image() })`, con `productFields` de `sansolea/shop`.
 
-**Existencias.** El `stock` del archivo solo cuenta en la primera venta del producto. Desde entonces manda la base: cambiar el archivo no repone. Para reponer, hasta que haya panel: `UPDATE inventory SET on_hand = 20 WHERE product_id = '…'`. `on_hand` incluye lo ya vendido desde el principio: lo libre es `on_hand` menos las reservas `held` y `committed`.
+**Existencias.** El `stock` del archivo solo cuenta en la primera venta del producto. Desde entonces manda la base: cambiar el archivo no repone. Para reponer, la pestaña «Existencias» de `/admin/orders/`, donde se escribe lo que queda a la venta. En la base, `on_hand` incluye lo ya vendido desde el principio: lo libre es `on_hand` menos las reservas `held` y `committed`.
 
 En desarrollo, un producto nuevo se ve al reiniciar `astro dev`; los cambios en los que ya hay, al momento.
 
@@ -120,7 +125,7 @@ El carrito vive en el navegador (`solea-shop-cart:v1`). El código postal no se 
 
 ## Stripe
 
-1. Clave restringida (`rk_`) con permiso de escritura en Checkout Sessions, o la secreta. Con `COMMERCE_ENV=test` solo se admiten claves de prueba; con `live`, solo reales.
+1. Clave restringida (`rk_`) con permiso de escritura en Checkout Sessions y en Refunds (lista «Charges and Refunds»), o la secreta. Sin el segundo, la tienda cobra pero el panel no puede devolver, y lo dice. Con `COMMERCE_ENV=test` solo se admiten claves de prueba; con `live`, solo reales.
 2. Aviso (webhook) hacia `https://<web>/api/commerce/webhook`, **con la versión de API y los eventos del motor**, que exporta `sansolea/shop/server` (`STRIPE_VERSION` y `WEBHOOK_EVENTS`). El panel de Stripe usa la versión de la cuenta: créalo por API.
 
    ```sh
@@ -149,6 +154,56 @@ Qué garantiza el servidor:
 
 Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 
+## Panel de pedidos
+
+`/admin/orders/`, también en el menú del CMS. Entra quien edita la web (GitHub o el rol `editor` de `solea access`). Quien solo atiende formularios (rol `forms`) y el `FORMS_ADMIN_TOKEN` no pasan.
+
+| Estado | Qué falta |
+| --- | --- |
+| Falta la dirección | «Preguntar a Stripe», que suele traerla |
+| Por revisar | La dirección cae fuera de la zona cobrada, faltan unidades o se devolvió una parte desde Stripe. «Está bien, prepararlo» sigue adelante; si no, se devuelve el dinero |
+| Por preparar | «Empezar a fabricar» (opcional) o «Marcar como enviado» |
+| En fabricación | «Marcar como enviado» |
+| Enviado | Nada. El seguimiento se puede corregir; no sale otro correo |
+| Cancelado | Nada |
+
+- **Enviar** guarda transportista y seguimiento, los dos opcionales, y avisa al comprador.
+- **Devolver dinero**, todo o por unidades, con el envío como una línea más. La decisión se guarda antes de pedírsela a Stripe y lleva su propio número: dos clics, dos personas o un corte son un solo reembolso. Mientras uno está sin confirmar no se abre otro. Las unidades vuelven a la venta si el pedido no se había enviado.
+- **Cancelar** un pedido pagado exige devolver antes: devolverlo entero ya lo cancela. Uno sin pagar cierra su página de pago.
+- Un reembolso hecho en Stripe también cambia el pedido, pero sin decir de qué artículos: el resto solo se puede devolver entero.
+- **Documentos enviados**, con `documents: true` en `src/shop.ts`: una marca manual por pedido, para lo que se manda aparte.
+- **CSV** del filtro que se está viendo, con separador y decimales del idioma del navegador, para abrirlo en una hoja de cálculo.
+
+Límite: si un banco rechaza un reembolso días después de aceptarlo (`refund.failed`), Stripe avisa por correo al titular de la cuenta; el panel sigue mostrándolo como hecho.
+
+## Avisos
+
+| Aviso | A quién | Cuándo |
+| --- | --- | --- |
+| Pedido nuevo, por revisar o reembolso hecho en Stripe | `COMMERCE_NOTIFY_TO` | Con el aviso de Stripe |
+| `paid` | Comprador | Pago confirmado |
+| `shipped` | Comprador | Al marcar el envío |
+| `refunded` | Comprador | Con cada reembolso |
+
+En `src/shop.ts`, todo opcional:
+
+```ts
+notices: {
+  merchant: 'summary', // 'full' añade dirección y contacto; 'none' no avisa a la tienda
+  language: 'es', // el de los avisos a la tienda
+  buyer: { refunded: false }, // o false para no escribir al comprador
+  senderName: 'Cordel',
+  texts: { paid: { subject: { es: '…' }, intro: { es: '…' }, outro: { es: 'Preparamos los pedidos en **dos días**.' } } }
+}
+```
+
+- Salen con las cuentas de `/admin/mail/`, tipos `commerce.merchant` y `commerce.buyer`, que solo existen en webs con tienda. `COMMERCE_NOTIFY_ACCOUNT` es la cuenta si el panel no elige otra.
+- Con `COMMERCE_ENV=test`, los del comprador van a `COMMERCE_NOTIFY_TO`: la dirección la escribió quien probaba y puede ser de cualquiera.
+- Cada suceso tiene una fila y un correo. Un fallo pasajero se reintenta con esperas crecientes, doce veces.
+- Sin cuenta o sin destinatario el aviso queda **retenido**, nunca como enviado. El panel lo dice arriba; una vez arreglado, «Enviar ahora».
+- Si se corta cuando el correo podía haber salido, no se repite solo: el panel pide comprobarlo.
+- El plan gratuito da 10 ms de CPU por petición y cifrar un correo gasta casi todo. Por eso cada correo sale en su propia petición: el Worker se llama a sí mismo en `/api/commerce/notices` con una firma. Si su dirección no le responde (un dominio que aún apunta a otro sitio), envía uno y el cron sigue con el resto cada media hora.
+
 ## Rutas
 
 | Ruta | Para qué |
@@ -158,12 +213,26 @@ Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 | `GET /api/commerce/status/<pedido>` | Estado, solo para el navegador que compró |
 | `POST /api/commerce/cancel/<pedido>` | Cierra la página de pago y devuelve las unidades |
 | `POST /api/commerce/webhook` | Avisos de Stripe |
+| `POST /api/commerce/notices` | Solo la propia web, con su firma: envía un correo |
+| `GET /api/commerce/admin/orders` | Lista: `view`, `q`, `cursor`, `limit` |
+| `GET /api/commerce/admin/orders/<pedido>` | Detalle |
+| `POST /api/commerce/admin/orders/<pedido>/<acción>` | `manufacture`, `ship`, `tracking`, `review`, `cancel`, `sync`, `refund`, `documents`, `notice` |
+| `GET /api/commerce/admin/export` | Filas para el CSV, de 100 en 100 |
+| `GET` y `POST /api/commerce/admin/inventory` | Existencias |
+| `POST /api/commerce/admin/reconcile` | Pregunta a Stripe por lo pendiente |
+| `POST /api/commerce/admin/outbox/dispatch` | Envía un aviso y dice cuántos quedan (`due`) |
 
-El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes y borra direcciones antiguas.
+Lo que cambia algo comprueba también el origen. `COMMERCE_ADMIN_TOKEN` (`Authorization: Bearer …`) solo abre las dos últimas; con él, `dispatch` no suelta los avisos retenidos.
+
+El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no avisó), aplica avisos pendientes de Stripe, averigua qué fue de los reembolsos sin confirmar, envía los correos que falten y borra direcciones y seguimientos antiguos.
 
 ## Datos guardados
 
-Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicada. El esquema es el de SanSoul 14.52, para poder traspasar una tienda con sus pedidos.
+Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicada. El esquema es el de SanSoul 14.52, para poder traspasar una tienda con sus pedidos, más `0002`:
+
+- `refunds`: un reembolso pedido desde el panel (`requested`, `done`, `failed`), como mucho uno abierto por pedido.
+- `refund_items`: qué se devolvió. `item` es el producto, `shipping`, o `unassigned` cuando antes hubo un reembolso desde Stripe.
+- `order_shipments`: transportista, seguimiento y fecha.
 
 `orders.snapshot_json` es lo comprado y no cambia nunca (lo impide la base). Importes en céntimos:
 

@@ -1,5 +1,5 @@
 import type { Catalog, ShopEnv } from '../types.ts'
-import { dispatchNotices } from './notices.ts'
+import { countDue, wakeNotices } from './notices.ts'
 import { expirePendingCheckouts } from './orders.ts'
 import { settleRefunds } from './refunds.ts'
 import { settleDueOrders } from './settle.ts'
@@ -10,8 +10,6 @@ const DAY = 24 * 60 * 60
 // An event without order after this long belongs to no order of this shop.
 const REPLAY_DAYS = 30
 const PURGE_LIMIT = 50
-// Each one is a request to the mail provider; what does not fit waits for the next run.
-const NOTICES_PER_RUN = 3
 
 // The next stored event, in turns: the cursor moves before the work, so one that always fails does not
 // keep the others waiting, and of two simultaneous runs only one takes it.
@@ -78,7 +76,7 @@ export const reconcile = (env: ShopEnv, db: D1Database, now: number) => run(pend
 export async function maintain (env: ShopEnv, db: D1Database, catalog: Catalog, now = Math.floor(Date.now() / 1000)): Promise<void> {
   await run({
     ...pendingWithStripe(env, db, now),
-    notices: () => dispatchNotices({ env, db, catalog }, { limit: NOTICES_PER_RUN }),
+    notices: async () => await countDue(db, now) && wakeNotices({ env, db, catalog }, catalog.origin),
     purge: () => purgeDeliveryDetails(db, catalog.checkout.deliveryRetentionDays, now),
     limits: async () => (await db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - DAY).run()).meta.changes
   })
