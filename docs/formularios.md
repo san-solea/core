@@ -17,7 +17,7 @@ Un campo que depende de otro no necesita código propio:
 
 - `showIf`: el campo solo se ve, se exige y se envía si se cumple. `reqIf`: se ve siempre y es obligatorio si se cumple.
 - `{campo}` se cumple si tiene algún valor (una casilla, si está marcada); `{campo} = valor`, si es ese (el `value` de la opción). Se combinan con `&&` y `||`. Un campo o una opción que no existen detienen la compilación.
-- Lo comprueba también el servidor: si falta un obligatorio, el mensaje se guarda para revisar. Sin JavaScript no se ve un campo con `showIf`.
+- Lo comprueba también el servidor: si falta un obligatorio, el mensaje se guarda para revisar en `/admin/forms/` y no se avisa por correo. Sin JavaScript no se ve un campo con `showIf`: si es obligatorio, dilo también en el texto de la página.
 
 ## Aspecto, consentimiento y otras reglas
 
@@ -62,7 +62,7 @@ Para hojas de Google exportadas a CSV: `node node_modules/sansolea/dist/server/f
 
 ## Prueba local
 
-Ejecuta `pnpm db:migrate:local`, `pnpm build` y `pnpm preview` sin credenciales reales. Rellena el formulario en el navegador. Prueba campos vacíos, consentimiento, una entrega válida y, si procede, adjuntos. Si se pierde la respuesta, repite el mismo cuerpo con el mismo identificador. Debe volver el recibo original y existir una única solicitud en D1. Reutilizar ese ID con otro contenido debe fallar.
+Ejecuta `pnpm db:migrate:local`, `pnpm build` y `pnpm preview` sin credenciales reales. Rellena el formulario en el navegador; si no tienes ninguno, envía casos con `curl` a `/api/forms/submit` y di que la parte visual queda sin probar. Prueba campos vacíos, consentimiento, una entrega válida y, si procede, adjuntos. Si se pierde la respuesta, repite el mismo cuerpo con el mismo identificador. Debe volver el recibo original y existir una única solicitud en D1. Reutilizar ese ID con otro contenido debe fallar.
 
 Lo recibido en local se lee así, sin entrar al panel:
 

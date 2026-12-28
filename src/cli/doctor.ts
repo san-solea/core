@@ -21,6 +21,10 @@ export interface DoctorOptions {
   gh?: (args: string[]) => { status: number, stdout: string }
 }
 
+// The same mail that /admin/forms/ marks as needing a person: not the review queue, nor what was discarded.
+const ATTENTION = `((j.state = 'failed' AND IFNULL(j.last_error, '') <> 'discarded')
+  OR (j.state = 'held' AND IFNULL(j.last_error, '') NOT IN ('review', 'delivery_disabled')))`
+
 const reason = (error: unknown): string => (error as Error).message.split('\n')[0]!.slice(0, 160)
 
 export async function doctor (project: Project, options: DoctorOptions = {}): Promise<Check[]> {
@@ -84,7 +88,7 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
       if (own) add('Correo', 'ok', `${own} ${own === 1 ? 'cuenta conectada' : 'cuentas conectadas'} en el panel${chain.length ? `; detrás, ${chain.join(', ')}` : ''}`)
       else if (chain.length) add('Correo', 'ok', chain.join(' → '))
       else add('Correo', 'missing', 'sin remitente: los avisos se guardan, pero no salen. Conecta uno en /admin/mail/')
-      const stuck = Number((await query("SELECT COUNT(*) AS n FROM forms_jobs WHERE state IN ('failed', 'held')"))[0]?.n ?? 0)
+      const stuck = Number((await query(`SELECT COUNT(*) AS n FROM forms_jobs j WHERE ${ATTENTION}`))[0]?.n ?? 0)
       if (stuck) add('Correo', 'missing', `${stuck} ${stuck === 1 ? 'aviso no ha salido' : 'avisos no han salido'}: míralos en /admin/forms/`)
     } catch (error) { add('Correo', 'unknown', reason(error)) }
   } else if (chain.length) add('Correo', 'ok', chain.join(' → '))
@@ -139,7 +143,8 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
       } catch (error) { add(what, 'unknown', `${url}: ${reason(error)}`) }
     }
   }
-  return checks
+  // What is fine about something with a fault only gets in the way of reading the fault.
+  return checks.filter(({ name, state }) => state !== 'ok' || !checks.some(other => other.name === name && other.state !== 'ok'))
 }
 
 const MARKS: Record<State, string> = { ok: '✓', missing: '✗', unknown: '?' }

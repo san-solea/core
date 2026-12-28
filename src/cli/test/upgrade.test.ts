@@ -26,7 +26,7 @@ const engine = (version: string, guide = GUIDE) => ({
 })
 
 // A site on 0.14.1 and a pnpm that installs and builds without network.
-function site ({ workflow = 'workflow 0.14.1', html = (_: string): string => 'igual', css = (_: string): string => 'p{}', breaks = false, dirty = '', solea = undefined as unknown, guide = GUIDE } = {}) {
+function site ({ workflow = 'workflow 0.14.1', html = (_: string): string => 'igual', css = (_: string): string => 'p{}', sheet = 'index', breaks = false, dirty = '', solea = undefined as unknown, guide = GUIDE } = {}) {
   const root = mkdtempSync(join(temp, 'web-'))
   put(root, { 'package.json': `${JSON.stringify({ dependencies: { astro: '^7.0.0', sansolea: '^0.14.0' }, solea }, null, 2)}\n`, 'pnpm-lock.yaml': 'lock 0.14.1', [WORKFLOW]: workflow, ...engine('0.14.1') })
   const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -42,7 +42,7 @@ function site ({ workflow = 'workflow 0.14.1', html = (_: string): string => 'ig
     if (args[0] === 'check' && breaks && version === '0.15.0') return { status: 1, output: 'src/pages/index.astro: error de tipos' }
     if (args[0] === 'build') {
       rmSync(join(root, dirname(PAGE)), { recursive: true, force: true })
-      put(root, { [PAGE]: html(version), [`${dirname(PAGE)}/_astro/index.${version === '0.15.0' ? 'Zz_9-aBc' : 'Ab1_cdEf'}.css`]: css(version) })
+      put(root, { [PAGE]: html(version), [`${dirname(PAGE)}/_astro/${sheet}.${version === '0.15.0' ? 'Zz_9-aBc' : 'Ab1_cdEf'}.css`]: css(version) })
     }
     return { status: 0, output: '' }
   }
@@ -73,6 +73,14 @@ describe('solea upgrade', () => {
   it('sees a change that is only in the styles', () => {
     const { root, exec } = site({ css: version => version === '0.15.0' ? 'p{margin:0}' : 'p{}' })
     assert.deepEqual(upgrade(root, { exec }).changed, ['/_astro/index.css'])
+  })
+
+  it('ignores the styles of the panel unless a page of the site uses them', () => {
+    const css = (version: string) => version === '0.15.0' ? 'p{margin:0}' : 'p{}'
+    const alone = site({ css, sheet: 'panel' })
+    assert.deepEqual(upgrade(alone.root, { exec: alone.exec }).changed, [])
+    const used = site({ css, sheet: 'panel', html: version => `<link href="/_astro/panel.${version === '0.15.0' ? 'Zz_9-aBc' : 'Ab1_cdEf'}.css">` })
+    assert.deepEqual(upgrade(used.root, { exec: used.exec }).changed, ['/_astro/panel.css'])
   })
 
   it('never overwrites a workflow the client has made its own', () => {

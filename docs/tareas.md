@@ -9,7 +9,7 @@ Para quien cambia la web de un cliente sin conocer Soleá. Cada tarea dice dónd
 
 ## Ver el cambio sin publicarlo
 
-`pnpm dev` mientras trabajas; `pnpm build && pnpm preview` para ver el resultado final. Los dos imprimen la dirección local y, si los lanza un agente, pueden quedarse en segundo plano: se paran con `pnpm exec astro dev stop` y `pnpm exec astro preview stop`. Antes de la primera vez, `pnpm db:migrate:local`.
+`pnpm dev` mientras trabajas; `pnpm build && pnpm preview` para ver el resultado final. Los dos imprimen la dirección local y, si los lanza un agente, pueden quedarse en segundo plano: se paran con `pnpm exec astro dev stop` y `pnpm exec astro preview stop`. Antes de la primera vez, `pnpm db:migrate:local`. El HTML compilado queda en `.cloudflare/output/v1/workers/default/assets/`. Sin navegador, pide las páginas con `curl` a la dirección local y di que falta mirarlo.
 
 Guarda el cambio en un commit solo cuando te digan que vale, o en una rama: **un push a `main` publica**.
 

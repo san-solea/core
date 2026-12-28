@@ -66,6 +66,10 @@ export function snapshot (root: string): Map<string, string> {
     }
   }
   if (existsSync(base)) walk(base)
+  // The panel's own styles: nobody visiting the site sees them. Both the name and the lack of a page
+  // that uses them are asked for, since pages rendered on request are not here to be read.
+  const pages = [...files].filter(([path]) => !path.endsWith('.css')).map(([, text]) => text)
+  for (const path of ['/_astro/login.css', '/_astro/panel.css']) if (!pages.some(text => text.includes(path))) files.delete(path)
   return files
 }
 
