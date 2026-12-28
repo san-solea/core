@@ -77,6 +77,9 @@ export interface FormSpec {
   account: string
   confirm: ConfirmSpec | null
   fields: FieldSpec[]
+  // At least one of these fields must have a value. Unlike `required_missing`, a submission
+  // without any is rejected (422, nothing is stored) and the visitor reads `text`.
+  requireOneOf?: { fields: string[], text: string }
   // Server-side enrichment (createFormsWorker `enrichers`) reading a hidden field.
   enrich?: { type: string, cart: string, fields?: Record<string, string> }
 }

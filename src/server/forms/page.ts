@@ -22,7 +22,7 @@ const text = (body: FormData | null, name: string): string => {
   return typeof value === 'string' ? value : ''
 }
 
-function page (manifest: Manifest, body: FormData | null, status: number): Response {
+function page (manifest: Manifest, body: FormData | null, status: number, code?: string): Response {
   const spec = findSpec(manifest, text(body, '_page'), text(body, '_form')) ?? Object.values(manifest.specs)[0]
   const lang = spec?.lang ?? 'es'
   const labels = messagesFor(lang)
@@ -32,7 +32,8 @@ function page (manifest: Manifest, body: FormData | null, status: number): Respo
   const href = /^\/(?![/\\])[^\s\u0000-\u001f]*$/.test(back) ? back : '/'
   const title = status === 200 ? labels.ok : labels.wrong
   const unsent = Boolean(spec?.fields.some(field => field.type === 'file' && body?.getAll(field.name).some(Boolean)))
-  const note = status !== 200 ? (status === 429 ? labels.busy : labels.retry) : unsent ? labels.fileUnsent : ''
+  const note = code === 'one_of_missing' ? `${spec!.requireOneOf!.text.replace(/[.\s]+$/, '')}. ${labels.goBack}`
+    : status !== 200 ? (status === 429 ? labels.busy : labels.retry) : unsent ? labels.fileUnsent : ''
   const advice = note && `<p>${escapeHtml(note)}</p>`
   return new Response(`<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>body{font:1.125rem/1.5 system-ui,sans-serif;max-width:36rem;margin:20vh auto 0;padding:0 1.5rem;text-align:center}</style></head><body><main><h1>${escapeHtml(title)}</h1>${advice}<p><a href="${escapeHtml(href)}">${escapeHtml(labels.back)}</a></p></main></body></html>`, {
     status,
@@ -41,4 +42,4 @@ function page (manifest: Manifest, body: FormData | null, status: number): Respo
 }
 
 export const sentPage = (manifest: Manifest, body: FormData): Response => page(manifest, body, 200)
-export const errorPage = (manifest: Manifest, body: FormData | null, status: number): Response => page(manifest, body, status)
+export const errorPage = (manifest: Manifest, body: FormData | null, status: number, code?: string): Response => page(manifest, body, status, code)

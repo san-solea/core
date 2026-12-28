@@ -1,4 +1,5 @@
-import { MANIFEST_VERSION, ANY_PAGE, formKey, validateManifest } from '../server/forms/manifest.ts'
+import { MANIFEST_VERSION, ANY_PAGE, canBeOneOf, formKey, validateManifest } from '../server/forms/manifest.ts'
+import { messagesFor } from './client/messages.ts'
 import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec } from '../server/types.ts'
 
 // A field as the project declares it: the first part is what the server
@@ -20,10 +21,14 @@ export interface FormField extends Omit<FieldSpec, 'type'> {
   attrs?: Record<string, string>
 }
 
-export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | 'fields'> {
+export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | 'fields' | 'requireOneOf'> {
   account?: string
   confirm?: ConfirmSpec | null
   fields: FormField[]
+  // Names of fields of which at least one must be filled in (phone or email), and what the
+  // visitor reads when none is, with and without JavaScript.
+  requireOneOf?: string[]
+  requireOneOfText?: string
 }
 
 export interface SiteDefinition {
@@ -48,6 +53,13 @@ export function defineSite (site: SiteDefinition): SiteDefinition {
   return site
 }
 
+// The rule as the browser and the Worker apply it: without a text of its own, the one of the language with the labels.
+export function oneOfRule ({ lang, fields, requireOneOf, requireOneOfText }: FormDefinition, template = messagesFor(lang).oneOf): FormSpec['requireOneOf'] {
+  if (!requireOneOf) return undefined
+  const labels = requireOneOf.map(name => fields.find(field => field.name === name)?.label ?? name)
+  return { fields: requireOneOf, text: requireOneOfText ?? template.replace('{s}', () => labels.join(', ')) }
+}
+
 // Builds the manifest the Worker enforces. Recipients, account and confirmation
 // live only here; `validateManifest` makes a bad definition break the build.
 // `access`: what the CMS configuration lets write, worked out by the integration.
@@ -56,13 +68,18 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
   const specs: Record<string, FormSpec> = {}
   for (const form of definition.forms) {
     if (Object.hasOwn(specs, form.id)) throw new Error(`forms_duplicate_id:${form.id}`)
-    const { fields, account, confirm, ...rest } = form
+    const { fields, account, confirm, requireOneOf, requireOneOfText, ...rest } = form
     const geo = fields.find(field => (field.type as FieldType) === 'geo')
     if (geo) throw new Error(`forms_field_unsupported:${form.id}#${geo.name}`)
+    const invalid = requireOneOf?.find(name => !fields.some(field => field.name === name && canBeOneOf(field)))
+    if (invalid !== undefined) throw new Error(`forms_one_of_invalid_field:${form.id}#${invalid}`)
+    if (requireOneOfText !== undefined && !requireOneOf) throw new Error(`forms_one_of_missing_fields:${form.id}`)
+    const oneOf = oneOfRule(form)
     specs[form.id] = {
       ...rest,
       account: account ?? '',
       confirm: confirm ?? null,
+      ...(oneOf ? { requireOneOf: oneOf } : {}),
       // Server-side rules only; labels, options and attributes stay in the component.
       fields: fields.map(({ name, type, max, accept, required, showIf, reqIf }) =>
         Object.fromEntries(Object.entries({ name, type, max, accept, required, showIf, reqIf }).filter(([, value]) => value !== undefined)) as unknown as FieldSpec)

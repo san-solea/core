@@ -30,6 +30,17 @@ describe('buildManifest', () => {
     assert.ok(!JSON.stringify(manifest).includes('Nombre'))
   })
 
+  test('requireOneOf: text of the language with the labels, or its own', () => {
+    const either = defineForm({ ...contacto, fields: [{ name: 'tel', type: 'tel', label: 'Teléfono' }, { name: 'email', type: 'email' }], requireOneOf: ['tel', 'email'] })
+    const rule = (form: Parameters<typeof defineForm>[0]) => findSpec(buildManifest({ site: 'example.com', forms: [form] }), '/', 'contacto')?.requireOneOf
+    assert.deepEqual(rule(either), { fields: ['tel', 'email'], text: 'Rellena al menos uno de estos campos: Teléfono, email' })
+    assert.equal(rule({ ...either, lang: 'en' })?.text, 'Fill in at least one of these fields: Teléfono, email')
+    assert.equal(rule({ ...either, requireOneOfText: 'Con uno me basta' })?.text, 'Con uno me basta')
+    assert.equal(rule(contacto), undefined)
+    assert.throws(() => rule({ ...either, requireOneOf: ['tel', 'correo'] }), /forms_one_of_invalid_field:contacto#correo/)
+    assert.throws(() => rule({ ...contacto, requireOneOfText: 'x' }), /forms_one_of_missing_fields:contacto/)
+  })
+
   test('duplicate ids and invalid forms break the build', () => {
     assert.throws(() => buildManifest({ site: 'example.com', forms: [contacto, contacto] }), /forms_duplicate_id:contacto/)
     assert.throws(() => buildManifest({ site: 'example.com', forms: [{ ...contacto, to: ['no-es-correo'] }] }), /forms_manifest_invalid_spec:\*#contacto/)

@@ -14,6 +14,8 @@ export interface Messages {
   // Sent without the script: the text arrived, the file did not.
   fileUnsent: string
   required: string
+  // `requireOneOf` without its own text; `{s}` are the labels.
+  oneOf: string
   email: string
   phone: string
   consent: string
@@ -24,6 +26,8 @@ export interface Messages {
   remove: string
   // Link of the page that answers when the script did not run.
   back: string
+  // Same page, when the visitor has to complete the form.
+  goBack: string
 }
 
 export const messages: Record<string, Messages> = {
@@ -39,6 +43,7 @@ export const messages: Record<string, Messages> = {
     retry: 'Vuelve a intentarlo en unos minutos.',
     fileUnsent: 'El archivo no se ha podido enviar desde este navegador: solo ha llegado su nombre.',
     required: 'Campo obligatorio',
+    oneOf: 'Rellena al menos uno de estos campos: {s}',
     email: 'Correo no válido',
     phone: 'Teléfono no válido',
     consent: 'Acepto la política de privacidad',
@@ -47,7 +52,8 @@ export const messages: Record<string, Messages> = {
     filesSize: 'Los archivos superan el total permitido ({s} MB)',
     fileCount: 'Demasiados archivos (máximo {s})',
     remove: 'Quitar',
-    back: 'Volver a la web'
+    back: 'Volver a la web',
+    goBack: 'Tu mensaje no se ha enviado: vuelve atrás en el navegador, complétalo y envíalo otra vez.'
   },
   en: {
     send: 'Send',
@@ -61,6 +67,7 @@ export const messages: Record<string, Messages> = {
     retry: 'Try again in a few minutes.',
     fileUnsent: 'The file could not be sent from this browser: only its name arrived.',
     required: 'Required field',
+    oneOf: 'Fill in at least one of these fields: {s}',
     email: 'Invalid email',
     phone: 'Invalid phone number',
     consent: 'I accept the privacy policy',
@@ -69,7 +76,8 @@ export const messages: Record<string, Messages> = {
     filesSize: 'Files exceed the allowed total ({s} MB)',
     fileCount: 'Too many files (maximum {s})',
     remove: 'Remove',
-    back: 'Back to the website'
+    back: 'Back to the website',
+    goBack: 'Your message has not been sent: go back in your browser, complete it and send it again.'
   },
   de: {
     send: 'Senden',
@@ -83,6 +91,7 @@ export const messages: Record<string, Messages> = {
     retry: 'Bitte versuchen Sie es in einigen Minuten erneut.',
     fileUnsent: 'Die Datei konnte von diesem Browser nicht gesendet werden: Nur ihr Name ist angekommen.',
     required: 'Pflichtfeld',
+    oneOf: 'Bitte füllen Sie mindestens eines dieser Felder aus: {s}',
     email: 'Ungültige E-Mail-Adresse',
     phone: 'Ungültige Telefonnummer',
     consent: 'Ich akzeptiere die Datenschutzerklärung',
@@ -91,7 +100,8 @@ export const messages: Record<string, Messages> = {
     filesSize: 'Die Dateien überschreiten die erlaubte Gesamtgröße ({s} MB)',
     fileCount: 'Zu viele Dateien (maximal {s})',
     remove: 'Entfernen',
-    back: 'Zurück zur Website'
+    back: 'Zurück zur Website',
+    goBack: 'Ihre Nachricht wurde nicht gesendet: Gehen Sie im Browser zurück, ergänzen Sie sie und senden Sie sie erneut.'
   },
   ca: {
     send: 'Envia',
@@ -105,6 +115,7 @@ export const messages: Record<string, Messages> = {
     retry: 'Torna-ho a provar d’aquí a uns minuts.',
     fileUnsent: 'El fitxer no s’ha pogut enviar des d’aquest navegador: només n’ha arribat el nom.',
     required: 'Camp obligatori',
+    oneOf: 'Omple almenys un d’aquests camps: {s}',
     email: 'Correu no vàlid',
     phone: 'Telèfon no vàlid',
     consent: 'Accepto la política de privacitat',
@@ -113,7 +124,8 @@ export const messages: Record<string, Messages> = {
     filesSize: 'Els fitxers superen el total permès ({s} MB)',
     fileCount: 'Massa fitxers (màxim {s})',
     remove: 'Treu',
-    back: 'Torna al web'
+    back: 'Torna al web',
+    goBack: 'El missatge no s’ha enviat: torna enrere al navegador, completa’l i envia’l un altre cop.'
   },
   fr: {
     send: 'Envoyer',
@@ -127,6 +139,7 @@ export const messages: Record<string, Messages> = {
     retry: 'Réessayez dans quelques minutes.',
     fileUnsent: 'Le fichier n’a pas pu être envoyé depuis ce navigateur : seul son nom est arrivé.',
     required: 'Champ obligatoire',
+    oneOf: 'Remplissez au moins un de ces champs : {s}',
     email: 'E-mail non valide',
     phone: 'Téléphone non valide',
     consent: 'J’accepte la politique de confidentialité',
@@ -135,7 +148,8 @@ export const messages: Record<string, Messages> = {
     filesSize: 'Les fichiers dépassent la taille totale autorisée ({s} Mo)',
     fileCount: 'Trop de fichiers (maximum {s})',
     remove: 'Supprimer',
-    back: 'Retour au site'
+    back: 'Retour au site',
+    goBack: 'Votre message n’a pas été envoyé : revenez en arrière dans le navigateur, complétez-le et renvoyez-le.'
   }
 }
 
