@@ -6,30 +6,61 @@ export interface TaxRule {
   rateBps: number
   // Tax already included in catalog prices that this rule takes out before applying its own mode.
   removeIncludedBps?: number
+  // Why nothing is charged, as the invoice says it. Only in `exempt`, and written by the shop's accountant.
+  note?: string
 }
+
+export interface WeightTier { maxWeightGrams: number, amountMinor: number }
+
+// Price asked to a carrier for each order (carriers.ts).
+export interface CarrierShipping {
+  surchargeMinor: number
+  // What is charged when the carrier does not answer. Without it, or above its last tier, a quote.
+  fallbackTiers?: WeightTier[]
+}
+
 
 export interface ShippingRule {
   tax: TaxRule
   amountMinor?: number
-  weightTiers?: Array<{ maxWeightGrams: number, amountMinor: number }>
+  weightTiers?: WeightTier[]
+  carrier?: CarrierShipping
   maxWeightGrams?: number
   maxUnits?: number
 }
 
-export interface PostalZone {
-  name: string
-  postalPrefixes: string[]
+// What a place asks for besides its price.
+export interface PlaceRule {
   tax: TaxRule
   shipping: ShippingRule
   taxBySku?: Record<string, TaxRule>
+  // Sold without tax to whoever gives a VAT number of another member state that VIES says is valid; the text is the
+  // reason printed on the invoice.
+  businessNote?: string
+  // The courier needs an identity document of the buyer: it is mandatory on Stripe's page.
+  idDocument?: true
 }
 
-export interface DestinationRule {
-  tax: TaxRule
-  shipping: ShippingRule
+export interface PostalZone extends PlaceRule {
+  name: string
+  postalPrefixes: string[]
+}
+
+export interface DestinationRule extends PlaceRule {
   excludedPostalPrefixes: string[]
-  taxBySku?: Record<string, TaxRule>
   zones?: PostalZone[]
+}
+
+// Who carries the parcels whose price is asked for.
+export interface CarrierConfig {
+  provider: 'packlink'
+  // Company of the service, exactly as the carrier names it.
+  company: string
+  // The parcel is taken to an office of theirs; `false`, they pick it up.
+  dropOff: boolean
+  from: Destination
+  // Length, width and height for more than one unit, or for a product without its own.
+  boxCm: number[]
 }
 
 export interface TotalsPolicy {
@@ -124,7 +155,8 @@ export interface Catalog {
     termsRequired: boolean
     sessionSeconds: number
     deliveryRetentionDays: number
-    taxIdCollection: boolean
+    // The cart asks companies for their tax ID and tax address.
+    taxId: boolean
     phoneRequired: boolean
     fields: CheckoutField[]
     totalsPolicy: TotalsPolicy
@@ -132,6 +164,13 @@ export interface Catalog {
   notices: NoticesConfig
   // The panel lets mark the orders whose documents were sent by hand.
   documents: boolean
+  // Where the shop is established, for the sales to the other member states.
+  country?: string
+  carrier?: CarrierConfig
+  // Yearly sales to consumers of other member states from which the shop's taxes change.
+  euSalesLimitMinor?: number
+  // The cart lets a public body say that it needs the invoice through FACe.
+  faceInvoices?: true
   seller?: Seller
   invoices?: InvoicesConfig
   products: CatalogProduct[]
@@ -147,6 +186,9 @@ export interface PostalScope {
   excludedPostalPrefixes: string[]
   includedPostalPrefixes?: string[]
   anyPostalCode?: boolean
+  // The price is of one postal code (order_rates), not of a whole zone.
+  exactPostalCode?: true
+  idDocument?: true
 }
 
 export interface SnapshotItem {
@@ -198,6 +240,9 @@ export interface Totals {
   addedTaxMinor: number
   netMinor: number
   totalMinor: number
+  // Sold without tax to a company of another member state.
+  business?: true
+  exemptNote?: string
   lines: TotalsLine[]
 }
 
@@ -223,6 +268,12 @@ export interface OrderSnapshot extends PricedSnapshot {
   invoicing?: 'own'
   // The buyer asked for the invoice in the cart, in a shop that only sends the ones asked for.
   invoiceRequested?: true
+  faceInvoice?: true
+  // Answers this price was calculated with (`external_quotes`), copied to the order when it is stored.
+  rateId?: string
+  vatId?: string
+  // Proof of the postal code the shipping was asked for, without telling it.
+  postalKey?: string
   // Bought in a test shop: it stays so if the same database is later used by the real one.
   test?: true
   sessionExpiresAt: number
@@ -263,6 +314,7 @@ export interface DeliveryDetails {
   taxIdType: string | null
   recipientPhone: string | null
   deliveryNotes: string | null
+  idDocument: string | null
 }
 
 export interface PaymentTarget {
@@ -301,6 +353,8 @@ export interface ShopEnv extends SiteEnv {
   COMMERCE_NOTIFY_TO?: string
   // For automations: it only reconciles and sends what is pending.
   COMMERCE_ADMIN_TOKEN?: string
+  // API key of the shop's Packlink PRO account. Without it, prices are only asked in the test shop.
+  PACKLINK_API_KEY?: string
   STRIPE_SECRET_KEY?: string
   STRIPE_WEBHOOK_SECRET?: string
 }

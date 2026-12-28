@@ -46,8 +46,10 @@ export const notifyTo = (env: ShopEnv): string[] => (env.COMMERCE_NOTIFY_TO ?? '
 const loadOrder = (db: D1Database, orderId: string) => db.prepare(`
   SELECT o.id, o.fulfillment_status, o.currency, o.amount_total_minor, o.refund_amount_minor, o.payment_intent_id, o.snapshot_json,
     d.buyer_name, d.buyer_email, d.buyer_phone, d.recipient_name, d.address_line1, d.address_line2, d.locality, d.administrative_area,
-    d.postal_code, d.country_code, d.buyer_business_name, d.buyer_tax_id, d.recipient_phone, d.delivery_notes, s.carrier, s.tracking
+    d.postal_code, d.country_code, d.buyer_business_name, d.buyer_tax_id, d.recipient_phone, d.delivery_notes, d.id_document, s.carrier, s.tracking,
+    b.address_json AS billing_address, r.result_json AS rate_json
   FROM orders o LEFT JOIN order_delivery_details d ON d.order_id = o.id LEFT JOIN order_shipments s ON s.order_id = o.id
+    LEFT JOIN order_billing b ON b.order_id = o.id LEFT JOIN order_rates r ON r.order_id = o.id
   WHERE o.id = ?
 `).bind(orderId).first<NoticeOrder>()
 

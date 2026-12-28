@@ -77,9 +77,9 @@ export async function issueInvoice (db: D1Database, { invoices: config }: OwnInv
 const loadOrder = (db: D1Database, orderId: string) => db.prepare(`
   SELECT o.id, o.snapshot_json, o.amount_total_minor, o.payment_status, o.updated_at,
     d.buyer_name, d.buyer_email, d.recipient_name, d.buyer_business_name, d.buyer_tax_id, d.address_line1, d.address_line2,
-    d.postal_code, d.locality, d.administrative_area, d.country_code,
+    d.postal_code, d.locality, d.administrative_area, d.country_code, b.address_json AS billing_address,
     (SELECT MIN(created_at) FROM outbox WHERE event_key >= o.id || ':payment.' AND event_key < o.id || ':payment/') AS paid_at
-  FROM orders o LEFT JOIN order_delivery_details d ON d.order_id = o.id WHERE o.id = ?
+  FROM orders o LEFT JOIN order_delivery_details d ON d.order_id = o.id LEFT JOIN order_billing b ON b.order_id = o.id WHERE o.id = ?
 `).bind(orderId).first<InvoiceOrder & { payment_status: string, updated_at: number, paid_at: number | null }>()
 
 // The invoice of a paid order: the one it has, or a new one.

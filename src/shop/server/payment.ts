@@ -4,10 +4,11 @@ import { ShopError } from './http.ts'
 import { paymentPageText, supportedLocale } from './messages.ts'
 import { assertSession } from './orders.ts'
 import { SESSION_ID, parseCheckoutSession, stripeRequest } from './stripe.ts'
+import { writtenPostalCode } from './totals.ts'
 
-// What Stripe is asked to charge, line by line. Everything comes from the stored order, so repeating the
-// request sends the same bytes and Stripe answers with the same payment page.
-export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: string): URLSearchParams {
+// What Stripe is asked to charge, line by line. Everything comes from the stored order (and its postal code, which
+// was checked against it), so repeating the request sends the same bytes and Stripe answers with the same page.
+export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: string, postalCode = ''): URLSearchParams {
   const { totals, orderId } = snapshot
   const form = new URLSearchParams()
   const locale = supportedLocale(snapshot.locale)
@@ -45,13 +46,13 @@ export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: 
     form.set(`${prefix}[fixed_amount][amount]`, String(totals.shippingBaseMinor))
     form.set(`${prefix}[fixed_amount][currency]`, snapshot.currency)
   }
-  const { taxIdCollection, phoneRequired, fields } = catalog.checkout
-  if (taxIdCollection) form.set('tax_id_collection[enabled]', 'true')
-  if (phoneRequired) {
-    // Stripe makes it mandatory; the message says why it is asked.
-    form.set('phone_number_collection[enabled]', 'true')
-    form.set('custom_text[shipping_address][message]', labels.phoneNote)
-  }
+  const { phoneRequired, fields } = catalog.checkout
+  const { country, exactPostalCode, idDocument } = totals.destination
+  // Tax IDs are not asked here: they change the price, so the cart does it.
+  if (phoneRequired) form.set('phone_number_collection[enabled]', 'true')
+  // Why the phone is mandatory, and which postal code the price is for.
+  const notes = [...(exactPostalCode ? [labels.postalNote.replace('{postal}', writtenPostalCode(country, postalCode))] : []), ...(phoneRequired ? [labels.phoneNote] : [])]
+  if (notes.length) form.set('custom_text[shipping_address][message]', notes.join(' '))
   // The keys are the ones delivery.ts reads.
   fields.forEach((field, index) => {
     const prefix = `custom_fields[${index}]`
@@ -63,14 +64,23 @@ export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: 
     form.set(`${prefix}[optional]`, 'true')
     form.set(`${prefix}[text][maximum_length]`, phone ? '40' : '255')
   })
+  if (idDocument) {
+    const prefix = `custom_fields[${fields.length}]`
+    form.set(`${prefix}[key]`, 'iddocument')
+    form.set(`${prefix}[label][type]`, 'custom')
+    form.set(`${prefix}[label][custom]`, labels.idDocument)
+    form.set(`${prefix}[type]`, 'text')
+    form.set(`${prefix}[text][minimum_length]`, '8')
+    form.set(`${prefix}[text][maximum_length]`, '20')
+  }
   return form
 }
 
-export async function createSession (env: ShopEnv, catalog: Catalog, snapshot: OrderSnapshot, origin: string): Promise<CheckoutSession> {
+export async function createSession (env: ShopEnv, catalog: Catalog, snapshot: OrderSnapshot, origin: string, postalCode: string): Promise<CheckoutSession> {
   if (snapshot.totals.totalMinor !== snapshot.totalMinor) throw new ShopError('order_totals_unavailable', 503)
   const payload = await stripeRequest(env, '/checkout/sessions', {
     method: 'POST',
-    form: sessionForm(catalog, snapshot, origin),
+    form: sessionForm(catalog, snapshot, origin, postalCode),
     // One order, one payment: two clicks or a retry after a cut get the same page.
     idempotencyKey: `commerce_${snapshot.orderId}`
   })

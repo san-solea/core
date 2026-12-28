@@ -32,6 +32,8 @@ export interface InvoiceOrder {
   locality: string | null
   administrative_area: string | null
   country_code: string | null
+  // Tax address written in the cart, as JSON.
+  billing_address?: string | null
 }
 
 const taxKey = (group: { mode: string, rateBps: number }) => `${group.mode}:${group.rateBps}`
@@ -91,7 +93,7 @@ export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = is
   const sum = taxes.reduce((total, group) => total + group.baseMinor + group.taxMinor, 0)
   if (sum !== totals.totalMinor || sum !== order.amount_total_minor) throw new InvoiceError('invoice_total_mismatch')
   const modes = new Set(entries.map(entry => entry.taxMode))
-  // A company gave its tax ID when paying: the invoice is in its name.
+  // A company gave its tax ID when buying: the invoice is in its name and with its tax address.
   const taxId = order.buyer_tax_id || null
   const data: InvoiceData = {
     version: 1,
@@ -104,7 +106,7 @@ export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = is
     seller,
     customer: {
       name: (taxId && order.buyer_business_name) || order.buyer_name || order.recipient_name || order.buyer_email || '',
-      address: [
+      address: taxId && order.billing_address ? JSON.parse(order.billing_address) as string[] : [
         order.address_line1,
         order.address_line2,
         [order.postal_code, order.locality].filter(Boolean).join(' '),
@@ -120,7 +122,8 @@ export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = is
     totalMinor: totals.totalMinor,
     pricesIncludeTax: modes.size === 1 && modes.has('inclusive') ? true : modes.size === 1 && modes.has('exclusive') ? false : null,
     paymentText: config.paymentText === null ? null : config.paymentText ?? labels.paid,
-    exemptNote: modes.has('exempt') && config.exemptNote ? config.exemptNote : null,
+    // The one of the rule the sale was made with; the shop's general one if it had none.
+    exemptNote: modes.has('exempt') ? totals.exemptNote ?? config.exemptNote ?? null : null,
     footer: config.footer || null
   }
   return taxId ? withNetPrices(data) : data

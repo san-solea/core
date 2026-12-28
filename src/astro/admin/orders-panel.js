@@ -32,12 +32,17 @@ const T = {
     shipNote: 'Al guardarlo, el comprador recibe un correo con estos datos.', saveShip: 'Guardar y avisar', editTracking: 'Corregir el seguimiento', saveTracking: 'Guardar', trackingNote: 'Se corrige aquí. El comprador no recibe otro correo.',
     cancel: 'Cancelar pedido', cancelForm: 'Dejar de editar', cancelConfirm: '¿Cancelar este pedido? Sus unidades vuelven a estar a la venta.', cancelUnpaid: 'Cerrar el pago', cancelUnpaidConfirm: '¿Cerrar la página de pago? El comprador ya no podrá pagar este pedido.',
     review: 'Está bien, prepararlo', sync: 'Preguntar a Stripe',
-    reviewStock: 'Este pedido está pagado y espera tu decisión: la dirección queda fuera de la zona con la que se calculó el envío, no quedaban unidades o se devolvió una parte desde Stripe. Si puedes servirlo, sigue adelante; si no, devuelve el dinero.',
+    reviewStock: 'Este pedido está pagado y espera tu decisión: la dirección no es la que se usó para calcular el envío, no quedaban unidades o se devolvió una parte desde Stripe. Si puedes servirlo, sigue adelante; si no, devuelve el dinero.',
     awaiting: 'Está pagado, pero no ha llegado la dirección de envío.',
     unpaidOrder: 'Este pago no se terminó. No hay que preparar nada.',
     delivery: 'Entrega', contact: 'Contacto', copy: 'Copiar dirección', copied: 'Copiada', erased: 'Los datos del comprador se borraron al pasar su plazo de conservación.', noDelivery: 'Todavía no hay datos de entrega.',
     recipientPhone: 'Teléfono de entrega', notes: 'Indicaciones', taxId: 'NIF', shipping: 'Envío', tax: 'IVA', taxIncluded: 'IVA incluido', refunded: 'Devuelto', weight: 'Peso', each: 'c/u',
     shipment: 'Seguimiento', shippedOn: 'Enviado',
+    idDocument: 'DNI, NIE o NIF', idDocumentWrong: 'Falta el DNI, NIE o NIF, o no es correcto. Pídeselo al comprador antes de enviar: lo exige la aduana.',
+    company: 'Empresa', fiscalAddressShort: 'Dirección fiscal', vatCheck: 'NIF-IVA comprobado', vatReference: 'Justificante', vatNoReference: 'sin número', vatName: 'En VIES consta',
+    face: 'Pide la factura por FACe. Se presenta a mano: pídele los códigos DIR3 si no los ha dado.',
+    rate: 'Tarifa del envío', rateCost: amount => `${amount} sin IVA`, rateFor: code => `calculada para el ${code}`, rateReserve: 'El transportista no dio su precio y se cobró la tarifa de reserva. Mira cuánto cuesta el envío antes de contratarlo.', rateElsewhere: (asked, given) => `El envío se calculó para el código postal ${asked} y la dirección tiene el ${given}.`,
+    euSales: (year, amount, limit, percent) => `Ventas con IVA al resto de la UE en ${year}, sin contar el impuesto: ${amount} de ${limit} (${percent} %).`, euSalesNear: 'Habla ya con tu gestoría: al pasar el límite cambia el IVA que hay que cobrar, y la tienda no lo cambia sola.', euSalesBefore: year => `En ${year} se pasó el límite: confirma con tu gestoría qué IVA toca este año.`,
     refund: 'Devolver dinero', refundForm: 'Qué se devuelve', refundAll: 'Todo', refundNothing: 'Elige qué se devuelve.', reason: 'Motivo (solo lo ves tú)',
     refundUnits: 'Las unidades vuelven a estar a la venta.', refundUnitsShipped: 'Ya se envió: si los artículos vuelven, súmalos en Existencias.', refundCancels: 'El pedido quedará cancelado.', refundLoose: 'Ya se devolvió una parte desde Stripe, así que el resto solo se puede devolver entero.',
     refundButton: amount => `Devolver ${amount}`, refundConfirm: amount => `¿Devolver ${amount} al comprador? No se puede deshacer.`, refundDone: amount => `Se han devuelto ${amount}.`,
@@ -71,12 +76,17 @@ const T = {
     shipNote: 'The buyer receives a mail with these details when you save.', saveShip: 'Save and notify', editTracking: 'Correct the tracking', saveTracking: 'Save', trackingNote: 'It is corrected here. The buyer gets no other mail.',
     cancel: 'Cancel order', cancelForm: 'Stop editing', cancelConfirm: 'Cancel this order? Its units go back on sale.', cancelUnpaid: 'Close the payment', cancelUnpaidConfirm: 'Close the payment page? The buyer will no longer be able to pay this order.',
     review: 'It is fine, prepare it', sync: 'Ask Stripe',
-    reviewStock: 'This order is paid and waits for you: the address is outside the area its shipping was calculated for, there were no units left, or part was refunded from Stripe. If you can serve it, go on; if not, return the money.',
+    reviewStock: 'This order is paid and waits for you: the address is not the one its shipping was calculated for, there were no units left, or part was refunded from Stripe. If you can serve it, go on; if not, return the money.',
     awaiting: 'It is paid, but the shipping address has not arrived.',
     unpaidOrder: 'This payment was not finished. There is nothing to prepare.',
     delivery: 'Delivery', contact: 'Contact', copy: 'Copy address', copied: 'Copied', erased: 'The details of the buyer were erased when their time passed.', noDelivery: 'No delivery details yet.',
     recipientPhone: 'Delivery phone', notes: 'Notes', taxId: 'Tax ID', shipping: 'Shipping', tax: 'VAT', taxIncluded: 'VAT included', refunded: 'Refunded', weight: 'Weight', each: 'each',
     shipment: 'Tracking', shippedOn: 'Shipped',
+    idDocument: 'DNI, NIE or NIF', idDocumentWrong: 'The DNI, NIE or NIF is missing or wrong. Ask the buyer before shipping: customs require it.',
+    company: 'Company', fiscalAddressShort: 'Tax address', vatCheck: 'VAT number checked', vatReference: 'Reference', vatNoReference: 'no number', vatName: 'Name in VIES',
+    face: 'Needs the invoice through FACe. It is sent by hand: ask for the DIR3 codes if they are missing.',
+    rate: 'Shipping rate', rateCost: amount => `${amount} without VAT`, rateFor: code => `worked out for ${code}`, rateReserve: 'The carrier gave no price and the fallback rate was charged. Check what the shipping costs before booking it.', rateElsewhere: (asked, given) => `Shipping was calculated for postcode ${asked} and the address has ${given}.`,
+    euSales: (year, amount, limit, percent) => `Sales with VAT to the rest of the EU in ${year}, without the tax: ${amount} of ${limit} (${percent}%).`, euSalesNear: 'Talk to your accountant now: over the limit the VAT to charge changes, and the shop does not change it by itself.', euSalesBefore: year => `The limit was passed in ${year}: confirm with your accountant which VAT applies this year.`,
     refund: 'Return money', refundForm: 'What is returned', refundAll: 'Everything', refundNothing: 'Choose what is returned.', reason: 'Reason (only you see it)',
     refundUnits: 'The units go back on sale.', refundUnitsShipped: 'Already shipped: if the items come back, add them in Stock.', refundCancels: 'The order will be cancelled.', refundLoose: 'Part was already returned from Stripe, so the rest can only be returned whole.',
     refundButton: amount => `Return ${amount}`, refundConfirm: amount => `Return ${amount} to the buyer? This cannot be undone.`, refundDone: amount => `${amount} returned.`,
@@ -125,6 +135,7 @@ const EXPORT_MAX = 5000
 const app = document.getElementById('app')
 const state = {
   tab: 'orders', view: 'todo', query: '', orders: null, cursor: null, meta: null, stock: null, stockDrafts: {},
+  euSales: null,
   selected: null, detail: null, form: null, busy: false, message: null, notice: null, copied: false
 }
 const scrolls = new Map()
@@ -269,6 +280,8 @@ async function load ({ more = false } = {}) {
       state.orders = more ? [...state.orders, ...orders.filter(order => !state.orders.some(known => known.id === order.id))] : orders
       state.cursor = cursor
       state.meta = meta
+      // Once, and with «Refresh»: it reads the orders of the whole year.
+      if (meta.eu_sales && !state.euSales) api('eu-sales').then(sales => { state.euSales = sales; render() }).catch(() => {})
       if (detail !== undefined) {
         state.detail = detail?.order ?? null
         if (!detail) state.selected = null
@@ -369,7 +382,36 @@ function toolbar () {
         load()
       }
     }, tab === 'orders' ? T.title : T.stock))) : null,
-    h('button', { type: 'button', class: 'button icon-button refresh', title: T.refresh, 'aria-label': T.refresh, disabled: state.busy, onclick: () => { clearMessages(); load() } }, icon('refresh'), h('span', { class: 'spinner busy-indicator', 'aria-hidden': 'true' })))
+    h('button', { type: 'button', class: 'button icon-button refresh', title: T.refresh, 'aria-label': T.refresh, disabled: state.busy, onclick: () => { clearMessages(); state.euSales = null; load() } }, icon('refresh'), h('span', { class: 'spinner busy-indicator', 'aria-hidden': 'true' })))
+}
+
+// How much of the yearly limit is used. It is always there, and stands out from 80 %.
+function euSalesBanner () {
+  const sales = state.euSales
+  if (!sales || state.tab !== 'orders') return null
+  const share = sales.current_minor / sales.limit_minor
+  const near = share >= 0.8
+  const before = sales.previous_minor > sales.limit_minor
+  const amount = minor => money(minor, sales.currency, sales.minor_unit)
+  return h('p', { class: near || before ? 'alert alert-warning' : 'alert' }, [
+    T.euSales(sales.year, amount(sales.current_minor), amount(sales.limit_minor), Math.floor(share * 100)),
+    near ? T.euSalesNear : null,
+    before ? T.euSalesBefore(sales.year - 1) : null
+  ].filter(Boolean).join(' '))
+}
+
+// What is out of the ordinary and somebody has to attend before sending the order.
+function warnings (order) {
+  const { rate, delivery } = order
+  const paid = PAID.includes(order.payment_status) && !['shipped', 'cancelled'].includes(order.fulfillment_status)
+  if (!paid) return []
+  const given = delivery?.postal_code
+  return [
+    rate?.postal_code && given && rate.postal_code !== given ? T.rateElsewhere(rate.postal_code, given) : null,
+    rate?.status === 'failed' ? T.rateReserve : null,
+    order.id_document && delivery && !order.id_document.ok ? T.idDocumentWrong : null,
+    order.face_invoice ? T.face : null
+  ].filter(Boolean).map(text => h('p', { class: 'alert alert-warning' }, text))
 }
 
 function banners () {
@@ -377,6 +419,7 @@ function banners () {
   const waiting = held.total - held.doubtful
   return [
     test ? h('p', { class: 'alert' }, T.test) : null,
+    euSalesBanner(),
     held.total && state.tab === 'orders'
       ? h('div', { class: 'alert alert-warning alert-dismissible' },
         h('span', {}, [waiting ? T.held(waiting) : null, held.doubtful ? T.heldDoubtful(held.doubtful) : null].filter(Boolean).join(' ')),
@@ -472,6 +515,23 @@ function lines (order) {
     weight ? row(T.weight, kilos(weight), 'muted') : null))
 }
 
+// What the carrier asked for this parcel, to compare it when booking.
+function rateLine ({ rate, currency }) {
+  if (rate?.status !== 'ok') return null
+  return h('p', { class: 'muted small' }, `${T.rate}: ${[rate.service, T.rateCost(money(rate.netMinor, currency)), rate.postal_code ? T.rateFor(rate.postal_code) : null].filter(Boolean).join(' · ')}`)
+}
+
+function companyPane ({ company, vat_check: check, delivery }) {
+  if (!company && !check) return null
+  return [h('h3', {}, T.company), h('dl', { class: 'fields' },
+    field(T.taxId, company?.tax_id ?? check?.tax_id ?? delivery?.buyer_tax_id),
+    company ? field(T.fiscalName, company.name) : [],
+    company ? field(T.fiscalAddressShort, company.address.join(', ')) : [],
+    check ? field(T.vatCheck, dateText(check.checked_at)) : [],
+    check ? field(T.vatReference, check.request_identifier ?? T.vatNoReference) : [],
+    check?.name ? field(T.vatName, [check.name, check.address].filter(Boolean).join(', ')) : [])]
+}
+
 function deliveryPane (order) {
   const { delivery } = order
   if (!delivery) return h('p', { class: 'muted' }, ['shipped', 'cancelled'].includes(order.fulfillment_status) ? T.erased : T.noDelivery)
@@ -488,7 +548,8 @@ function deliveryPane (order) {
       field(T.recipientPhone, delivery.recipient_phone, delivery.recipient_phone && `tel:${delivery.recipient_phone.replace(/[^\d+]/g, '')}`),
       field(T.notes, delivery.delivery_notes),
       field(T.contact, [delivery.buyer_name, delivery.buyer_business_name].filter(Boolean).join(' · ')),
-      field(T.taxId, delivery.buyer_tax_id),
+      order.company ? [] : field(T.taxId, delivery.buyer_tax_id),
+      field(T.idDocument, delivery.id_document),
       delivery.buyer_email ? [h('dt', {}, 'Email'), h('dd', {}, h('a', { href: `mailto:${delivery.buyer_email}` }, delivery.buyer_email))] : [],
       delivery.buyer_phone ? [h('dt', {}, 'Tel.'), h('dd', {}, h('a', { href: `tel:${delivery.buyer_phone.replace(/[^\d+]/g, '')}` }, delivery.buyer_phone))] : [])
   ]
@@ -721,11 +782,14 @@ function detailPane () {
       h('h2', { tabindex: -1 }, `${T.order} ${shortId(order.id)}`),
       h('button', { type: 'button', class: 'button icon-button close', 'aria-label': T.close, onclick: () => select(null) }, icon('close'))),
     h('p', { class: 'chips' }, chips(order), h('span', { class: 'muted small' }, `${T.placed}: ${dateText(order.created_at)}`)),
+    warnings(order),
     nextStep(order),
     h('h3', {}, T.items),
     lines(order),
+    rateLine(order),
     h('h3', {}, T.delivery),
     deliveryPane(order),
+    companyPane(order),
     shipment ? [h('h3', {}, T.shipment), h('dl', { class: 'fields' }, field(T.shippedOn, dateText(shipment.shipped_at)), field(T.carrier, shipment.carrier), field(T.shipment, shipment.tracking, isUrl(shipment.tracking) ? shipment.tracking : null))] : null,
     refundsPane(order),
     invoicesPane(order),

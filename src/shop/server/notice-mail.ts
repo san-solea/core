@@ -1,5 +1,6 @@
 import { escapeHtml } from '../../server/forms/render.ts'
 import type { Catalog, NoticeKind, OrderSnapshot } from '../types.ts'
+import { validTaxId } from './fiscal-buyer.ts'
 import { invoiceNumber } from './invoice-pdf.ts'
 import type { InvoiceData, InvoiceRow } from './invoice-pdf.ts'
 import { formatMoney } from './money.ts'
@@ -30,6 +31,9 @@ export interface NoticeOrder {
   buyer_tax_id: string | null
   recipient_phone: string | null
   delivery_notes: string | null
+  id_document: string | null
+  billing_address: string | null
+  rate_json: string | null
   carrier: string | null
   tracking: string | null
 }
@@ -146,12 +150,21 @@ export function merchantNotice (type: string, order: NoticeOrder, catalog: Catal
   const [subject, explain] = m.events[type]
   // Only to prepare the order: a refund does not need the address again.
   const full = catalog.notices.merchant === 'full' && !['payment.partially_refunded', 'payment.refunded'].includes(type)
+  // What has to be done by hand with this order, before sending it.
+  const todo = full || catalog.notices.merchant === 'summary' && !type.includes('refund')
+    ? [
+        ...(order.rate_json && JSON.parse(order.rate_json).status === 'failed' ? [m.reserve] : []),
+        ...(snapshot.totals?.destination.idDocument && !(order.id_document && validTaxId(order.id_document)) ? [m.wrongDocument] : []),
+        ...(snapshot.faceInvoice ? [m.face] : [])
+      ]
+    : []
   const panel = `${catalog.origin}/admin/orders/#${order.id}`
   return compose(`${subject} ${shortId(order.id)} · ${site}`, [
     { text: explain },
+    ...todo.map(text => ({ text })),
     { rows: amounts(order, snapshot, language, labels) },
     ...(full
-      ? [{ title: m.buyer, rows: [[m.name, order.buyer_name], [m.company, order.buyer_business_name], [m.taxId, order.buyer_tax_id], [m.email, order.buyer_email], [m.phone, order.buyer_phone], [labels.shipTo, order.address_line1 ? address(order) : null], [m.recipientPhone, order.recipient_phone], [m.notes, order.delivery_notes]] as Row[] }]
+      ? [{ title: m.buyer, rows: [[m.name, order.buyer_name], [m.company, order.buyer_business_name], [m.taxId, order.buyer_tax_id], [m.taxAddress, order.billing_address && (JSON.parse(order.billing_address) as string[]).join('\n')], [m.email, order.buyer_email], [m.phone, order.buyer_phone], [labels.shipTo, order.address_line1 ? address(order) : null], [m.recipientPhone, order.recipient_phone], [m.idDocument, order.id_document], [m.notes, order.delivery_notes]] as Row[] }]
       : [{ rows: [[m.place, [order.postal_code, order.country_code].filter(Boolean).join(' · ')]] as Row[] }, { text: m.noDetails }]),
     { rows: [[m.payment, order.payment_intent_id], [labels.order, m.panel, panel]] }
   ])

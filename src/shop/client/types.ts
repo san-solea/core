@@ -16,6 +16,12 @@ export interface Storefront {
   termsRequired: boolean
   // The shop only sends the invoice to whoever asks for it: the cart shows its box.
   invoiceOnRequest: boolean
+  // It asks companies for their tax ID, name and tax address.
+  taxId: boolean
+  // Countries where a company with a valid VAT number of another member state pays no tax.
+  businessCountries: string[]
+  // A public body can say that it needs the invoice through FACe.
+  faceInvoices: boolean
   legalVersion: string
   products: StorefrontProduct[]
 }
@@ -31,5 +37,9 @@ export interface PublicQuote {
   tax_minor: number
   added_tax_minor: number
   removed_tax_minor?: number
+  // Sold without tax to a company of another member state.
+  business?: true
+  // What VIES said of the tax ID, when the price depends on it.
+  tax_id?: 'valid' | 'invalid' | 'unavailable'
   total_minor: number
 }

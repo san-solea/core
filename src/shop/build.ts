@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
-import type { DriveFolderDefinition, InvoicesDefinition, NoticeTextDefinition, NoticesDefinition, SellerDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition } from './index.ts'
+import type { CarrierDefinition, DriveFolderDefinition, InvoicesDefinition, NoticeTextDefinition, NoticesDefinition, SellerDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition, WeightTierDefinition, ZoneDefinition } from './index.ts'
 import { assertCatalog } from './server/catalog.ts'
 import { escapeHtml } from '../server/forms/render.ts'
 import { LOCALES } from './server/messages.ts'
@@ -12,8 +12,8 @@ import { svgToPdf } from './svg-pdf.ts'
 import { MAX_ORDER_MINOR, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './server/limits.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './server/stripe.ts'
 import { TIME_ZONES } from './server/time-zones.ts'
-import { POSTAL_CODE_FORMATS, assertTotalsPolicy } from './server/totals.ts'
-import type { Catalog, CatalogProduct, CheckoutField, DestinationRule, DriveFolder, InvoiceBranding, InvoiceSeries, InvoicesConfig, NoticeKind, NoticeText, NoticesConfig, PostalZone, Seller, ShippingRule, TaxRule } from './types.ts'
+import { POSTAL_CODE_FORMATS, assertTotalsPolicy, normalizePostalCode } from './server/totals.ts'
+import type { CarrierConfig, Catalog, CatalogProduct, CheckoutField, DestinationRule, DriveFolder, InvoiceBranding, InvoiceSeries, InvoicesConfig, NoticeKind, NoticeText, NoticesConfig, PlaceRule, PostalZone, Seller, ShippingRule, TaxRule, WeightTier } from './types.ts'
 
 // Turns `src/shop.ts` and the product files into the catalog the Worker carries. It runs in the build, so a
 // mistake stops the publication and says where it is; the Worker receives only checked data.
@@ -59,31 +59,44 @@ function keys (value: unknown, allowed: string[], where: string): Record<string,
 }
 
 function tax (value: TaxDefinition, where: string): TaxRule {
-  keys(value, ['mode', 'ratePercent', 'removeIncludedPercent'], where)
+  keys(value, ['mode', 'ratePercent', 'removeIncludedPercent', 'note'], where)
   if (!['inclusive', 'exclusive', 'exempt'].includes(value.mode)) fail(`${where}.mode`, 'es inclusive, exclusive o exempt')
   if (value.mode === 'exempt' && value.ratePercent) fail(`${where}.ratePercent`, 'una zona exenta no lleva tipo')
   if (value.mode !== 'exempt' && value.ratePercent === undefined) fail(`${where}.ratePercent`, 'falta el tipo')
+  if (value.mode !== 'exempt' && value.note !== undefined) fail(`${where}.note`, 'es el motivo de la exención: solo vale con exempt')
   if (value.mode === 'inclusive' && value.removeIncludedPercent !== undefined) fail(`${where}.removeIncludedPercent`, 'solo vale con exclusive o exempt')
   return {
     mode: value.mode,
     rateBps: value.mode === 'exempt' ? 0 : toUnits(value.ratePercent, 2, `${where}.ratePercent`, 10000),
-    ...(value.removeIncludedPercent === undefined ? {} : { removeIncludedBps: toUnits(value.removeIncludedPercent, 2, `${where}.removeIncludedPercent`, 10000) })
+    ...(value.removeIncludedPercent === undefined ? {} : { removeIncludedBps: toUnits(value.removeIncludedPercent, 2, `${where}.removeIncludedPercent`, 10000) }),
+    ...(value.note === undefined ? {} : { note: text(value.note, 300, `${where}.note`) })
   }
 }
 
+function weightTiers (value: WeightTierDefinition[], minorUnit: number, where: string): WeightTier[] {
+  if (!Array.isArray(value) || !value.length || value.length > 20) fail(where, 'entre 1 y 20 tramos')
+  const tiers = value.map((tier, index) => {
+    const at = `${where}[${index}]`
+    keys(tier, ['upToKg', 'amount'], at)
+    return { maxWeightGrams: toUnits(tier.upToKg, 3, `${at}.upToKg`, MAX_WEIGHT_GRAMS), amountMinor: toUnits(tier.amount, minorUnit, `${at}.amount`) }
+  })
+  tiers.forEach((tier, index) => { if (tier.maxWeightGrams <= (tiers[index - 1]?.maxWeightGrams ?? 0)) fail(`${where}[${index}]`, 'van de menos a más peso') })
+  return tiers
+}
+
 function shipping (value: ShippingDefinition, minorUnit: number, where: string): ShippingRule {
-  keys(value, ['tax', 'amount', 'tiers', 'maxKg', 'maxUnits'], where)
-  if ((value.amount === undefined) === (value.tiers === undefined)) fail(where, 'lleva `amount` (un importe) o `tiers` (tramos de peso), uno de los dos')
+  keys(value, ['tax', 'amount', 'tiers', 'carrier', 'maxKg', 'maxUnits'], where)
+  if ([value.amount, value.tiers, value.carrier].filter(entry => entry !== undefined).length !== 1) fail(where, 'lleva `amount` (un importe), `tiers` (tramos de peso) o `carrier` (el precio del transportista), uno de los tres')
   if (value.tiers && value.maxKg !== undefined) fail(`${where}.maxKg`, 'con tramos, el límite es el último tramo')
   const rule: ShippingRule = { tax: tax(value.tax, `${where}.tax`) }
-  if (value.tiers) {
-    if (!Array.isArray(value.tiers) || !value.tiers.length || value.tiers.length > 20) fail(`${where}.tiers`, 'entre 1 y 20 tramos')
-    rule.weightTiers = value.tiers.map((tier, index) => {
-      const at = `${where}.tiers[${index}]`
-      keys(tier, ['upToKg', 'amount'], at)
-      return { maxWeightGrams: toUnits(tier.upToKg, 3, `${at}.upToKg`, MAX_WEIGHT_GRAMS), amountMinor: toUnits(tier.amount, minorUnit, `${at}.amount`) }
-    })
-    rule.weightTiers.forEach((tier, index, all) => { if (tier.maxWeightGrams <= (all[index - 1]?.maxWeightGrams ?? 0)) fail(`${where}.tiers[${index}]`, 'van de menos a más peso') })
+  if (value.tiers) rule.weightTiers = weightTiers(value.tiers, minorUnit, `${where}.tiers`)
+  else if (value.carrier) {
+    const { surcharge = 0, fallback } = keys(value.carrier, ['surcharge', 'fallback'], `${where}.carrier`) as NonNullable<ShippingDefinition['carrier']>
+    const at = `${where}.carrier.fallback`
+    rule.carrier = {
+      surchargeMinor: toUnits(surcharge, minorUnit, `${where}.carrier.surcharge`),
+      ...(fallback === undefined ? {} : { fallbackTiers: Array.isArray(fallback) ? weightTiers(fallback, minorUnit, at) : [{ maxWeightGrams: MAX_WEIGHT_GRAMS, amountMinor: toUnits(fallback, minorUnit, at) }] })
+    }
   } else rule.amountMinor = toUnits(value.amount, minorUnit, `${where}.amount`)
   if (value.maxKg !== undefined) rule.maxWeightGrams = toUnits(value.maxKg, 3, `${where}.maxKg`, MAX_WEIGHT_GRAMS)
   if (value.maxUnits !== undefined) {
@@ -270,14 +283,40 @@ function invoicesOf (value: InvoicesDefinition | undefined, { countries, origin,
   }
 }
 
-const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'destinations', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'seller', 'invoices', 'products']
+const PLACE_KEYS = ['tax', 'shipping', 'taxClasses', 'business', 'idDocument']
+
+// What a country and a zone have in common.
+function place (value: Omit<ZoneDefinition, 'name' | 'postalPrefixes'>, rated: Rated[], minorUnit: number, where: string): PlaceRule {
+  if (value.idDocument !== undefined && typeof value.idDocument !== 'boolean') fail(`${where}.idDocument`, 'es true o false')
+  if (value.business !== undefined) keys(value.business, ['exemptNote'], `${where}.business`)
+  return {
+    tax: tax(value.tax, `${where}.tax`),
+    shipping: shipping(value.shipping, minorUnit, `${where}.shipping`),
+    ...taxBySku(value.taxClasses, rated, where),
+    ...(value.business ? { businessNote: text(value.business.exemptNote, 300, `${where}.business.exemptNote`) } : {}),
+    ...(value.idDocument ? { idDocument: true as const } : {})
+  }
+}
+
+function carrierOf (value: CarrierDefinition | undefined, where: string): CarrierConfig | undefined {
+  if (value === undefined) return undefined
+  keys(value, ['provider', 'company', 'dropOff', 'from', 'boxCm'], where)
+  if (value.provider !== 'packlink') fail(`${where}.provider`, 'admite packlink')
+  if (value.dropOff !== undefined && typeof value.dropOff !== 'boolean') fail(`${where}.dropOff`, 'es true o false')
+  keys(value.from, ['country', 'postalCode'], `${where}.from`)
+  const postalCode = normalizePostalCode(value.from.country, value.from.postalCode) ?? fail(`${where}.from`, "es el país y el código postal de donde salen los paquetes ({ country: 'ES', postalCode: '28001' })")
+  if (!Array.isArray(value.boxCm) || value.boxCm.length !== 3 || value.boxCm.some(side => typeof side !== 'number' || !(side > 0 && side <= 300))) fail(`${where}.boxCm`, 'son largo, ancho y alto en centímetros: [40, 30, 15]')
+  return { provider: value.provider, company: text(value.company, 60, `${where}.company`), dropOff: value.dropOff !== false, from: { country: value.from.country, postalCode }, boxCm: [...value.boxCm] }
+}
+
+const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'country', 'destinations', 'carrier', 'euSalesLimit', 'faceInvoices', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'seller', 'invoices', 'products']
 
 export function compileShop ({ shop, products: files, origin, defaultLocale, root = '.' }: ShopSource): Catalog {
   const at = (field: string) => `src/shop.ts: ${field}`
   keys(shop, SHOP_KEYS, 'src/shop.ts')
   if (typeof shop.currency !== 'string' || !/^[a-z]{3}$/.test(shop.currency)) fail(at('currency'), "es el código de la moneda en minúsculas ('eur')")
   for (const field of ['version', 'legalVersion'] as const) if (typeof shop[field] !== 'string' || !VERSION.test(shop[field])) fail(at(field), 'falta o tiene caracteres que no valen (letras, cifras, punto y guiones)')
-  for (const flag of ['terms', 'taxId', 'phone', 'documents'] as const) if (shop[flag] !== undefined && typeof shop[flag] !== 'boolean') fail(at(flag), 'es true o false')
+  for (const flag of ['terms', 'taxId', 'phone', 'documents', 'faceInvoices'] as const) if (shop[flag] !== undefined && typeof shop[flag] !== 'boolean') fail(at(flag), 'es true o false')
   const minorUnit = new Intl.NumberFormat('en', { style: 'currency', currency: shop.currency }).resolvedOptions().maximumFractionDigits ?? 2
   const minutes = shop.sessionMinutes ?? DEFAULT_SESSION_MINUTES
   if (!Number.isInteger(minutes) || minutes * 60 < SESSION_MIN_SECONDS || minutes * 60 > SESSION_MAX_SECONDS) fail(at('sessionMinutes'), 'entre 30 y 1440')
@@ -303,13 +342,13 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
   const destinations = Object.fromEntries(Object.entries(shop.destinations).map(([country, value]): [string, DestinationRule] => {
     const where = at(`destinations.${country}`)
     if (!Object.hasOwn(POSTAL_CODE_FORMATS, country)) fail(where, `no se puede vender a este país: ${Object.keys(POSTAL_CODE_FORMATS).join(', ')}`)
-    keys(value, ['tax', 'shipping', 'taxClasses', 'excludedPostalPrefixes', 'zones'], where)
+    keys(value, [...PLACE_KEYS, 'excludedPostalPrefixes', 'zones'], where)
     const excluded = prefixes(value.excludedPostalPrefixes ?? [], `${where}.excludedPostalPrefixes`)
     if (value.zones !== undefined && !Array.isArray(value.zones)) fail(`${where}.zones`, 'es una lista')
     const taken = new Map<string, string>(excluded.map(prefix => [prefix, 'excludedPostalPrefixes']))
     const zones = (value.zones ?? []).map((zone, index): PostalZone => {
       const here = `${where}.zones[${index}]`
-      keys(zone, ['name', 'postalPrefixes', 'tax', 'shipping', 'taxClasses'], here)
+      keys(zone, ['name', 'postalPrefixes', ...PLACE_KEYS], here)
       if (typeof zone.name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(zone.name)) fail(`${here}.name`, 'minúsculas, cifras y guiones')
       const own = prefixes(zone.postalPrefixes, `${here}.postalPrefixes`)
       if (!own.length) fail(`${here}.postalPrefixes`, 'falta al menos uno')
@@ -318,13 +357,11 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
         if (other) fail(`${here}.postalPrefixes`, `«${prefix}» choca con «${other[0]}» de ${other[1]}: un código postal tendría dos precios`)
       }
       for (const prefix of own) taken.set(prefix, zone.name)
-      return { name: zone.name, postalPrefixes: own, tax: tax(zone.tax, `${here}.tax`), shipping: shipping(zone.shipping, minorUnit, `${here}.shipping`), ...taxBySku(zone.taxClasses, rated, here) }
+      return { name: zone.name, postalPrefixes: own, ...place(zone, rated, minorUnit, here) }
     })
     return [country, {
-      tax: tax(value.tax, `${where}.tax`),
-      shipping: shipping(value.shipping, minorUnit, `${where}.shipping`),
+      ...place(value, rated, minorUnit, where),
       excludedPostalPrefixes: excluded,
-      ...taxBySku(value.taxClasses, rated, where),
       ...(zones.length ? { zones } : {})
     }]
   }))
@@ -332,6 +369,20 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
   try { assertTotalsPolicy(totalsPolicy) } catch { fail(at('destinations'), 'hay una regla que no se puede calcular') }
 
   const seller = sellerOf(shop.seller, at('seller'))
+  const { country } = shop
+  if (country !== undefined && !Object.hasOwn(POSTAL_CODE_FORMATS, country)) fail(at('country'), `es el país donde está dada de alta la tienda: ${Object.keys(POSTAL_CODE_FORMATS).join(', ')}`)
+  const carrier = carrierOf(shop.carrier, at('carrier'))
+  for (const [code, rule] of Object.entries(destinations)) {
+    for (const own of [rule, ...rule.zones ?? []]) {
+      const where = at(`destinations.${code}${'name' in own ? ` (${own.name})` : ''}`)
+      if (own.shipping.carrier && !carrier) fail(where, 'el envío lo calcula un transportista, y falta decir cuál en `carrier`')
+      if (own.shipping.carrier && shop.currency !== 'eur') fail(where, 'el transportista solo da precios en euros')
+      if (!own.businessNote) continue
+      if (!country || !seller || shop.taxId !== true) fail(`${where}.business`, 'necesita `country`, `seller` y `taxId: true`: VIES pregunta quién consulta, y el carrito tiene que pedir el NIF')
+      if (code === country) fail(`${where}.business`, 'es para las ventas a otros países de la UE')
+    }
+  }
+  if (shop.euSalesLimit !== undefined && !country) fail(at('euSalesLimit'), 'necesita `country`')
   const invoices = invoicesOf(shop.invoices, { countries: Object.keys(destinations), origin, root }, at('invoices'))
   if (invoices && !seller) fail(at('seller'), 'falta: es quien firma las facturas')
 
@@ -350,13 +401,17 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
       termsRequired: shop.terms !== false,
       sessionSeconds: minutes * 60,
       deliveryRetentionDays: retention,
-      taxIdCollection: shop.taxId === true,
+      taxId: shop.taxId === true,
       phoneRequired: shop.phone === true,
       fields,
       totalsPolicy
     },
     notices: notices(shop.notices, at('notices')),
     documents: shop.documents === true,
+    ...(country ? { country } : {}),
+    ...(carrier ? { carrier } : {}),
+    ...(shop.euSalesLimit === undefined ? {} : { euSalesLimitMinor: toUnits(shop.euSalesLimit, minorUnit, at('euSalesLimit')) || fail(at('euSalesLimit'), 'es un importe mayor que cero') }),
+    ...(shop.faceInvoices ? { faceInvoices: true as const } : {}),
     ...(seller ? { seller } : {}),
     ...(invoices ? { invoices } : {}),
     products
@@ -373,6 +428,9 @@ export function storefrontOf (catalog: Catalog): Storefront {
     countries: Object.keys(catalog.checkout.totalsPolicy.destinations),
     termsRequired: catalog.checkout.termsRequired,
     invoiceOnRequest: catalog.invoices?.buyer === 'requested',
+    taxId: catalog.checkout.taxId,
+    businessCountries: Object.entries(catalog.checkout.totalsPolicy.destinations).filter(([, rule]) => rule.businessNote || rule.zones?.some(zone => zone.businessNote)).map(([country]) => country),
+    faceInvoices: catalog.faceInvoices === true,
     legalVersion: catalog.checkout.legalVersion,
     products: catalog.products.filter(product => product.active).map(({ id, sku, names, priceMinor, quote }) => ({ id, sku, names, priceMinor, quote }))
   }

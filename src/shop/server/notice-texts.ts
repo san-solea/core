@@ -84,6 +84,12 @@ export interface MerchantText {
   phone: string
   company: string
   taxId: string
+  taxAddress: string
+  idDocument: string
+  // Things to do by hand before sending the order.
+  reserve: string
+  wrongDocument: string
+  face: string
   recipientPhone: string
   notes: string
   place: string
@@ -97,12 +103,15 @@ const MERCHANT: Record<string, MerchantText> = {
     events: {
       'payment.paid': ['Nuevo pedido', 'El pago está hecho. Ya puedes prepararlo.'],
       'payment.awaiting_address': ['Pedido pagado sin dirección', 'El pago está hecho, pero no ha llegado la dirección. Mírala en Stripe antes de prepararlo.'],
-      'payment.destination_review': ['Pedido pagado: revisa el destino', 'La dirección está fuera de la zona con la que se calculó el envío. Revísalo en el panel antes de prepararlo.'],
+      'payment.destination_review': ['Pedido pagado: revisa el destino', 'La dirección no es la que se usó para calcular el envío. Revísalo en el panel antes de prepararlo.'],
       'payment.inventory_exception': ['Pedido pagado: revisa las existencias', 'El pago llegó cuando ya no había unidades reservadas, o se ha devuelto una parte desde Stripe. Revísalo en el panel antes de prepararlo.'],
       'payment.partially_refunded': ['Reembolso parcial', 'Se ha devuelto una parte del importe de este pedido.'],
       'payment.refunded': ['Pedido reembolsado', 'Se ha devuelto todo el importe de este pedido.']
     },
-    buyer: 'Comprador', name: 'Nombre', email: 'Correo', phone: 'Teléfono', company: 'Empresa', taxId: 'NIF', recipientPhone: 'Teléfono de entrega', notes: 'Indicaciones', place: 'Destino', payment: 'Pago en Stripe',
+    buyer: 'Comprador', name: 'Nombre', email: 'Correo', phone: 'Teléfono', company: 'Empresa', taxId: 'NIF', taxAddress: 'Dirección fiscal', idDocument: 'DNI, NIE o NIF', recipientPhone: 'Teléfono de entrega', notes: 'Indicaciones', place: 'Destino', payment: 'Pago en Stripe',
+    reserve: 'El transportista no dio su precio y se cobró la tarifa de reserva. Mira cuánto cuesta el envío antes de contratarlo.',
+    wrongDocument: 'El DNI, NIE o NIF falta o no es correcto. Pídeselo al comprador antes de enviar: lo exige la aduana.',
+    face: 'Es para una administración pública y necesita la factura por FACe. Se presenta a mano: pídele los códigos DIR3.',
     noDetails: 'El nombre, el contacto y la dirección están en el panel.',
     panel: 'Abrir el pedido'
   },
@@ -110,12 +119,15 @@ const MERCHANT: Record<string, MerchantText> = {
     events: {
       'payment.paid': ['New order', 'It is paid. You can prepare it.'],
       'payment.awaiting_address': ['Paid order without an address', 'It is paid, but the address has not arrived. Look it up in Stripe before preparing it.'],
-      'payment.destination_review': ['Paid order: check the destination', 'The address is outside the area its shipping was calculated for. Check it in the panel before preparing it.'],
+      'payment.destination_review': ['Paid order: check the destination', 'The address is not the one its shipping was calculated for. Check it in the panel before preparing it.'],
       'payment.inventory_exception': ['Paid order: check the stock', 'The payment arrived when its units were no longer reserved, or part of it was refunded from Stripe. Check it in the panel before preparing it.'],
       'payment.partially_refunded': ['Partial refund', 'Part of the amount of this order has been refunded.'],
       'payment.refunded': ['Order refunded', 'The whole amount of this order has been refunded.']
     },
-    buyer: 'Buyer', name: 'Name', email: 'Email', phone: 'Phone', company: 'Company', taxId: 'Tax ID', recipientPhone: 'Delivery phone', notes: 'Delivery notes', place: 'Destination', payment: 'Payment in Stripe',
+    buyer: 'Buyer', name: 'Name', email: 'Email', phone: 'Phone', company: 'Company', taxId: 'Tax ID', taxAddress: 'Tax address', idDocument: 'DNI, NIE or NIF', recipientPhone: 'Delivery phone', notes: 'Delivery notes', place: 'Destination', payment: 'Payment in Stripe',
+    reserve: 'The carrier gave no price and the fallback rate was charged. Check what the shipping costs before booking it.',
+    wrongDocument: 'The DNI, NIE or NIF is missing or wrong. Ask the buyer before shipping: customs require it.',
+    face: 'It is for a public body that needs the invoice through FACe. It is sent by hand: ask for its DIR3 codes.',
     noDetails: 'Name, contact and address are in the panel.',
     panel: 'Open the order'
   }

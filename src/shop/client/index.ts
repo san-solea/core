@@ -99,7 +99,8 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
       unquoted: quote === null && !state.askForQuote,
       ask: state.askForQuote,
       status: state.notice !== null,
-      error: state.notice?.error === true
+      error: state.notice?.error === true,
+      business: quote?.business === true
     }
     for (const node of all('[data-shop-if]')) node.hidden = !node.dataset.shopIf!.split(' ').some(name => flags[name])
     for (const list of all('[data-shop-lines]')) drawLines(list, state.lines)
@@ -114,7 +115,15 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     const postalCode = String(data.get('postalCode') ?? '').trim()
     return country && postalCode ? { country, postalCode } : null
   }
-  const markPostal = (wrong: boolean) => { for (const input of all('[data-shop-destination] [name="postalCode"]')) if (wrong) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid') }
+  // The company of the form that was touched last; the others copy it.
+  const companyOf = (form: HTMLElement) => {
+    const value = (name: string) => form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)?.value ?? ''
+    const taxId = value('taxId').trim()
+    return taxId ? { taxId, name: value('fiscalName').trim(), address: value('fiscalAddress').split('\n').map(line => line.trim()).filter(Boolean).slice(0, 6) } : null
+  }
+  const mark = (selector: string, wrong: boolean) => { for (const input of all(selector)) if (wrong) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid') }
+  const markPostal = (wrong: boolean) => mark('[data-shop-destination] [name="postalCode"]', wrong)
+  const markTaxId = (wrong: boolean) => mark('[data-shop-company] [name="taxId"]', wrong)
 
   document.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null
@@ -136,8 +145,11 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     if ('shopPay' in button.dataset) {
       const terms = all<HTMLInputElement>('[data-shop-terms]')
       const invoice = all<HTMLInputElement>('[data-shop-invoice]')
-      void cart.pay({ termsAccepted: terms.some(box => box.checked), invoiceRequested: invoice.some(box => box.checked) }).then(problem => {
+      const face = all<HTMLInputElement>('[data-shop-face]')
+      void cart.pay({ termsAccepted: terms.some(box => box.checked), invoiceRequested: invoice.some(box => box.checked), faceInvoice: face.some(box => box.checked) }).then(problem => {
         if (problem === 'termsRequired') visible('[data-shop-terms]')?.focus()
+        if (problem === 'companyMissing') (visible(`[data-shop-company] [name="${cart.state.company?.name ? 'fiscalAddress' : 'fiscalName'}"]`))?.focus()
+        if (problem === 'taxId') visible('[data-shop-company] [name="taxId"]')?.focus()
         if (problem === 'destinationMissing') visible('[data-shop-destination] [name="postalCode"]')?.focus()
       })
       return
@@ -166,9 +178,15 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
       return
     }
     // Several copies of the box (drawer and page) are one.
-    for (const kind of ['[data-shop-terms]', '[data-shop-invoice]']) {
+    for (const kind of ['[data-shop-terms]', '[data-shop-invoice]', '[data-shop-face]']) {
       if (!(target instanceof HTMLInputElement) || !target.matches(kind)) continue
       for (const box of all<HTMLInputElement>(kind)) box.checked = target.checked
+      return
+    }
+    const company = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-shop-company]') : null
+    if (company && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+      for (const other of all<HTMLInputElement | HTMLTextAreaElement>(`[data-shop-company] [name="${CSS.escape(target.name)}"]`)) other.value = target.value
+      void cart.setCompany(companyOf(company))
       return
     }
     const form = target instanceof HTMLElement ? target.closest<HTMLFormElement>('form[data-shop-destination]') : null
@@ -182,6 +200,7 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
       markPostal(false)
       if (cart.state.quote || cart.state.askForQuote) void cart.setDestination(null)
     }
+    if (event.target instanceof HTMLInputElement && event.target.name === 'taxId' && event.target.closest('[data-shop-company]')) markTaxId(false)
   })
 
   document.addEventListener('submit', event => {
@@ -200,6 +219,7 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
   cart.subscribe(state => {
     draw(state)
     if (state.notice?.key === 'postalCode') markPostal(true)
+    if (state.notice?.key === 'taxId') markTaxId(true)
   })
 
   const url = new URL(location.href)

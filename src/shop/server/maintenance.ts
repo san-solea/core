@@ -1,4 +1,5 @@
 import type { Catalog, ShopEnv } from '../types.ts'
+import { KEEP_SECONDS } from './external.ts'
 import { countDue, wakeNotices } from './notices.ts'
 import { expirePendingCheckouts } from './orders.ts'
 import { settleRefunds } from './refunds.ts'
@@ -38,11 +39,27 @@ export async function purgeDeliveryDetails (db: D1Database, retentionDays: numbe
     WHERE (o.fulfillment_status IN ('shipped', 'cancelled') OR o.payment_status IN ('refunded', 'expired', 'failed')) AND o.updated_at < ?
     ORDER BY d.order_id LIMIT ${PURGE_LIMIT}`
   const before = now - retentionDays * DAY
-  const [, deleted] = await db.batch([
+  const deleted = (await db.batch([
     db.prepare(`UPDATE order_shipments SET tracking = NULL WHERE order_id IN (${due})`).bind(before),
+    db.prepare(`UPDATE order_rates SET postal_code = NULL WHERE order_id IN (${due})`).bind(before),
+    db.prepare(`DELETE FROM order_billing WHERE order_id IN (${due})`).bind(before),
     db.prepare(`DELETE FROM order_delivery_details WHERE order_id IN (${due})`).bind(before)
-  ])
+  ])).at(-1)!
   return deleted.meta.changes
+}
+
+// What the cart gave of a purchase that was never paid. A late payment may still arrive in this time.
+const UNPAID_DAYS = 30
+
+export async function purgeUnpaid (db: D1Database, retentionDays: number, now: number): Promise<number> {
+  const before = now - Math.min(retentionDays, UNPAID_DAYS) * DAY
+  const due = (table: string, where = '1') => `SELECT t.order_id FROM ${table} t JOIN orders o ON o.id = t.order_id WHERE ${where} AND o.payment_status IN ('expired', 'failed') AND o.updated_at < ? LIMIT ${PURGE_LIMIT}`
+  const results = await db.batch([
+    db.prepare(`UPDATE order_rates SET postal_code = NULL WHERE order_id IN (${due('order_rates', 't.postal_code IS NOT NULL')})`).bind(before),
+    db.prepare(`DELETE FROM order_billing WHERE order_id IN (${due('order_billing')})`).bind(before),
+    db.prepare(`DELETE FROM order_tax_evidence WHERE order_id IN (${due('order_tax_evidence')})`).bind(before)
+  ])
+  return results.reduce((sum, result) => sum + result.meta.changes, 0)
 }
 
 // Each task on its own: one that fails does not stop the rest.
@@ -78,6 +95,8 @@ export async function maintain (env: ShopEnv, db: D1Database, catalog: Catalog, 
     ...pendingWithStripe(env, db, now),
     notices: async () => await countDue(db, now) && wakeNotices({ env, db, catalog }, catalog.origin),
     purge: () => purgeDeliveryDetails(db, catalog.checkout.deliveryRetentionDays, now),
+    unpaid: () => purgeUnpaid(db, catalog.checkout.deliveryRetentionDays, now),
+    answers: async () => (await db.prepare('DELETE FROM external_quotes WHERE expires_at < ?').bind(now - KEEP_SECONDS).run()).meta.changes,
     limits: async () => (await db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - DAY).run()).meta.changes
   })
 }

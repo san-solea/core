@@ -18,19 +18,30 @@ export function validTaxId (value: string): boolean {
   return !value.startsWith('ES') && /^[A-Z]{2}(?=.*\d)[A-Z0-9]{5,13}$/.test(value)
 }
 
+function line (value: unknown, code: string): string {
+  const clean = typeof value === 'string' ? value.trim() : ''
+  if (!LINE.test(clean)) throw new ShopError(code)
+  return clean
+}
+
+const lines = (value: unknown): string[] => {
+  if (!Array.isArray(value) || !value.length || value.length > 6) throw new ShopError('invalid_address')
+  return value.map(entry => line(entry, 'invalid_address'))
+}
+
+// Who the invoice is for, from the cart. The tax ID comes already read (vies.ts).
+export function readBilling (body: any): { name: string, address: string[] } {
+  if (!body || typeof body !== 'object') throw new ShopError('invalid_name')
+  return { name: line(body.name, 'invalid_name'), address: lines(body.address) }
+}
+
 // Name and address only when they are not the ones already printed on the simplified invoice.
 export function readFiscalBuyer (body: any): FiscalBuyer {
-  const line = (value: unknown, code: string): string => {
-    const clean = typeof value === 'string' ? value.trim() : ''
-    if (!LINE.test(clean)) throw new ShopError(code)
-    return clean
-  }
   const taxId = typeof body.tax_id === 'string' ? body.tax_id.replace(/[\s.-]/g, '').toUpperCase() : ''
   if (!validTaxId(taxId)) throw new ShopError('invalid_tax_id')
-  if (body.address !== undefined && (!Array.isArray(body.address) || !body.address.length || body.address.length > 6)) throw new ShopError('invalid_address')
   return {
     taxId,
     ...(body.name === undefined ? {} : { name: line(body.name, 'invalid_name') }),
-    ...(body.address === undefined ? {} : { address: body.address.map((entry: unknown) => line(entry, 'invalid_address')) })
+    ...(body.address === undefined ? {} : { address: lines(body.address) })
   }
 }

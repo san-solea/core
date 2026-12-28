@@ -12,13 +12,24 @@ export interface TaxDefinition {
   ratePercent?: number
   // Tax that the price list includes and is taken out here (a zone sold without VAT).
   removeIncludedPercent?: number
+  // Only in `exempt`: why, as the invoice must say it. The accountant of the shop writes it.
+  note?: string
 }
+
+export interface WeightTierDefinition { upToKg: number, amount: number }
 
 export interface ShippingDefinition {
   tax: TaxDefinition
-  // One amount for any order, or tiers by weight; above the last tier the order goes to a quote.
+  // One of the three. One amount for any order; tiers by weight, and above the last one a quote; or the price of the
+  // shop's `carrier` for each order.
   amount?: number
-  tiers?: Array<{ upToKg: number, amount: number }>
+  tiers?: WeightTierDefinition[]
+  carrier?: {
+    // Added to its price, with the same tax as the rest of the amounts.
+    surcharge?: number
+    // What is charged when it does not answer: an amount or tiers. Without it, a quote.
+    fallback?: number | WeightTierDefinition[]
+  }
   maxKg?: number
   maxUnits?: number
 }
@@ -30,6 +41,11 @@ export interface ZoneDefinition {
   shipping: ShippingDefinition
   // Rate of each class a product may name in its `tax` field.
   taxClasses?: Record<string, TaxDefinition>
+  // No tax for whoever gives a VAT number of another member state that VIES confirms. `exemptNote`: the reason, as the
+  // invoice must say it. It needs `taxId`, `country` and `seller`.
+  business?: { exemptNote: string }
+  // Stripe's page asks for the DNI, NIE or NIF, which customs need.
+  idDocument?: boolean
 }
 
 export interface DestinationDefinition extends Omit<ZoneDefinition, 'name' | 'postalPrefixes'> {
@@ -100,6 +116,18 @@ export interface InvoicesDefinition {
   advisor?: DriveFolderDefinition
 }
 
+export interface CarrierDefinition {
+  provider: 'packlink'
+  // Company whose services are offered, as the carrier writes it: 'Correos'.
+  company: string
+  // `true` (by default), the shop takes the parcel to an office of theirs; `false`, they pick it up.
+  dropOff?: boolean
+  // Where the parcels leave from.
+  from: { country: string, postalCode: string }
+  // Length, width and height of the box for several units, or for a product without `dimensionsCm`.
+  boxCm: [number, number, number]
+}
+
 export interface ShopDefinition {
   currency: string
   // Changes with every change of rates or taxes: whoever is buying sees the new total before paying.
@@ -109,12 +137,21 @@ export interface ShopDefinition {
   // The buyer must accept the terms (a box in the cart). On unless `false`.
   terms?: boolean
   destinations: Record<string, DestinationDefinition>
+  // Where the shop is established ('ES').
+  country?: string
+  carrier?: CarrierDefinition
+  // Yearly sales to consumers of other member states, without tax, from which the accountant has to change something.
+  // The panel shows how much of it is used and warns at 80 %. It needs `country`.
+  euSalesLimit?: number
+  // The cart lets a public body say that it needs the invoice through FACe. It is sent by hand.
+  faceInvoices?: boolean
   // Life of the payment page, between 30 and 1440. Meanwhile the units are reserved.
   sessionMinutes?: number
   // Days that the address and contact are kept once the order is finished.
   deliveryRetentionDays?: number
-  // On Stripe's page: tax ID of a company, mandatory phone, and optional fields for the courier.
+  // The cart asks companies for their tax ID, name and tax address.
   taxId?: boolean
+  // On Stripe's page: mandatory phone, and optional fields for the courier.
   phone?: boolean
   fields?: CheckoutField[]
   // Page the buyer comes back to, with `?commerce=success` or `?commerce=cancel`.

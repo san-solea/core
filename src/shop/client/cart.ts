@@ -12,6 +12,8 @@ const REQUEST_TIMEOUT = 30_000
 
 export interface Line { id: string, quantity: number, product: StorefrontProduct | null }
 export interface Destination { country: string, postalCode: string }
+// A company that wants the invoice in its name. It lives only in the page: none of it is written on the disk.
+export interface Company { taxId: string, name: string, address: string[] }
 export interface Notice { key: keyof CartMessages, error: boolean, values?: Record<string, string> }
 
 export interface CartState {
@@ -23,6 +25,7 @@ export interface CartState {
   quote: PublicQuote | null
   // This order is not sold directly: the page offers its contact.
   askForQuote: boolean
+  company: Company | null
   busy: '' | 'quote' | 'checkout' | 'return'
   notice: Notice | null
 }
@@ -69,6 +72,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
   let destination: Destination | null = null
   let quote: PublicQuote | null = null
   let askForQuote = false
+  let company: Company | null = null
   let busy: CartState['busy'] = ''
   let notice: Notice | null = null
   // Answers of an older question are dropped.
@@ -89,6 +93,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       destination,
       quote,
       askForQuote,
+      company,
       busy,
       notice
     }
@@ -143,19 +148,25 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     askForQuote = false
     if (!quiet) say('quoting')
     emit()
-    const { ok, data } = await api('quote', { items, destination })
+    const { ok, data } = await api('quote', { items, destination, ...(company ? { tax_id: company.taxId } : {}) })
     if (mine !== turn) return
     busy = ''
     if (ok) {
       quote = data.quote
-      if (!quiet) say(null)
+      // The total says it with a number; why, only this. It is said again with each change.
+      const about = taxIdNotice(data.quote.tax_id)
+      if (about) say(about, about !== 'taxIdValid')
+      else if (!quiet) say(null)
     } else refuse(data.error)
     emit()
   }
 
+  const taxIdNotice = (status?: PublicQuote['tax_id']) => status && ({ valid: 'taxIdValid', invalid: 'taxIdNotValid', unavailable: 'taxIdUnavailable' } as const)[status]
+
   function refuse (code: string) {
     const key = errorMessage(code)
-    askForQuote = key === 'askForQuote'
+    // A country without a rate is not sold to directly either: the page offers its contact.
+    askForQuote = key === 'askForQuote' || key === 'country'
     say(key, true)
   }
 
@@ -184,7 +195,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     return status === 'pending' ? { stop: 'pending' } : { previous: null }
   }
 
-  async function pay ({ termsAccepted, invoiceRequested = false }: { termsAccepted: boolean, invoiceRequested?: boolean }): Promise<keyof CartMessages | null> {
+  async function pay ({ termsAccepted, invoiceRequested = false, faceInvoice = false }: { termsAccepted: boolean, invoiceRequested?: boolean, faceInvoice?: boolean }): Promise<keyof CartMessages | null> {
     const stop = (key: keyof CartMessages) => {
       busy = ''
       say(key, true)
@@ -194,6 +205,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     if (busy === 'checkout' || busy === 'return' || !items.length) return null
     if (askForQuote) return stop('askForQuote')
     if (!destination) return stop('destinationMissing')
+    if (company && (!company.name || !company.address.length)) return stop('companyMissing')
     if (!quote) {
       await calculate()
       if (!quote) return notice?.key ?? null
@@ -211,10 +223,12 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       quote: { policy_version: (quote as PublicQuote).policy_version, total_minor: (quote as PublicQuote).total_minor },
       locale,
       terms_accepted: termsAccepted,
-      ...(invoiceRequested ? { invoice_requested: true } : {})
+      ...(invoiceRequested ? { invoice_requested: true } : {}),
+      ...(faceInvoice ? { face_invoice: true } : {}),
+      ...(company ? { tax_id: company.taxId, billing: { name: company.name, address: company.address } } : {})
     }
-    // The same data the server compares; the postal code stays out of the disk.
-    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted, ...(invoiceRequested ? ['invoice'] : [])])
+    // The same data the server compares; the postal code and the company stay out of the disk.
+    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted, ...(invoiceRequested ? ['invoice'] : []), ...(faceInvoice ? ['face'] : []), ...(company ? ['company'] : [])])
     return lock(() => send(body, scope, stop))
   }
 
@@ -234,6 +248,15 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       }
       // Could still exist at Stripe: the key is kept.
       if (status === 0 || status === 429 || data.error === 'checkout_in_progress' || data.error === 'payment_provider_unavailable') return stop(errorMessage(data.error))
+      // What the disk does not know has changed (another postal code, another company): the page opened for the
+      // previous purchase is closed before asking for this one.
+      if (data.error === 'idempotency_conflict' && again) {
+        const closed = await settlePrevious('')
+        if ('stop' in closed) return stop(closed.stop)
+        saveAttempt(null)
+        previous = null
+        continue
+      }
       saveAttempt(null)
       if (data.error === 'checkout_expired' && again) {
         previous = null
@@ -242,6 +265,9 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       if (data.error === 'quote_changed') quote = data.quote
       busy = ''
       refuse(data.error)
+      // The tax came back to the total because VIES no longer confirms the number.
+      const about = data.error === 'quote_changed' ? taxIdNotice(data.quote.tax_id) : undefined
+      if (about && about !== 'taxIdValid') say(about, true)
       emit()
       return notice!.key
     }
@@ -322,6 +348,19 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       quote = null
       askForQuote = false
       if (next) return calculate()
+      emit()
+    },
+    // Null: no company, or its tax ID is being edited. The price may depend on it, so it is calculated again.
+    setCompany (next: Company | null) {
+      if (busy === 'checkout') return
+      const same = next?.taxId === company?.taxId
+      company = next
+      if (same) return emit()
+      turn++
+      busy = ''
+      quote = null
+      askForQuote = false
+      if (destination && items.length) return calculate()
       emit()
     },
     pay,

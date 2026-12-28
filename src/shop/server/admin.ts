@@ -3,7 +3,8 @@ import { authorize, isEditor } from '../../server/forms/admin.ts'
 import type { Manifest, WaitContext } from '../../server/types.ts'
 import type { Catalog, OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
 import { trackedItems } from './catalog.ts'
-import { readFiscalBuyer } from './fiscal-buyer.ts'
+import { euSales } from './eu-sales.ts'
+import { readFiscalBuyer, validTaxId } from './fiscal-buyer.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase } from './http.ts'
 import { InvoiceError } from './invoice-data.ts'
 import { invoiceFilename, numberText, renderInvoicePdf } from './invoice-pdf.ts'
@@ -119,6 +120,7 @@ async function listOrders (db: D1Database, catalog: Catalog, env: ShopEnv, url: 
     documents: catalog.documents,
     drive: Boolean(catalog.invoices?.drive),
     advisor: Boolean(catalog.invoices?.advisor),
+    eu_sales: catalog.euSalesLimitMinor !== undefined,
     stock: catalog.products.some(product => product.stock !== undefined),
     minor_unit: catalog.minorUnit
   }
@@ -170,7 +172,7 @@ function invoicing (catalog: Catalog, order: OrderRow, refunds: RefundRow[], row
 
 async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
   const one = (sql: string) => db.prepare(sql).bind(orderId)
-  const [orders, details, shipments, refunds, refundItems, outbox, documents, invoices, deliveries] = await db.batch<any>([
+  const [orders, details, shipments, refunds, refundItems, outbox, documents, invoices, deliveries, rates, evidence, billing] = await db.batch<any>([
     one('SELECT * FROM orders WHERE id = ?'),
     one('SELECT * FROM order_delivery_details WHERE order_id = ?'),
     one('SELECT carrier, tracking, shipped_at FROM order_shipments WHERE order_id = ?'),
@@ -180,7 +182,10 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
     db.prepare("SELECT event_key, event_type, status, attempts, next_attempt_at, last_error, updated_at FROM outbox WHERE event_key >= ?1 || ':' AND event_key < ?1 || ';' ORDER BY created_at, event_key").bind(orderId),
     one('SELECT sent_at FROM order_documents WHERE order_id = ?'),
     summaryStatement(db, orderId),
-    deliveriesStatement(db, orderId)
+    deliveriesStatement(db, orderId),
+    one('SELECT postal_code, result_json FROM order_rates WHERE order_id = ?'),
+    one('SELECT country, tax_id, checked_at, request_identifier, name, address FROM order_tax_evidence WHERE order_id = ?'),
+    one('SELECT tax_id, name, address_json FROM order_billing WHERE order_id = ?')
   ])
   const order: OrderRow | undefined = orders.results[0]
   if (!order) throw new ShopError('order_not_found', 404)
@@ -189,6 +194,8 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
   const itemRows: RefundItemRow[] = refundItems.results
   const done = itemRows.filter(row => refundRows.some(refund => refund.id === row.refund_id && refund.status === 'done'))
   const { order_id: _order, source: _source, updated_at: _updated, ...delivery } = details.results[0] ?? {}
+  const [rate] = rates.results
+  const [company] = billing.results
   return {
     order: {
       id: order.id,
@@ -207,6 +214,12 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
       tax_minor: snapshot.totals.taxMinor,
       terms: snapshot.terms ?? null,
       delivery: details.results.length ? { ...delivery, administrative_area: regionName(delivery.country_code, delivery.administrative_area) } : null,
+      // Customs send the parcel back with a wrong one, so it is said before shipping.
+      id_document: snapshot.totals.destination.idDocument ? { value: delivery.id_document ?? null, ok: Boolean(delivery.id_document && validTaxId(delivery.id_document)) } : null,
+      rate: rate ? { postal_code: rate.postal_code, ...JSON.parse(rate.result_json) } : null,
+      vat_check: evidence.results[0] ?? null,
+      company: company ? { tax_id: company.tax_id, name: company.name, address: JSON.parse(company.address_json) } : null,
+      face_invoice: snapshot.faceInvoice === true,
       shipment: shipments.results[0] ?? null,
       refundable: refundableLines(snapshot, done),
       refunds: refundRows.map(refund => ({ ...refund, items: itemRows.filter(row => row.refund_id === refund.id).map(({ item, quantity, amount_minor }) => ({ item, quantity, amount_minor })) })),
@@ -456,6 +469,7 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
 
   if (request.method === 'GET') {
     if (path === 'orders') return jsonResponse(await listOrders(db, catalog, env, url))
+    if (path === 'eu-sales') return jsonResponse(await euSales(db, env, catalog, now))
     if (path === 'export') return jsonResponse(await exportOrders(db, url))
     if (path === 'inventory') return jsonResponse(await listInventory(db, catalog))
     const [, invoiced, invoiceId] = path.match(/^orders\/([0-9a-f-]{36})\/invoices\/(\d{1,12})$/) ?? []

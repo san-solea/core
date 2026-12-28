@@ -36,6 +36,11 @@ export interface CartMessages {
   unverified: string
   cancelled: string
   alreadyPaid: string
+  taxId: string
+  taxIdValid: string
+  taxIdNotValid: string
+  taxIdUnavailable: string
+  companyMissing: string
 }
 
 export const messages: Record<string, CartMessages> = {
@@ -75,7 +80,12 @@ export const messages: Record<string, CartMessages> = {
     pending: 'Hemos recibido tu pedido y el pago aún se está confirmando. No hace falta que pagues otra vez.',
     unverified: 'No hemos podido comprobar el pago desde este navegador. Si has pagado, tu pedido está registrado.',
     cancelled: 'No has terminado el pago y no te hemos cobrado. Tu carrito sigue aquí.',
-    alreadyPaid: 'Ese pedido ya estaba pagado. Si quieres hacer otra compra igual, vuelve a pulsar para pagar.'
+    alreadyPaid: 'Ese pedido ya estaba pagado. Si quieres hacer otra compra igual, vuelve a pulsar para pagar.',
+    taxId: 'Ese NIF no parece correcto. Si es de otro país, empieza por sus dos letras (DE123456789).',
+    taxIdValid: 'NIF-IVA comprobado: el total va sin IVA.',
+    taxIdNotValid: 'Ese NIF-IVA no figura en el registro europeo (VIES), así que el total lleva IVA. Revísalo, paga con IVA o pídenos un presupuesto.',
+    taxIdUnavailable: 'El registro europeo (VIES) no responde y no podemos quitar el IVA. Prueba en unos minutos, paga con IVA o pídenos un presupuesto.',
+    companyMissing: 'Escribe el nombre y la dirección fiscal para la factura, o quita el NIF.'
   },
   en: {
     added: '{name}: added to the cart.',
@@ -113,7 +123,12 @@ export const messages: Record<string, CartMessages> = {
     pending: 'We have your order and the payment is still being confirmed. You do not need to pay again.',
     unverified: 'We could not check the payment from this browser. If you have paid, your order is registered.',
     cancelled: 'You did not finish the payment and have not been charged. Your cart is still here.',
-    alreadyPaid: 'That order was already paid. To buy the same again, press once more to pay.'
+    alreadyPaid: 'That order was already paid. To buy the same again, press once more to pay.',
+    taxId: 'That tax ID does not look right. If it is from another country, start with its two letters (DE123456789).',
+    taxIdValid: 'VAT number checked: the total has no VAT.',
+    taxIdNotValid: 'That VAT number is not in the European register (VIES), so the total includes VAT. Check it, pay with VAT or ask us for a quote.',
+    taxIdUnavailable: 'The European register (VIES) is not answering and we cannot take the VAT out. Try in a few minutes, pay with VAT or ask us for a quote.',
+    companyMissing: 'Write the name and tax address for the invoice, or remove the tax ID.'
   }
 }
 
@@ -137,6 +152,9 @@ const ERRORS: Record<string, keyof CartMessages> = {
   rate_limited: 'busy',
   checkout_in_progress: 'inProgress',
   checkout_not_approved: 'closed',
-  offline: 'offline'
+  offline: 'offline',
+  invalid_tax_id: 'taxId',
+  invalid_name: 'companyMissing',
+  invalid_address: 'companyMissing'
 }
 export const errorMessage = (code: string): keyof CartMessages => Object.hasOwn(ERRORS, code) ? ERRORS[code] : 'failed'

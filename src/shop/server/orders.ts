@@ -58,7 +58,8 @@ const inventoryNotice = (orderId: string): Notice => ({
 // postal code, inside its zone. It is evaluated in SQL inside the payment batch, after storing the
 // address, so the order in which Stripe's events arrive cannot skip it:
 // - no address yet: paid, but waiting for it (payment.awaiting_address); a later event completes it;
-// - an address elsewhere: held for the shop to review (payment.destination_review).
+// - an address elsewhere: held for the shop to review (payment.destination_review). With the price of a carrier,
+//   elsewhere is any other postal code.
 function destinationStatements (db: D1Database, orderId: string, scope: PostalScope | undefined, now: number, guard: string, guardArgs: unknown[]): D1PreparedStatement[] {
   if (!scope || !/^[A-Z]{2}$/.test(scope.country || '') || !Array.isArray(scope.excludedPostalPrefixes)) return []
   const list = (value: unknown[]) => JSON.stringify(value.filter(prefix => typeof prefix === 'string' && PREFIX.test(prefix)))
@@ -70,6 +71,7 @@ function destinationStatements (db: D1Database, orderId: string, scope: PostalSc
       AND ${scope.anyPostalCode === true ? '1' : postalCodeSql(scope.country, 'details.postal_code')}
       AND NOT ${STARTS_WITH_ANY}
       ${included === null ? '' : `AND ${STARTS_WITH_ANY}`}
+      ${scope.exactPostalCode ? 'AND details.postal_code = (SELECT postal_code FROM order_rates WHERE order_rates.order_id = orders.id)' : ''}
   )`
   const args = [scope.country, list(scope.excludedPostalPrefixes), ...(included === null ? [] : [included])]
   const elsewhere = `${HAS_ADDRESS} AND NOT ${eligible}`
@@ -113,12 +115,16 @@ function deliveryStatement (db: D1Database, orderId: string, target: PaymentTarg
     buyer_tax_id: details.taxId,
     buyer_tax_id_type: details.taxIdType,
     recipient_phone: details.recipientPhone,
-    delivery_notes: details.deliveryNotes
+    delivery_notes: details.deliveryNotes,
+    id_document: details.idDocument
   }
   const names = Object.keys(columns)
+  // The company is the one written in the cart, whose tax ID was checked and priced.
+  const billing: Record<string, string> = { buyer_business_name: 'name', buyer_tax_id: 'tax_id' }
+  const value = (name: string) => Object.hasOwn(billing, name) ? `COALESCE((SELECT ${billing[name]} FROM order_billing WHERE order_billing.order_id = orders.id), ?)` : '?'
   return db.prepare(`
     INSERT INTO order_delivery_details (order_id, source, ${names.join(', ')}, updated_at)
-    SELECT id, 'stripe_checkout', ${names.map(() => '?').join(', ')}, ?
+    SELECT id, 'stripe_checkout', ${names.map(value).join(', ')}, ?
     FROM orders WHERE id = ?${guard}
     ON CONFLICT(order_id) DO UPDATE SET
       ${names.map(name => `${name} = COALESCE(excluded.${name}, order_delivery_details.${name})`).join(',\n      ')},

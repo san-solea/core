@@ -17,6 +17,9 @@ export const TIME_ZONES = [...Object.keys(EU_ZONES), ...Object.keys(FIXED_ZONES)
 
 const lastSunday = (year: number, month: number) => Date.UTC(year, month, 31 - new Date(Date.UTC(year, month, 31)).getUTCDay(), 1)
 
+// When a year starts in one of them, in Unix time. In January nobody has summer time.
+export const yearStart = (year: number, timeZone: string): number => Date.UTC(year, 0, 1) / 1000 - (FIXED_ZONES[timeZone] ?? EU_ZONES[timeZone]) * 3600
+
 // Calendar date (YYYY-MM-DD) of a Unix time in one of them.
 export function localDate (seconds: number, timeZone: string): string {
   const millis = seconds * 1000

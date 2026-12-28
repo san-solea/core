@@ -41,7 +41,7 @@ export function deliveryDetails (object: any): DeliveryDetails | null {
   return Object.values(details).some(value => value !== null) ? details : null
 }
 
-// Company buyers (tax_id_collection): the first tax ID and the business name.
+// Company buyers of orders made in SanSoul, which asks Stripe for the tax ID. This engine's come from the cart.
 const TAX_ID_TYPE = /^[a-z]{2,3}_[a-z]{2,6}$/
 function companyDetails (customer: any) {
   const taxId = Array.isArray(customer.tax_ids) ? customer.tax_ids.find((entry: unknown) => entry && typeof entry === 'object') : null
@@ -57,12 +57,13 @@ function companyDetails (customer: any) {
 // Checkout custom fields the engine creates (see payment.ts); others are ignored.
 // Notes may hold line breaks: they are folded into one line.
 function customFields (fields: unknown) {
-  const values: { recipientPhone?: string | null, deliveryNotes?: string | null } = {}
+  const values: { recipientPhone?: string | null, deliveryNotes?: string | null, idDocument?: string | null } = {}
   for (const field of Array.isArray(fields) ? fields : []) {
     if (!field || typeof field !== 'object' || field.type !== 'text') continue
     const raw = typeof field.text?.value === 'string' ? field.text.value.replace(/[\r\n\t]+/g, ' ') : null
     if (field.key === 'recipientphone') values.recipientPhone = boundedText(raw, 40)
     if (field.key === 'deliverynotes') values.deliveryNotes = boundedText(raw, 255)
+    if (field.key === 'iddocument') values.idDocument = boundedText(raw, 40)?.replace(/[\s.-]/g, '').toUpperCase() || null
   }
-  return { recipientPhone: values.recipientPhone ?? null, deliveryNotes: values.deliveryNotes ?? null }
+  return { recipientPhone: values.recipientPhone ?? null, deliveryNotes: values.deliveryNotes ?? null, idDocument: values.idDocument ?? null }
 }
