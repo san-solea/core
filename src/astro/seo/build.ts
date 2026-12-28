@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { audit } from './audit.ts'
+import { audit, pageLookup } from './audit.ts'
 import { llms, robots, sitemap } from './files.ts'
 import type { LlmsOptions, RobotsOptions } from './files.ts'
-import { parsePage } from './html.ts'
+import { headerRobots } from './headers.ts'
+import { decodePath, parsePage } from './html.ts'
 import type { PageInfo } from './html.ts'
+import { isContent } from './links.ts'
 import { countRules, MAX_DYNAMIC, MAX_STATIC, withSlashRules } from './redirects.ts'
 
 export interface SeoOptions {
@@ -18,7 +20,7 @@ export interface SeoOptions {
   schemaOmit?: Record<string, string>
   // Generated unless the project ships its own file in `public/`.
   sitemap?: boolean
-  // Paths of server-rendered pages to add to the sitemap (the build cannot see them).
+  // Paths of server-rendered pages to add to the sitemap. The build cannot see them: list only the indexable ones.
   sitemapExtra?: string[]
   robots?: boolean | RobotsOptions
   llms?: boolean | LlmsOptions
@@ -61,13 +63,24 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   const pages: PageInfo[] = files
     .filter(file => !file.startsWith('admin/') && !VERIFICATION.test(file))
     .map(file => parsePage(pagePath(file), readFileSync(join(dir, file), 'utf8')))
+  if (existsSync(join(dir, '_headers'))) {
+    const robotsOf = headerRobots(readFileSync(join(dir, '_headers'), 'utf8'), origin)
+    for (const page of pages) page.robots = [page.robots ?? [], robotsOf(page.path)].flat().join(', ') || undefined
+  }
+  const find = pageLookup(pages)
+  // A page of the build is already in the sitemap, or must not be.
+  const extra = (options.sitemapExtra ?? []).filter(path => {
+    const page = find(decodePath(new URL(path, origin).pathname))
+    if (page && !isContent(page, origin, find)) logger.warn(`sitemapExtra: ${path} no es indexable (noindex o canonical a otra página) y se queda fuera de sitemap.xml`)
+    return !page
+  })
   const write = (name: string, content: string): void => {
     if (existsSync(join(dir, name))) { logger.info(`${name}: se conserva el del proyecto`); return }
     writeFileSync(join(dir, name), content)
     logger.info(`${name} generado`)
   }
 
-  if (options.sitemap !== false) write('sitemap.xml', sitemap(pages, origin, options.sitemapExtra))
+  if (options.sitemap !== false) write('sitemap.xml', sitemap(pages, origin, extra))
   if (options.robots !== false) write('robots.txt', robots(origin, options.robots === true ? {} : options.robots))
   if (options.llms !== false) write('llms.txt', llms(pages, origin, options.llms === true ? {} : options.llms))
 

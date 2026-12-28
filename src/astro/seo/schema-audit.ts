@@ -4,6 +4,7 @@
 // false; warnings, what it recommends and the project may have to ask for.
 import { isBefore } from '../admin/rules.ts'
 import type { AuditOptions, AuditResult } from './audit.ts'
+import { isIndexable } from './html.ts'
 import type { PageInfo } from './html.ts'
 import { PROPERTIES, TYPES } from './vocabulary.ts'
 
@@ -137,7 +138,6 @@ interface Parsed {
 const RATING_FIELDS = ['review', 'reviews', 'aggregateRating', 'reviewRating']
 const onlyHas = (node: Node, ...keys: string[]): boolean => Object.keys(node).every(key => keys.includes(key))
 const isRef = (node: Node): boolean => typeof node['@id'] === 'string' && onlyHas(node, '@id', '@type', '@context')
-const isIndexable = (page: PageInfo): boolean => !/\bnoindex\b/i.test(page.robots ?? '')
 
 function walk (value: unknown, visit: (node: Node, parent: Node | undefined, field: string) => void, parent?: Node, field = ''): void {
   if (Array.isArray(value)) { for (const item of value) walk(item, visit, parent, field); return }

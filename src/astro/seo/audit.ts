@@ -1,4 +1,6 @@
+import { decodePath, isIndexable } from './html.ts'
 import type { PageInfo } from './html.ts'
+import { auditLinks } from './links.ts'
 import { auditSchema } from './schema-audit.ts'
 
 export interface AuditOptions {
@@ -17,7 +19,7 @@ export interface AuditOptions {
 export interface AuditIssue {
   level: 'error' | 'warning'
   page: string
-  code: 'lang' | 'link' | 'anchor' | 'title' | 'title-long' | 'title-repeated' | 'description' | 'description-long' | 'description-short' | 'description-repeated' | 'canonical' | 'h1' | 'h1-many' | 'alt' | 'og' | 'hreflang' | 'schema'
+  code: 'lang' | 'link' | 'anchor' | 'title' | 'title-long' | 'title-repeated' | 'description' | 'description-long' | 'description-short' | 'description-repeated' | 'canonical' | 'h1' | 'h1-many' | 'alt' | 'og' | 'hreflang' | 'schema' | 'orphan' | 'deep' | 'nofollow'
   text: string
   // Link or fragment that fails.
   target?: string
@@ -30,8 +32,6 @@ export interface AuditResult {
   warnings: string[]
   issues: AuditIssue[]
 }
-
-const isIndexable = (page: PageInfo): boolean => !/\bnoindex\b/i.test(page.robots ?? '')
 
 // Every page a visitor can open: `/blog/` for `blog/index.html`, `/x` for `x.html`.
 export function pageLookup (pages: PageInfo[]): (pathname: string) => PageInfo | undefined {
@@ -98,7 +98,7 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
     }
     if (!page.canonical) error(page, 'canonical', `falta rel=canonical`)
     else if (new URL(page.canonical, options.origin).origin !== options.origin) error(page, 'canonical', `canonical fuera del sitio «${page.canonical}»`)
-    else if (!find(new URL(page.canonical, options.origin).pathname)) error(page, 'canonical', `canonical apunta a una página que no existe «${page.canonical}»`)
+    else if (!find(decodePath(new URL(page.canonical, options.origin).pathname))) error(page, 'canonical', `canonical apunta a una página que no existe «${page.canonical}»`)
     if (page.h1 === 0) error(page, 'h1', `falta <h1>`)
     else if (page.h1 > 1) warn(page, 'h1-many', `${page.h1} <h1>`)
     if (page.imagesWithoutAlt > 0) error(page, 'alt', `${page.imagesWithoutAlt} imagen(es) sin alt (usa alt="" si es decorativa)`)
@@ -121,7 +121,8 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
       }
     }
   }
+  const linking = auditLinks(pages, options, find)
   const structured = auditSchema(pages, options, find)
   const lines = (level: AuditIssue['level']): string[] => issues.filter(issue => issue.level === level).map(issue => `${issue.page}: ${issue.text}`)
-  return { errors: [...lines('error'), ...structured.errors], warnings: [...lines('warning'), ...structured.warnings], issues: [...issues, ...structured.issues] }
+  return { errors: [...lines('error'), ...structured.errors], warnings: [...lines('warning'), ...linking.warnings, ...structured.warnings], issues: [...issues, ...linking.issues, ...structured.issues] }
 }
