@@ -527,7 +527,7 @@ function lines (order) {
 // What the carrier asked for this parcel, to compare it when booking.
 function rateLine ({ rate, currency }) {
   if (rate?.status !== 'ok') return null
-  return h('p', { class: 'muted small' }, `${T.rate}: ${[rate.service, T.rateCost(money(rate.netMinor, currency)), rate.postal_code ? T.rateFor(rate.postal_code) : null].filter(Boolean).join(' · ')}`)
+  return h('p', { class: 'muted small rate' }, `${T.rate}: ${[rate.service, T.rateCost(money(rate.netMinor, currency)), rate.postal_code ? T.rateFor(rate.postal_code) : null].filter(Boolean).join(' · ')}`)
 }
 
 function companyPane ({ company, vat_check: check, delivery }) {

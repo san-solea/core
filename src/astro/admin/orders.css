@@ -54,3 +54,7 @@
   .stock-table th, .stock-table td { padding-inline: 6px; }
   .stock-page .stock-edit .input { width: 64px; }
 }
+
+.rate {
+  margin-block: .5rem 0;
+}
