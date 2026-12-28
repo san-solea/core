@@ -15,7 +15,7 @@ Guarda el cambio en un commit solo cuando te digan que vale, o en una rama: **un
 
 ## Cambiar un texto o un dato
 
-Busca la frase en `src/` con `grep -rn`. Los textos de cada página están en `src/pages/`; los del blog, en `src/content/`; el nombre del negocio, el pie, las redes, los datos legales y las etiquetas del menú, en `src/site.ts`. Un dato que se repite (horario, teléfono, precio) puede estar en varios sitios: cámbialo en todos, también en los datos estructurados (`schema`). Sigue la voz de `dna/copy.md`.
+Busca la frase en `src/` con `grep -rn`. Los textos de cada página están en `src/pages/`; los del blog, en `src/content/` (el cuerpo no repite el título con `#`: ya sale de la cabecera); el nombre del negocio, el pie, las redes, los datos legales y las etiquetas del menú, en `src/site.ts`. Un dato que se repite (horario, teléfono, precio) puede estar en varios sitios: cámbialo en todos, también en los datos estructurados (`schema`). Sigue la voz de `dna/copy.md`.
 
 ## Añadir una página
 
