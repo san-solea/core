@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
-import type { CarrierDefinition, DriveFolderDefinition, InvoicesDefinition, NoticeTextDefinition, NoticesDefinition, SellerDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition, WeightTierDefinition, ZoneDefinition } from './index.ts'
+import type { CarrierDefinition, ContactsDefinition, DriveFolderDefinition, InvoicesDefinition, NoticeTextDefinition, NoticesDefinition, QuotesDefinition, RecoveryDefinition, SellerDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition, WeightTierDefinition, ZoneDefinition } from './index.ts'
 import { assertCatalog } from './server/catalog.ts'
 import { escapeHtml } from '../server/forms/render.ts'
 import { LOCALES } from './server/messages.ts'
@@ -13,7 +13,7 @@ import { MAX_ORDER_MINOR, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './s
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './server/stripe.ts'
 import { TIME_ZONES } from './server/time-zones.ts'
 import { POSTAL_CODE_FORMATS, assertTotalsPolicy, normalizePostalCode } from './server/totals.ts'
-import type { CarrierConfig, Catalog, CatalogProduct, CheckoutField, DestinationRule, DriveFolder, InvoiceBranding, InvoiceSeries, InvoicesConfig, NoticeKind, NoticeText, NoticesConfig, PlaceRule, PostalZone, Seller, ShippingRule, TaxRule, WeightTier } from './types.ts'
+import type { CarrierConfig, Catalog, CatalogProduct, CheckoutField, ContactsConfig, DestinationRule, DriveFolder, InvoiceBranding, InvoiceSeries, InvoicesConfig, NoticeKind, NoticeText, NoticesConfig, PlaceRule, PostalZone, QuotesConfig, RecoveryConfig, Seller, ShippingRule, TaxRule, WeightTier } from './types.ts'
 
 // Turns `src/shop.ts` and the product files into the catalog the Worker carries. It runs in the build, so a
 // mistake stops the publication and says where it is; the Worker receives only checked data.
@@ -225,7 +225,7 @@ function folder (value: DriveFolderDefinition | undefined, where: string): Drive
   return typeof value.id === 'string' && /^[\w-]{10,100}$/.test(value.id) ? { id: value.id } : fail(`${where}.id`, 'es el identificador que sale al final de la dirección de la carpeta')
 }
 
-function branding (value: InvoicesDefinition, origin: string, root: string, where: string): InvoiceBranding {
+function branding (value: Pick<InvoicesDefinition, 'logo' | 'qr'>, origin: string, root: string, where: string): InvoiceBranding {
   const result: InvoiceBranding = {}
   if (value.logo !== undefined) {
     const file = typeof value.logo === 'string' && /\.svg$/i.test(value.logo) ? resolve(root, value.logo) : fail(`${where}.logo`, 'es la ruta de un SVG del proyecto')
@@ -283,6 +283,66 @@ function invoicesOf (value: InvoicesDefinition | undefined, { countries, origin,
   }
 }
 
+// The last two digits are a checksum: a wrong letter would send the money of the buyers to nobody.
+function ibanOf (value: unknown, where: string): string {
+  const iban = typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : ''
+  const digits = `${iban.slice(4)}${iban.slice(0, 4)}`.replace(/[A-Z]/g, letter => String(letter.charCodeAt(0) - 55))
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) || BigInt(digits) % 97n !== 1n) fail(where, 'no es un IBAN correcto: revisa las cifras')
+  return iban.replace(/(.{4})(?=.)/g, '$1 ')
+}
+
+function quotesOf (value: QuotesDefinition | undefined, { seller, invoices, destinations, terms, origin, root }: { seller?: Seller, invoices?: InvoicesConfig, destinations: Record<string, DestinationRule>, terms: boolean, origin: string, root: string }, where: string): QuotesConfig | undefined {
+  if (value === undefined) return undefined
+  keys(value, ['validityDays', 'transfer', 'termsPath', 'note', 'exemptNotes', 'language', 'timezone', 'shippingLabel', 'logo', 'qr'], where)
+  if (!seller) return fail('src/shop.ts: seller', 'falta: es quien firma los presupuestos')
+  const { validityDays = 15, language = invoices?.language ?? 'es', timezone = invoices?.timezone ?? 'Europe/Madrid', shippingLabel = invoices?.shippingLabel, transfer } = value
+  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 90) fail(`${where}.validityDays`, 'entre 1 y 90')
+  if (!['es', 'en'].includes(language)) fail(`${where}.language`, 'es es o en')
+  if (!TIME_ZONES.includes(timezone)) fail(`${where}.timezone`, `admite ${TIME_ZONES.join(', ')}`)
+  if (value.termsPath === undefined ? terms : !/^\/(?:[\w-]+\/)*$/.test(value.termsPath)) fail(`${where}.termsPath`, 'es la página de las condiciones de compra, entre barras (/condiciones/): quien paga un presupuesto también las acepta')
+  if (value.exemptNotes !== undefined && !Array.isArray(value.exemptNotes)) fail(`${where}.exemptNotes`, 'es una lista de textos')
+  if (transfer !== undefined) keys(transfer, ['iban', 'holder', 'paymentText'], `${where}.transfer`)
+  // The reasons the shop already has, so the panel offers them.
+  const known = Object.values(destinations).flatMap(rule => [rule, ...rule.zones ?? []]).flatMap(rule => [rule.tax.note, rule.businessNote])
+  return {
+    language,
+    timezone,
+    validityDays,
+    ...(transfer
+      ? {
+          transfer: {
+            iban: ibanOf(transfer.iban, `${where}.transfer.iban`),
+            holder: transfer.holder === undefined ? seller.name : text(transfer.holder, 120, `${where}.transfer.holder`),
+            ...(transfer.paymentText === undefined ? {} : { paymentText: text(transfer.paymentText, 120, `${where}.transfer.paymentText`) })
+          }
+        }
+      : {}),
+    ...(shippingLabel === undefined ? {} : { shippingLabel: text(shippingLabel, 60, `${where}.shippingLabel`) }),
+    ...(value.note === undefined ? {} : { note: text(value.note, 600, `${where}.note`) }),
+    exemptNotes: [...new Set([...(value.exemptNotes ?? []).map((note, index) => text(note, 300, `${where}.exemptNotes[${index}]`)), ...known, invoices?.exemptNote].filter((note): note is string => Boolean(note)))],
+    ...(value.termsPath === undefined ? {} : { termsPath: value.termsPath }),
+    // The same as the invoices unless it says another; not stored twice.
+    ...branding(value, origin, root, where)
+  }
+}
+
+const consent = (value: unknown, where: string): string => typeof value === 'string' && VERSION.test(value) ? value : fail(`${where}.consentVersion`, 'falta: es la versión del texto que acepta el comprador (letras, cifras, punto y guiones)')
+
+function recoveryOf (value: RecoveryDefinition | undefined, where: string): RecoveryConfig | undefined {
+  if (value === undefined) return undefined
+  keys(value, ['consentVersion', 'delayMinutes'], where)
+  const { delayMinutes = 60 } = value
+  if (!Number.isInteger(delayMinutes) || delayMinutes < 0 || delayMinutes > 7 * 24 * 60) fail(`${where}.delayMinutes`, 'entre 0 y 10080 (una semana)')
+  return { consentVersion: consent(value.consentVersion, where), delaySeconds: delayMinutes * 60 }
+}
+
+function contactsOf (value: ContactsDefinition | undefined, where: string): ContactsConfig | undefined {
+  if (value === undefined) return undefined
+  keys(value, ['consentVersion', 'brevoListId'], where)
+  if (value.brevoListId !== undefined && (!Number.isInteger(value.brevoListId) || value.brevoListId < 1)) fail(`${where}.brevoListId`, 'es el número de la lista de Brevo')
+  return { consentVersion: consent(value.consentVersion, where), ...(value.brevoListId ? { brevoListId: value.brevoListId } : {}) }
+}
+
 const PLACE_KEYS = ['tax', 'shipping', 'taxClasses', 'business', 'idDocument']
 
 // What a country and a zone have in common.
@@ -309,7 +369,7 @@ function carrierOf (value: CarrierDefinition | undefined, where: string): Carrie
   return { provider: value.provider, company: text(value.company, 60, `${where}.company`), dropOff: value.dropOff !== false, from: { country: value.from.country, postalCode }, boxCm: [...value.boxCm] }
 }
 
-const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'country', 'destinations', 'carrier', 'euSalesLimit', 'faceInvoices', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'seller', 'invoices', 'products']
+const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'country', 'destinations', 'carrier', 'euSalesLimit', 'faceInvoices', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'seller', 'invoices', 'quotes', 'recovery', 'contacts', 'products']
 
 export function compileShop ({ shop, products: files, origin, defaultLocale, root = '.' }: ShopSource): Catalog {
   const at = (field: string) => `src/shop.ts: ${field}`
@@ -385,6 +445,9 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
   if (shop.euSalesLimit !== undefined && !country) fail(at('euSalesLimit'), 'necesita `country`')
   const invoices = invoicesOf(shop.invoices, { countries: Object.keys(destinations), origin, root }, at('invoices'))
   if (invoices && !seller) fail(at('seller'), 'falta: es quien firma las facturas')
+  const quotes = quotesOf(shop.quotes, { seller, invoices, destinations, terms: shop.terms !== false, origin, root }, at('quotes'))
+  const recovery = recoveryOf(shop.recovery, at('recovery'))
+  const contacts = contactsOf(shop.contacts, at('contacts'))
 
   const products = compiled.map(entry => entry.product).sort((a, b) => a.id < b.id ? -1 : 1)
   const tracked = products.filter(product => product.active && product.stock !== undefined).length
@@ -414,6 +477,9 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
     ...(shop.faceInvoices ? { faceInvoices: true as const } : {}),
     ...(seller ? { seller } : {}),
     ...(invoices ? { invoices } : {}),
+    ...(quotes ? { quotes } : {}),
+    ...(recovery ? { recovery } : {}),
+    ...(contacts ? { contacts } : {}),
     products
   }
   return assertCatalog({ ...content, release: createHash('sha256').update(JSON.stringify(content)).digest('hex') })
@@ -431,6 +497,9 @@ export function storefrontOf (catalog: Catalog): Storefront {
     taxId: catalog.checkout.taxId,
     businessCountries: Object.entries(catalog.checkout.totalsPolicy.destinations).filter(([, rule]) => rule.businessNote || rule.zones?.some(zone => zone.businessNote)).map(([country]) => country),
     faceInvoices: catalog.faceInvoices === true,
+    quotes: catalog.quotes !== undefined,
+    recovery: catalog.recovery !== undefined,
+    promotions: catalog.contacts !== undefined,
     legalVersion: catalog.checkout.legalVersion,
     products: catalog.products.filter(product => product.active).map(({ id, sku, names, priceMinor, quote }) => ({ id, sku, names, priceMinor, quote }))
   }
@@ -465,6 +534,6 @@ export async function loadShop (root: string, file: string, options: { origin: s
   const dir = resolve(root, shop.products ?? 'src/content/products')
   const files = productFiles(dir)
   const products = files.map(path => ({ file: relative(root, path), data: frontMatter(path, relative(root, path)) }))
-  const logo = typeof shop.invoices?.logo === 'string' ? [resolve(root, shop.invoices.logo)] : []
+  const logo = [shop.invoices?.logo, shop.quotes?.logo].filter(path => typeof path === 'string').map(path => resolve(root, path))
   return { catalog: compileShop({ shop, products, root, ...options }), files: [source, dir, ...files, ...logo] }
 }

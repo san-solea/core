@@ -3,6 +3,7 @@ import { ShopError } from './http.ts'
 import { InvoiceError, buildAmountCreditNoteData, buildCreditNoteData, buildInvoiceData, buildItemCreditNoteData, buildReplacementCreditData, buildReplacementData, openTaxes } from './invoice-data.ts'
 import type { FiscalBuyer, InvoiceOrder, RefundedUnits } from './invoice-data.ts'
 import type { InvoiceData, InvoiceRow } from './invoice-pdf.ts'
+import { lineKey } from './quotes.ts'
 
 // Issued documents. A row of `invoices` is never changed nor deleted (triggers of 0001): what was wrong is
 // corrected with another document. Each one has a reference inside its order, which makes repeating harmless:
@@ -119,9 +120,9 @@ export async function replaceInvoice (db: D1Database, catalog: OwnInvoices, orde
 interface RefundStep { status: string, refunded_before_minor: number, amount_minor: number, items: Array<{ item: string, quantity: number }> }
 
 // Which units of which lines a refund of the panel returned, or null when it does not say.
-function unitsOf (refund: RefundStep, earlier: RefundStep[], { items }: OrderSnapshot): RefundedUnits[] | null {
+function unitsOf (refund: RefundStep, earlier: RefundStep[], snapshot: OrderSnapshot): RefundedUnits[] | null {
   const units = refund.items.map(({ item, quantity }): RefundedUnits | null => {
-    const index = items.findIndex(({ productId }) => productId === item)
+    const index = snapshot.items.findIndex((line, position) => lineKey(snapshot, line, position) === item)
     if (index < 0 && item !== 'shipping') return null
     const before = earlier.flatMap(other => other.items).filter(other => other.item === item).reduce((sum, other) => sum + other.quantity, 0)
     return { line: item === 'shipping' ? item : index, quantity, before }

@@ -38,7 +38,7 @@ export interface InvoiceOrder {
 
 const taxKey = (group: { mode: string, rateBps: number }) => `${group.mode}:${group.rateBps}`
 
-function groupTaxes (entries: InvoiceLine[]): TaxGroup[] {
+export function groupTaxes (entries: InvoiceLine[]): TaxGroup[] {
   const groups = new Map<string, TaxGroup>()
   for (const entry of entries) {
     const key = `${entry.taxMode}:${entry.taxRateBps}`
@@ -60,14 +60,15 @@ const dates = (config: InvoicesConfig, issuedAt: number, operation: string): Pic
 }
 
 export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = issuedAt }: { order: InvoiceOrder, seller: Seller, config: InvoicesConfig, issuedAt: number, paidAt?: number }): InvoiceData {
-  const { totals, items, test } = JSON.parse(order.snapshot_json) as OrderSnapshot
+  const { totals, items, test, quote, paymentText } = JSON.parse(order.snapshot_json) as OrderSnapshot
   if (!Array.isArray(totals?.lines) || !totals.shippingTax || totals.lines.length !== items?.length) throw new InvoiceError('invoice_totals_missing')
   const labels = labelsFor(config.language)
   const lines = items.map((item, index): InvoiceLine => {
     const tax = totals.lines[index]
     if (tax.productId !== item.productId) throw new InvoiceError('invoice_totals_missing')
     return {
-      description: config.itemLabel.replaceAll('{name}', item.name || item.sku).replaceAll('{sku}', item.sku).replaceAll('{code}', item.code || item.sku),
+      // A line a quote added by hand is printed as it was written.
+      description: item.productId ? config.itemLabel.replaceAll('{name}', item.name || item.sku!).replaceAll('{sku}', item.sku!).replaceAll('{code}', item.code || item.sku!) : item.name,
       quantity: item.quantity,
       unitMinor: item.unitAmountMinor,
       totalMinor: item.lineTotalMinor,
@@ -87,9 +88,18 @@ export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = is
         taxRateBps: totals.shippingTax.rateBps
       }
     : null
-  const entries = [...lines, ...(shipping ? [shipping] : [])]
+  const discount: InvoiceLine | null = totals.discountMinor
+    ? {
+        description: labels.discount,
+        totalMinor: -totals.discountMinor,
+        netMinor: -totals.discountNetMinor!,
+        taxMinor: minus(totals.discountTaxMinor!),
+        taxMode: totals.discountTax!.mode,
+        taxRateBps: totals.discountTax!.rateBps
+      }
+    : null
+  const entries = [...lines, ...(discount ? [discount] : []), ...(shipping ? [shipping] : [])]
   const taxes = groupTaxes(entries)
-  // Whatever this engine does not know how to print (a discount of an old quote) stops here.
   const sum = taxes.reduce((total, group) => total + group.baseMinor + group.taxMinor, 0)
   if (sum !== totals.totalMinor || sum !== order.amount_total_minor) throw new InvoiceError('invoice_total_mismatch')
   const modes = new Set(entries.map(entry => entry.taxMode))
@@ -111,17 +121,19 @@ export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = is
         order.address_line2,
         [order.postal_code, order.locality].filter(Boolean).join(' '),
         regionName(order.country_code, order.administrative_area),
-        order.country_code && (config.countries[order.country_code] ?? order.country_code)
+        order.country_code && (config.countries[order.country_code] ?? quote?.countryName ?? order.country_code)
       ].filter((line): line is string => Boolean(line)),
       ...(taxId ? { taxId } : {})
     },
     ...(taxId ? {} : { simplified: true }),
     lines,
+    ...(discount ? { discount } : {}),
     shipping,
     taxes,
     totalMinor: totals.totalMinor,
     pricesIncludeTax: modes.size === 1 && modes.has('inclusive') ? true : modes.size === 1 && modes.has('exclusive') ? false : null,
-    paymentText: config.paymentText === null ? null : config.paymentText ?? labels.paid,
+    // The one of the shop speaks of its card payments.
+    paymentText: paymentText ?? (config.paymentText === null ? null : config.paymentText ?? labels.paid),
     // The one of the rule the sale was made with; the shop's general one if it had none.
     exemptNote: modes.has('exempt') ? totals.exemptNote ?? config.exemptNote ?? null : null,
     footer: config.footer || null

@@ -22,6 +22,11 @@ export interface Storefront {
   businessCountries: string[]
   // A public body can say that it needs the invoice through FACe.
   faceInvoices: boolean
+  // The shop prepares quotes: the cart can send its content in a form.
+  quotes: boolean
+  // It reminds of an unfinished purchase whoever leaves their address, and keeps the ones that accept promotions.
+  recovery: boolean
+  promotions: boolean
   legalVersion: string
   products: StorefrontProduct[]
 }

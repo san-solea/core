@@ -40,8 +40,8 @@ export interface NoticeOrder {
 
 export interface RenderedNotice { subject: string, text: string, html: string }
 
-type Row = [label: string, value: string | null | undefined, link?: string]
-type Block = { text: string, html?: string } | { title?: string, rows: Row[] }
+export type Row = [label: string, value: string | null | undefined, link?: string]
+export type Block = { text: string, html?: string } | { title?: string, rows: Row[] }
 
 const FONT = 'font-family:Arial,sans-serif;font-size:15px;line-height:1.5'
 const CELL = 'padding:6px 10px 6px 0;border-bottom:1px solid #e5e5e5;vertical-align:top;text-align:left'
@@ -49,7 +49,7 @@ const CELL = 'padding:6px 10px 6px 0;border-bottom:1px solid #e5e5e5;vertical-al
 const isLink = (value: string) => /^https:\/\/[^\s"<>]+$/i.test(value)
 
 // One content, two versions: the same rows as a table and as plain text.
-function compose (subject: string, blocks: Block[]): RenderedNotice {
+export function compose (subject: string, blocks: Block[]): RenderedNotice {
   const html: string[] = []
   const text: string[] = []
   for (const block of blocks) {

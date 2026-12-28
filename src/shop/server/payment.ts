@@ -8,7 +8,15 @@ import { writtenPostalCode } from './totals.ts'
 
 // What Stripe is asked to charge, line by line. Everything comes from the stored order (and its postal code, which
 // was checked against it), so repeating the request sends the same bytes and Stripe answers with the same page.
-export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: string, postalCode = ''): URLSearchParams {
+export interface PageOptions {
+  postalCode?: string
+  // Already known: Stripe shows it and does not ask for it.
+  email?: string
+  // Where whoever leaves the page goes; by default, to the cart.
+  cancelUrl?: string
+}
+
+export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: string, { postalCode = '', email, cancelUrl }: PageOptions = {}): URLSearchParams {
   const { totals, orderId } = snapshot
   const form = new URLSearchParams()
   const locale = supportedLocale(snapshot.locale)
@@ -24,13 +32,18 @@ export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: 
     form.set(`${prefix}[commerce_shop]`, catalog.origin)
   }
   form.set('success_url', back('success'))
-  form.set('cancel_url', back('cancel'))
+  form.set('cancel_url', cancelUrl ?? back('cancel'))
+  if (email) form.set('customer_email', email)
   form.set('expires_at', String(snapshot.sessionExpiresAt))
   // Only the country the price was calculated for; its postal zone is checked again when the event arrives.
   form.set('shipping_address_collection[allowed_countries][0]', totals.destination.country)
-  const lines = snapshot.items.map(item => ({ name: item.name, amount: item.unitAmountMinor, quantity: item.quantity, sku: item.sku }))
+  // A quote is one line with its total: Stripe has none for a discount or for something free.
+  const { quote } = snapshot
+  const lines = quote
+    ? [{ name: `${labels.quote} ${quote.reference}`, amount: totals.totalMinor, quantity: 1, sku: '' }]
+    : snapshot.items.map(item => ({ name: item.name, amount: item.unitAmountMinor, quantity: item.quantity, sku: item.sku ?? '' }))
   // Unit prices + shipping base + tax added to prices without it = the order's total.
-  if (totals.addedTaxMinor > 0) lines.push({ name: labels.tax, amount: totals.addedTaxMinor, quantity: 1, sku: '' })
+  if (!quote && totals.addedTaxMinor > 0) lines.push({ name: labels.tax, amount: totals.addedTaxMinor, quantity: 1, sku: '' })
   lines.forEach(({ name, amount, quantity, sku }, index) => {
     const prefix = `line_items[${index}]`
     form.set(`${prefix}[price_data][currency]`, snapshot.currency)
@@ -39,7 +52,7 @@ export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: 
     if (sku) form.set(`${prefix}[price_data][product_data][metadata][sku]`, sku)
     form.set(`${prefix}[quantity]`, String(quantity))
   })
-  if (totals.shippingBaseMinor > 0) {
+  if (!quote && totals.shippingBaseMinor > 0) {
     const prefix = 'shipping_options[0][shipping_rate_data]'
     form.set(`${prefix}[type]`, 'fixed_amount')
     form.set(`${prefix}[display_name]`, labels.shipping)
@@ -76,11 +89,11 @@ export function sessionForm (catalog: Catalog, snapshot: OrderSnapshot, origin: 
   return form
 }
 
-export async function createSession (env: ShopEnv, catalog: Catalog, snapshot: OrderSnapshot, origin: string, postalCode: string): Promise<CheckoutSession> {
+export async function createSession (env: ShopEnv, catalog: Catalog, snapshot: OrderSnapshot, origin: string, options: PageOptions): Promise<CheckoutSession> {
   if (snapshot.totals.totalMinor !== snapshot.totalMinor) throw new ShopError('order_totals_unavailable', 503)
   const payload = await stripeRequest(env, '/checkout/sessions', {
     method: 'POST',
-    form: sessionForm(catalog, snapshot, origin, postalCode),
+    form: sessionForm(catalog, snapshot, origin, options),
     // One order, one payment: two clicks or a retry after a cut get the same page.
     idempotencyKey: `commerce_${snapshot.orderId}`
   })

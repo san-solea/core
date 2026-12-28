@@ -97,7 +97,9 @@ const LABELS = {
     draftNote: 'Borrador sin validez fiscal: el número y la fecha se asignan al emitir la factura.',
     partialRefund: 'Devolución parcial del pedido',
     shipping: 'Envío',
-    paid: 'Pagado con tarjeta'
+    discount: 'Descuento',
+    paid: 'Pagado con tarjeta',
+    paidTransfer: 'Pagado por transferencia'
   },
   en: {
     invoice: 'INVOICE',
@@ -129,7 +131,9 @@ const LABELS = {
     draftNote: 'Draft without fiscal validity: number and date are assigned when the invoice is issued.',
     partialRefund: 'Partial refund of the order',
     shipping: 'Shipping',
-    paid: 'Paid by card'
+    discount: 'Discount',
+    paid: 'Paid by card',
+    paidTransfer: 'Paid by bank transfer'
   }
 }
 
@@ -159,12 +163,25 @@ const LOGO_MAX_WIDTH = 170
 const QR_SIZE = 66
 
 // Unit price without tax, with the decimals it takes to give the net line back.
-function netUnitPrice (netMinor: number, quantity: number, { currency, minorUnit, language }: InvoiceData): string {
+function netUnitPrice (netMinor: number, quantity: number, { currency, minorUnit, language }: Drawing['data']): string {
   // On the absolute amount, so a refund prints the price of its invoice.
   const net = Math.abs(netMinor)
   let extra = 0
   while (extra < 6 && Math.round(Math.round(net * 10 ** extra / quantity) * quantity / 10 ** extra) !== net) extra++
   return formatMoney(Math.sign(netMinor) * Math.round(net * 10 ** extra / quantity), currency, minorUnit + extra, language)
+}
+
+type Lines = Array<string | false | null | undefined>
+// What every document has: an invoice, or a quote (quote-document.ts).
+export interface Drawing {
+  data: Pick<InvoiceData, 'language' | 'currency' | 'minorUnit' | 'seller' | 'customer' | 'netPrices' | 'lines' | 'discount' | 'shipping' | 'taxes' | 'totalMinor'>
+  title: string
+  number: string
+  created: Date
+  draft?: boolean
+  // Below the title, and at the end.
+  head: Lines
+  notes: Lines
 }
 
 // The logo and the QR are not part of the stored document: they are the shop's of today.
@@ -173,12 +190,36 @@ export function renderInvoicePdf (row: InvoiceRow, branding: InvoiceBranding = {
   const labels = labelsFor(data.language)
   const draft = row.number === null
   const number = draft ? labels.draftNumber.replace('{series}', row.series) : invoiceNumber(row, data)
-  const title = titleOf(labels, data, row.kind === 'credit_note')
-  const money = (minor: number) => formatMoney(minor, data.currency, data.minorUnit, data.language)
   const reference = ({ number, date }: InvoiceReference) => `${number} (${displayDate(date)})`
   const { rectifies, replaces, refundOf } = data
+  return drawDocument({
+    data,
+    title: titleOf(labels, data, row.kind === 'credit_note'),
+    number,
+    created: new Date(row.issued_at * 1000),
+    draft,
+    head: [
+      `${labels.number} ${number}`,
+      `${labels.date}: ${displayDate(data.date)}`,
+      data.operationDate && `${labels.operationDate}: ${displayDate(data.operationDate)}`,
+      // In two lines: one would run into the seller's address.
+      ...(!replaces ? [] : !replaces.credit ? [`${labels.replaces} ${reference(replaces)}`] : [labels.replacesCredit, reference(replaces), refundOf && `${labels.refundOf} ${reference(refundOf)}`]),
+      rectifies && `${labels.rectifies} ${reference(rectifies)}`
+    ],
+    notes: [
+      draft && labels.draftNote,
+      data.paymentText && `${labels.payment}: ${data.paymentText}`,
+      data.pricesIncludeTax === true ? labels.inclusive : data.pricesIncludeTax === false ? labels.exclusive : null,
+      data.exemptNote,
+      data.footer
+    ]
+  }, branding)
+}
 
-  const pdf = createPdf({ title: `${title} ${number}`, author: data.seller.name, created: new Date(row.issued_at * 1000) })
+export function drawDocument ({ data, title, number, created, draft = false, head, notes }: Drawing, branding: InvoiceBranding = {}): Uint8Array {
+  const labels = labelsFor(data.language)
+  const money = (minor: number) => formatMoney(minor, data.currency, data.minorUnit, data.language)
+  const pdf = createPdf({ title: `${title} ${number}`, author: data.seller.name, created })
   const addPage = () => {
     const added = pdf.addPage()
     if (draft) added.text(labels.draft, (MARGIN + RIGHT) / 2, 560, { size: 84, bold: true, align: 'center', gray: 0.85 })
@@ -202,14 +243,7 @@ export function renderInvoicePdf (row: InvoiceRow, branding: InvoiceBranding = {
   }
   let titleY = 62
   page.text(title, RIGHT, titleY, { size: 18, bold: true, align: 'right' })
-  for (const line of [
-    `${labels.number} ${number}`,
-    `${labels.date}: ${displayDate(data.date)}`,
-    data.operationDate && `${labels.operationDate}: ${displayDate(data.operationDate)}`,
-    // In two lines: one would run into the seller's address.
-    ...(!replaces ? [] : !replaces.credit ? [`${labels.replaces} ${reference(replaces)}`] : [labels.replacesCredit, reference(replaces), refundOf && `${labels.refundOf} ${reference(refundOf)}`]),
-    rectifies && `${labels.rectifies} ${reference(rectifies)}`
-  ]) {
+  for (const line of head) {
     if (!line) continue
     titleY += 15
     page.text(line, RIGHT, titleY, { size: 10, align: 'right' })
@@ -288,13 +322,7 @@ export function renderInvoicePdf (row: InvoiceRow, branding: InvoiceBranding = {
   page.text(money(data.totalMinor), columns.amount, y, { size: 12, bold: true, align: 'right' })
   y = Math.max(y + 30, qr ? totalsTop + QR_SIZE + 40 : 0)
 
-  for (const note of [
-    draft && labels.draftNote,
-    data.paymentText && `${labels.payment}: ${data.paymentText}`,
-    data.pricesIncludeTax === true ? labels.inclusive : data.pricesIncludeTax === false ? labels.exclusive : null,
-    data.exemptNote,
-    data.footer
-  ]) {
+  for (const note of notes) {
     if (!note) continue
     const wrapped = wrapText(note, 9, false, RIGHT - MARGIN)
     if (y + wrapped.length * 12 > 800) newPage()

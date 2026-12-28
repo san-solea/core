@@ -116,6 +116,39 @@ export interface InvoicesDefinition {
   advisor?: DriveFolderDefinition
 }
 
+export interface QuotesDefinition {
+  // Days the price holds, between 1 and 90. 15 by default.
+  validityDays?: number
+  // Bank transfer, besides the card. `paymentText`: how the invoice says it.
+  transfer?: { iban: string, holder?: string, paymentText?: string }
+  // Page of the terms of sale (`/condiciones/`): the buyer accepts them before paying. Mandatory unless `terms: false`.
+  termsPath?: string
+  // Printed on every quote.
+  note?: string
+  // Reasons for charging no tax the panel offers. The accountant writes them. The ones of the destinations are already in.
+  exemptNotes?: string[]
+  // By default, the ones of `invoices`.
+  language?: 'es' | 'en'
+  timezone?: string
+  shippingLabel?: string
+  logo?: string
+  qr?: boolean | string
+}
+
+export interface RecoveryDefinition {
+  // Version of the text next to the box, kept as proof with each order.
+  consentVersion: string
+  // Minutes between the end of the payment page and the mail, up to a week. 60 by default.
+  delayMinutes?: number
+}
+
+export interface ContactsDefinition {
+  // Version of the text next to the box, kept as proof with each contact.
+  consentVersion: string
+  // List of Brevo they are copied to. It needs the secrets BREVO_API_KEY and BREVO_WEBHOOK_SECRET.
+  brevoListId?: number
+}
+
 export interface CarrierDefinition {
   provider: 'packlink'
   // Company whose services are offered, as the carrier writes it: 'Correos'.
@@ -161,6 +194,12 @@ export interface ShopDefinition {
   documents?: boolean
   seller?: SellerDefinition
   invoices?: InvoicesDefinition
+  // Quotes from the panel, also for whoever asks for one in the cart. They need `seller`, not `invoices`.
+  quotes?: QuotesDefinition
+  // One mail to whoever leaves a purchase unfinished, if they asked for it in the cart.
+  recovery?: RecoveryDefinition
+  // The buyers who accept promotions, and their copy in Brevo.
+  contacts?: ContactsDefinition
   // Folder of the product files.
   products?: string
 }

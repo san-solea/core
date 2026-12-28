@@ -8,11 +8,14 @@ export class ShopError extends Error {
   // Stripe's own answer, for callers that explain a rejection. Never sent to the browser.
   providerStatus?: number
   providerCode?: string | null
+  // Boxes of the panel's form at fault.
+  fields?: string[]
 
-  constructor (code: string, status = 400) {
+  constructor (code: string, status = 400, fields?: string[]) {
     super(code)
     this.code = code
     this.status = status
+    if (fields) this.fields = fields
   }
 }
 
@@ -32,7 +35,7 @@ export function errorResponse (error: unknown): Response {
   if (error instanceof ShopError) {
     // What Stripe refused is the shop's problem to fix: its code (never the request) goes to the log.
     if (error.providerStatus) console.error('shop_provider_error', error.code, error.providerStatus, error.providerCode)
-    return jsonResponse({ error: error.code }, error.status)
+    return jsonResponse({ error: error.code, ...(error.fields ? { fields: error.fields } : {}) }, error.status)
   }
   const failure = error as Error | undefined
   // Unexpected failures stay opaque to the buyer but visible in the log; never log request data.

@@ -275,7 +275,7 @@ function validateSnapshot (snapshot: Amounts): void {
   let sum = 0n
   for (const item of snapshot.items) {
     if (!object(item) || typeof item.productId !== 'string' || !PRODUCT_ID.test(item.productId) || typeof item.sku !== 'string' || !SKU.test(item.sku)) invalid()
-    const canonicalId = item.productId.toLowerCase()
+    const canonicalId = item.productId!.toLowerCase()
     if (ids.has(canonicalId) || skus.has(item.sku)) invalid()
     ids.add(canonicalId)
     skus.add(item.sku)
@@ -398,7 +398,7 @@ export function calculateOrderTotals (snapshot: Amounts, policy: TotalsPolicy, d
   let charged = 0n
   const prices: Array<{ unitAmountMinor: number, lineTotalMinor: number }> = []
   const lines = snapshot.items.map(item => {
-    const tax = taxed(rule.taxBySku && Object.hasOwn(rule.taxBySku, item.sku) ? rule.taxBySku[item.sku] : rule.tax)
+    const tax = taxed(rule.taxBySku && Object.hasOwn(rule.taxBySku, item.sku!) ? rule.taxBySku[item.sku!] : rule.tax)
     if (tax.note) notes.add(tax.note)
     const unitAmountMinor = withoutIncludedTax(item.unitAmountMinor, tax)
     const lineTotalMinor = unitAmountMinor * item.quantity

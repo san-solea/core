@@ -123,6 +123,26 @@ export interface InvoicesConfig extends InvoiceBranding {
   advisor?: DriveFolder
 }
 
+// Quotes the shop prepares by hand in the panel and the buyer pays with a link or a transfer.
+export interface QuotesConfig extends InvoiceBranding {
+  language: string
+  timezone: string
+  validityDays: number
+  transfer?: { iban: string, holder: string, paymentText?: string }
+  shippingLabel?: string
+  note?: string
+  // Reasons for charging no tax the panel offers, written by the shop's accountant.
+  exemptNotes: string[]
+  // Page of the terms of sale, accepted before paying.
+  termsPath?: string
+}
+
+// One reminder of an unfinished purchase, to whoever asked for it in the cart.
+export interface RecoveryConfig { consentVersion: string, delaySeconds: number }
+
+// Buyers who accepted to receive promotions.
+export interface ContactsConfig { consentVersion: string, brevoListId?: number }
+
 export interface CatalogProduct {
   id: string
   sku: string
@@ -173,6 +193,9 @@ export interface Catalog {
   faceInvoices?: true
   seller?: Seller
   invoices?: InvoicesConfig
+  quotes?: QuotesConfig
+  recovery?: RecoveryConfig
+  contacts?: ContactsConfig
   products: CatalogProduct[]
 }
 
@@ -192,8 +215,9 @@ export interface PostalScope {
 }
 
 export interface SnapshotItem {
-  productId: string
-  sku: string
+  // Null only in the lines a quote adds by hand.
+  productId: string | null
+  sku: string | null
   code?: string
   name: string
   quantity: number
@@ -206,8 +230,8 @@ export interface SnapshotItem {
 }
 
 export interface TotalsLine {
-  productId: string
-  sku: string
+  productId: string | null
+  sku: string | null
   quantity: number
   taxMode: TaxRule['mode']
   taxRateBps: number
@@ -231,6 +255,11 @@ export interface Totals {
   merchandiseNetMinor: number
   merchandiseTaxMinor: number
   merchandiseTotalMinor: number
+  // Only in quotes: taken from the products, with the same tax.
+  discountMinor?: number
+  discountNetMinor?: number
+  discountTaxMinor?: number
+  discountTax?: { mode: TaxRule['mode'], rateBps: number }
   shippingBaseMinor: number
   shippingNetMinor: number
   shippingTaxMinor: number
@@ -252,7 +281,8 @@ export interface PricedSnapshot {
   catalogRelease: string
   currency: string
   minorUnit: number
-  stockMode: StockMode
+  // `quote`: it comes from a quote, which reserves no units.
+  stockMode: StockMode | 'quote'
   subtotalMinor: number
   totalMinor: number
   items: SnapshotItem[]
@@ -274,6 +304,14 @@ export interface OrderSnapshot extends PricedSnapshot {
   vatId?: string
   // Proof of the postal code the shipping was asked for, without telling it.
   postalKey?: string
+  // Paid from a quote. `countryName`: of a country the shop has no rate for, for its invoice.
+  quote?: { id: string, reference: string, version: number, countryName?: string }
+  paymentMethod?: 'card' | 'transfer'
+  paymentText?: string
+  // The buyer asked to be reminded if they did not finish. Their address is apart, and is erased.
+  recovery?: { version: string, acceptedAt: number, delaySeconds: number }
+  // Accepted to receive promotions.
+  audience?: { consent: boolean, version: string }
   // Bought in a test shop: it stays so if the same database is later used by the real one.
   test?: true
   sessionExpiresAt: number
@@ -296,6 +334,8 @@ export interface OrderRow {
   created_at: number
   updated_at: number
   expires_at: number
+  // Stripe confirmed that nobody can pay in its page any more.
+  session_closed_at: number | null
 }
 
 export interface DeliveryDetails {
@@ -320,6 +360,10 @@ export interface DeliveryDetails {
 export interface PaymentTarget {
   state: 'paid' | 'pending' | 'failed' | 'expired' | 'refund'
   sessionId?: string | null
+  // The page is closed although the order did not expire: its bank payment failed.
+  sessionClosed?: boolean
+  // Page this one was copied from: the recovery links of Stripe that SanSoul sent, which this engine does not use.
+  recoveredFrom?: string | null
   paymentIntentId?: string | null
   deliveryDetails?: DeliveryDetails | null
   refundAmount?: number
@@ -355,6 +399,9 @@ export interface ShopEnv extends SiteEnv {
   COMMERCE_ADMIN_TOKEN?: string
   // API key of the shop's Packlink PRO account. Without it, prices are only asked in the test shop.
   PACKLINK_API_KEY?: string
+  // Contacts of Brevo, and the secret of the address it calls when somebody unsubscribes.
+  BREVO_API_KEY?: string
+  BREVO_WEBHOOK_SECRET?: string
   STRIPE_SECRET_KEY?: string
   STRIPE_WEBHOOK_SECRET?: string
 }

@@ -168,7 +168,7 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
   await reserveOrder(db, catalog, snapshot, body, await buyerKeyStatement(db, env, snapshot.orderId, key, now))
   let response: Response
   try {
-    const session = await createSession(env, catalog, snapshot, origin, body.destination.postalCode)
+    const session = await createSession(env, catalog, snapshot, origin, { postalCode: body.destination.postalCode })
     if (await persistCheckoutSession(db, key, snapshot, session, now)) {
       await applyPaymentState(db, orderOf(snapshot), { state: 'expired', sessionId: session.id }, now)
       throw new ShopError('checkout_expired', 409)

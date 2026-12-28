@@ -37,14 +37,18 @@ const intentOf = (object: any): string | null => {
 // (`payment_intent.payment_failed`) is one of those: the page stays open and the buyer tries another.
 function eventTarget (event: StripeEvent): PaymentTarget | null {
   const { object } = event.data
-  const session = { sessionId: typeof object.id === 'string' ? object.id : null, paymentIntentId: intentOf(object) }
+  const session = {
+    sessionId: typeof object.id === 'string' ? object.id : null,
+    paymentIntentId: intentOf(object),
+    ...(typeof object.recovered_from === 'string' ? { recoveredFrom: object.recovered_from } : {})
+  }
   switch (event.type) {
     case 'checkout.session.completed':
       return { state: ['paid', 'no_payment_required'].includes(object.payment_status) ? 'paid' : 'pending', ...session, deliveryDetails: deliveryDetails(object) }
     case 'checkout.session.async_payment_succeeded':
       return { state: 'paid', ...session, deliveryDetails: deliveryDetails(object) }
     case 'checkout.session.async_payment_failed':
-      return { state: 'failed', ...session }
+      return { state: 'failed', ...session, sessionClosed: true }
     case 'checkout.session.expired':
       return { state: 'expired', ...session }
     case 'payment_intent.succeeded':
@@ -99,7 +103,9 @@ function requireMatch (event: StripeEvent, target: PaymentTarget, order: OrderRo
   if (session && (object.metadata?.commerce_order_id !== order.id || object.client_reference_id !== order.id)) mismatch('order')
   if (event.type.startsWith('payment_intent.') && object.metadata?.commerce_order_id !== order.id) mismatch('order')
   if (session && (typeof target.sessionId !== 'string' || !SESSION_ID.test(target.sessionId))) mismatch('session')
-  if (target.sessionId && order.session_id && target.sessionId !== order.session_id) mismatch('session')
+  // A copy of the order's own page, from a mail of SanSoul: its payment is of this order; that it expires, of nobody.
+  const copy = order.session_id !== null && target.recoveredFrom === order.session_id && ['paid', 'pending'].includes(target.state)
+  if (target.sessionId && order.session_id && target.sessionId !== order.session_id && !copy) mismatch('session')
   if (target.paymentIntentId && order.payment_intent_id && target.paymentIntentId !== order.payment_intent_id) mismatch('payment')
   const amount = session ? object.amount_total : object.amount
   if (amount !== order.amount_total_minor || object.currency !== order.currency) mismatch('amount')
@@ -119,6 +125,7 @@ function recoveryRecord (event: StripeEvent, target: PaymentTarget): string {
       state: target.state,
       sessionId: target.sessionId ?? null,
       paymentIntentId: target.paymentIntentId ?? null,
+      recoveredFrom: target.recoveredFrom ?? null,
       refundAmount: target.refundAmount ?? null,
       amount: target.amount ?? null,
       currency: target.currency ?? null
