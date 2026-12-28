@@ -1,11 +1,12 @@
 import { decodeLink, resolveLink } from '../link-target.ts'
 
-export function initObfuscatedLinks (document: Document): void {
-  const selector = 'span[role="link"][data-solea-link]'
-  const linkFrom = (event: Event): HTMLElement | null | undefined =>
-    (event.target as Element | null)?.closest?.<HTMLElement>(selector)
+export const OBFUSCATED_LINK = 'span[role="link"][data-solea-link]'
 
-  const activate = (link: HTMLElement, event: MouseEvent | KeyboardEvent, middle = false): void => {
+export function initObfuscatedLinks (document: Document): void {
+  const linkFrom = (event: Event): HTMLElement | null | undefined =>
+    (event.target as Element | null)?.closest?.<HTMLElement>(OBFUSCATED_LINK)
+
+  const activate = (link: HTMLElement, event: MouseEvent, middle = false): void => {
     const view = document.defaultView
     if (!view) return
     const href = decodeLink(link.dataset.soleaLink ?? '')
@@ -36,6 +37,11 @@ export function initObfuscatedLinks (document: Document): void {
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.key !== 'Enter' || event.repeat) return
     const link = linkFrom(event)
-    if (link && event.target === link) activate(link, event)
+    const view = document.defaultView
+    if (!link || event.target !== link || !view) return
+    event.preventDefault()
+    link.dispatchEvent(new view.MouseEvent('click', {
+      bubbles: true, cancelable: true, ctrlKey: event.ctrlKey, metaKey: event.metaKey
+    }))
   })
 }

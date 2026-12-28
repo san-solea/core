@@ -7,9 +7,25 @@ const baseURI = 'https://example.com/blog/'
 function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
   const open = vi.fn()
   const assign = vi.fn()
-  const document = Object.assign(new EventTarget(), { baseURI, defaultView: { open, location: { assign } } })
+  class TestClick extends Event {
+    button = 0
+    constructor (type: string, init: MouseEventInit) {
+      super(type, init)
+      Object.assign(this, init)
+    }
+  }
+  const document = Object.assign(new EventTarget(), {
+    baseURI, defaultView: { open, location: { assign }, MouseEvent: TestClick }
+  })
   initObfuscatedLinks(document as unknown as Document)
-  const link = { dataset: { soleaLink: encodeLink(href), soleaTarget: blank ? '_blank' : undefined }, closest: () => link }
+  const link = {
+    dataset: { soleaLink: encodeLink(href), soleaTarget: blank ? '_blank' : undefined },
+    closest: () => link,
+    dispatchEvent (event: Event) {
+      Object.defineProperty(event, 'target', { value: link })
+      return document.dispatchEvent(event)
+    }
+  }
   const child = { closest: () => link }
   const dispatch = (type: string, init: object, target = type === 'keydown' ? link : child) => {
     const event = new Event(type, { cancelable: true })
@@ -20,7 +36,6 @@ function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
   }
   return { open, assign, dispatch, child }
 }
-
 
 describe('obfuscated link activation', () => {
   const url = 'https://example.com/pol%C3%ADtica/?a=1&b=2#datos'

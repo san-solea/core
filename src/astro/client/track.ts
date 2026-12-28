@@ -1,3 +1,5 @@
+import { decodeLink, resolveLink } from '../link-target.ts'
+import { OBFUSCATED_LINK } from './obfuscated-link.ts'
 import { contactLink, eventName } from './contact.ts'
 
 // Contact events for analytics: call, WhatsApp, email and map links, elements
@@ -28,10 +30,13 @@ export function initTracking () {
   if (initialized) return
   initialized = true
   document.addEventListener('click', event => {
-    const target = (event.target as Element | null)?.closest?.<HTMLElement>('a[href],[data-track]')
+    const target = (event.target as Element | null)?.closest?.<HTMLElement>(`a[href],[data-track],${OBFUSCATED_LINK}`)
     if (!target || silenced(target)) return
     const custom = target.dataset.track
-    const link = contactLink(target.getAttribute('href') ?? '')
+    const encoded = target.dataset.soleaLink
+    const decoded = encoded === undefined ? undefined : decodeLink(encoded)
+    const hidden = decoded === undefined ? undefined : resolveLink(decoded, document.baseURI)
+    const link = contactLink(target.getAttribute('href') ?? hidden?.href ?? '')
     if (!link && custom === undefined) return
     const name = eventName(custom)
     if (!name) return

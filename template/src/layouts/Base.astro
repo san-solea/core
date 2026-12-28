@@ -1,4 +1,5 @@
 ---
+import { getRelativeLocaleUrl } from 'astro:i18n'
 import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'
 import Analytics from 'sansolea/astro/Analytics.astro'
 import Seo from 'sansolea/astro/Seo.astro'
@@ -21,6 +22,7 @@ const { title, description, type, published, modified, noindex, jsonLd } = Astro
 const image = Astro.props.image ?? site.image
 const lang = Astro.currentLocale ?? 'es'
 const text = t(lang)
+const footerLink = { mode: 'except-home', home: getRelativeLocaleUrl(lang) } as const
 const path = Astro.url.pathname
 const nav = [
   { href: '/', label: text.home },
@@ -65,14 +67,14 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
     <footer>
       <div class="mx-auto flex max-w-5xl flex-wrap items-baseline gap-x-6 gap-y-2 p-4">
         <p class="mr-auto">© {new Date().getFullYear()} {site.name}</p>
-        <ObfuscatedLink href="/aviso-legal/" mode="except-home">{text.legal}</ObfuscatedLink>
-        <ObfuscatedLink href="/privacidad/" mode="except-home">{text.privacy}</ObfuscatedLink>
+        <ObfuscatedLink href="/aviso-legal/" {...footerLink}>{text.legal}</ObfuscatedLink>
+        <ObfuscatedLink href="/privacidad/" {...footerLink}>{text.privacy}</ObfuscatedLink>
         {footer.socials.map(({ href, label }) => (
-          <ObfuscatedLink href={href} mode="except-home">{label}</ObfuscatedLink>
+          <ObfuscatedLink href={href} {...footerLink}>{label}</ObfuscatedLink>
         ))}
-        {footer.maps && <ObfuscatedLink href={footer.maps} mode="except-home">{text.maps}</ObfuscatedLink>}
-        {footer.reviews && <ObfuscatedLink href={footer.reviews} mode="except-home">{text.reviews}</ObfuscatedLink>}
-        <ObfuscatedLink href="https://seacomoseo.com/" mode="except-home">Sea Como SEO</ObfuscatedLink>
+        {footer.maps && <ObfuscatedLink href={footer.maps} {...footerLink}>{text.maps}</ObfuscatedLink>}
+        {footer.reviews && <ObfuscatedLink href={footer.reviews} {...footerLink}>{text.reviews}</ObfuscatedLink>}
+        <ObfuscatedLink href="https://seacomoseo.com/" {...footerLink}>Sea Como SEO</ObfuscatedLink>
       </div>
     </footer>
   </body>

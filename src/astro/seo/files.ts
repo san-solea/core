@@ -64,7 +64,7 @@ export function llms (pages: PageInfo[], origin: string, options: LlmsOptions = 
     .map(path => decodePath(path).replace(/(?:\.html)?\/*$/, '')))
   const isLegal = (page: PageInfo): boolean => paths.has(page.path.replace(/\/+$/, ''))
   const isUtility = (page: PageInfo): boolean =>
-    /(?:^|\/)(?:404|admin|buscar|buscador|search|mapa|mapa-del-sitio|sitemap)(?:\.html)?\/?$/.test(page.path) ||
+    /^\/(?:404|buscar|buscador|search|mapa|mapa-del-sitio|sitemap)(?:\.html)?\/?$/.test(page.path) ||
     /^\/admin(?:\/|$)/.test(page.path)
   const line = (url: string, page: PageInfo): string =>
     `- [${(page.ogTitle ?? page.title ?? url).replaceAll(/[[\]]/g, '')}](${url})${page.description ? `: ${page.description.replaceAll('\n', ' ')}` : ''}`

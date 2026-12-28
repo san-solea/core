@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { parsePage, tags } from '../../astro/seo/html.ts'
 
 const social = 'https://social.example/solea'
-const maps = 'https://maps.example/solea'
+const maps = 'https://maps.app.goo.gl/solea-ci'
 const reviews = 'https://reviews.example/solea'
 const agency = 'https://seacomoseo.com/'
 const privacy = '/privacidad/'
@@ -17,6 +17,7 @@ if (process.argv[2] === 'prepare') {
     writeFileSync(file, text.replace(from, to))
   }
   change('astro.config.mjs', "locales: ['es']", "locales: ['es', { path: 'english', codes: ['en'] }]")
+  change('src/site.ts', 'analytics: AnalyticsOptions = {}', "analytics: AnalyticsOptions = { custom: '<meta name=ci-tracking content=active>' }")
   change('src/site.ts', '{ socials: [] }', JSON.stringify({ socials: [{ label: 'Red social', href: social }], maps, reviews }))
   mkdirSync('src/pages/english')
   const page = (title, body) => `---
@@ -29,7 +30,7 @@ ${body.includes('ObfuscatedLink') ? "import ObfuscatedLink from 'sansolea/astro/
 </Base>
 `
   writeFileSync('src/pages/english/index.astro', page('English home',
-    '<a href="/english/about/">About</a> <ObfuscatedLink href="/privacidad/">Privacy</ObfuscatedLink>'))
+    '<a href="/english/about/">About</a> <ObfuscatedLink href="/privacidad/" class="text-red-600 no-underline">Privacy</ObfuscatedLink>'))
   writeFileSync('src/pages/english/about.astro', page('About in English', ''))
 } else {
   assert.equal(process.argv[2], 'check')

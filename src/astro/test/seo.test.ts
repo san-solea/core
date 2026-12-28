@@ -362,12 +362,13 @@ test('llms lists legal documents separately and leaves out utilities and other n
   const noindex = { extra: '<meta name="robots" content="noindex">' }
   const pages = [
     parse('/'), parse('/privacidad/', noindex), parse('/aviso-legal/', noindex), parse('/en/privacy/', noindex),
-    parse('/gracias/', noindex), parse('/en/search/'), parse('/404'), parse('/mapa/'), parse('/admin/ajustes/'),
+    parse('/gracias/', noindex), parse('/en/search/', noindex), parse('/404'), parse('/mapa/'), parse('/admin/ajustes/'), parse('/blog/mapa/'),
     parse('/privacidad-antigua/', { ...noindex, canonical: `${ORIGIN}/privacidad/` })
   ]
   const result = llms(pages, ORIGIN, { legalPaths: ['/en/privacy/', '/privacidad-antigua/'] })
   const [main, legal] = result.split('## Legales')
-  assert.doesNotMatch(main!, /privacidad|aviso-legal|privacy|gracias|search|404|mapa|admin/)
+  assert.doesNotMatch(main!, /privacidad|aviso-legal|privacy|gracias|search|404|admin|example\.com\/mapa/)
+  assert.match(main!, /\/blog\/mapa\//)
   assert.deepEqual(legal!.match(/https:\/\/example\.com[^)]+/g), [
     `${ORIGIN}/aviso-legal/`, `${ORIGIN}/en/privacy/`, `${ORIGIN}/privacidad/`
   ])
