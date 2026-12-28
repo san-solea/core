@@ -1,3 +1,4 @@
+import { findSpec } from '../../server/forms/manifest.ts'
 import type { FormSpec, Manifest } from '../../server/types.ts'
 import type { CartItem, Catalog, CatalogProduct, PlaceRule, ShopEnv } from '../types.ts'
 import { normalizeCart } from './catalog.ts'
@@ -114,19 +115,22 @@ export function readRequest (stored: string, catalog: Catalog) {
 }
 
 // The requests of the last months that have no quote yet. `enrich.fields` says which box of the form is each thing.
+const RECENT_DAYS = 180
 export async function listRequests (db: D1Database, env: ShopEnv, catalog: Catalog, forms: Manifest) {
   const specs = Object.values(forms.specs).filter(spec => spec.enrich?.type === QUOTE_REQUEST)
   if (!specs.length || !env.FORMS_DB) return []
   const { results } = await env.FORMS_DB.prepare(`
     SELECT id, form_key, status, fields, created_at FROM forms_submissions
-    WHERE form_key IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC LIMIT 50
-  `).bind(JSON.stringify(Object.keys(forms.forms).filter(key => specs.some(spec => spec.id === forms.forms[key])))).all<{ id: string, form_key: string, status: string, fields: string, created_at: number }>()
+    WHERE created_at > ? AND substr(form_key, instr(form_key, '#') + 1) IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC LIMIT 50
+  `).bind(Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000, JSON.stringify(specs.map(spec => spec.id))).all<{ id: string, form_key: string, status: string, fields: string, created_at: number }>()
   if (!results.length) return []
   const { results: known } = await db.prepare('SELECT submission_id FROM quotes WHERE submission_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(results.map(row => row.id))).all<{ submission_id: string }>()
-  return results.filter(row => !known.some(quote => quote.submission_id === row.id)).map(row => {
-    const spec = forms.specs[forms.forms[row.form_key]]
+  return results.filter(row => !known.some(quote => quote.submission_id === row.id)).flatMap(row => {
+    const [page, id] = row.form_key.split('#')
+    const spec = findSpec(forms, page, id)
+    if (spec?.enrich?.type !== QUOTE_REQUEST) return []
     const fields = JSON.parse(row.fields) as Array<[string, string]>
-    const { cart, fields: names = {} } = spec.enrich!
+    const { cart, fields: names = {} } = spec.enrich
     const customer = Object.fromEntries(Object.entries(names).map(([key, name]) => [key, fields.find(([field]) => field === name)?.[1] ?? '']))
     // `review`: the filter of the forms took it for spam, and a person decides.
     return { id: row.id, review: row.status === 'review', created_at: Math.floor(row.created_at / 1000), language: spec.lang.startsWith('es') ? 'es' : 'en', customer, ...readRequest(fields.find(([name]) => name === cart)?.[1] ?? '', catalog), fields: fields.filter(([name]) => name !== cart) }

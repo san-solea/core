@@ -148,7 +148,8 @@ export async function createAttempt (db: D1Database, env: ShopEnv, catalog: Quot
   const statements = await saleStatements(db, env, snapshot, data, sale.sessionExpiresAt + ORDER_MARGIN_SECONDS, "status = 'sent' AND version = ? AND order_id IS ?", [row.version, row.order_id])
   const results = await db.batch([
     ...statements,
-    db.prepare('UPDATE quotes SET order_id = ?1, updated_at = ?2 WHERE id = ?3 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1)').bind(sale.orderId, now, row.id)
+    // Not `updated_at`: for the panel the quote is still the same.
+    db.prepare('UPDATE quotes SET order_id = ?1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1)').bind(sale.orderId, row.id)
   ])
   return results.at(-1)!.meta.changes ? { snapshot, key: sale.key, checkoutUrl: null } : null
 }
