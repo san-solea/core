@@ -504,8 +504,8 @@ describe('notices', () => {
     assert.ok(mails.every(mail => mail.subject.startsWith('[Prueba] ')))
     const merchant = mails.find(mail => mail.subject.includes('Nuevo pedido'))
     assert.match(merchant.text_body, new RegExp(`${ORIGIN}/admin/orders/#${order.id}`))
-    // By default the mailbox does not receive the address nor the contact.
-    assert.doesNotMatch(merchant.text_body + merchant.html_body, /Calle Inventada|compra@example|Persona Ficticia/)
+    // By default it says who bought and where it goes, in both versions.
+    for (const body of [merchant.text_body, merchant.html_body]) for (const value of ['Persona Ficticia', 'compra@example', 'Calle Inventada 1']) assert.ok(body.includes(value), value)
     const buyer = mails.find(mail => mail.subject.includes('Hemos recibido tu pedido'))
     assert.match(buyer.text_body, /Hola, Persona Ficticia:/)
     assert.match(buyer.text_body, /1 × Taza: 12,50\u00a0€/)
@@ -513,10 +513,19 @@ describe('notices', () => {
     assert.ok(buyer.custom_headers.some((header: any) => header.header === 'Reply-To' && header.value === OWNER))
   })
 
+  test('with `summary` the contact and the address do not leave the panel', async () => {
+    const shop = site({ notices: { merchant: 'summary', buyer: false } })
+    await shop.paid()
+    await shop.dispatch()
+    assert.equal(mails.length, 1)
+    assert.match(mails[0].text_body, /están en el panel/)
+    assert.doesNotMatch(mails[0].text_body + mails[0].html_body, /Calle Inventada|compra@example|Persona Ficticia/)
+  })
+
   test('in the live shop the buyer receives theirs, in their language and with the texts of the project', async () => {
     const order = await site().paid()
     const env = mailEnv({ COMMERCE_ENV: 'live', STRIPE_SECRET_KEY: 'rk_live_local' })
-    const shop = site({ notices: { merchant: 'full', senderName: 'Tienda', texts: { shipped: { subject: { es: 'Va para {name}', '*': '{order}' }, intro: 'Hola {name} <b>\n\n**Llega** pronto: [web](https://tienda.example/)' } } } }, env)
+    const shop = site({ notices: { senderName: 'Tienda', texts: { shipped: { subject: { es: 'Va para {name}', '*': '{order}' }, intro: 'Hola {name} <b>\n\n**Llega** pronto: [web](https://tienda.example/)' } } } }, env)
     await db.prepare("UPDATE order_delivery_details SET buyer_name = '<i>Ana</i>'").run()
     await shop.dispatch()
     assert.deepEqual(mails.map(mail => mail.to[0]).sort(), ['compra@example.invalid', OWNER])

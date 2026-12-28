@@ -160,7 +160,7 @@ const NOTICE_KINDS: NoticeKind[] = ['paid', 'shipped', 'refunded']
 
 function notices (value: NoticesDefinition | undefined, where: string): NoticesConfig {
   const source = keys(value ?? {}, ['merchant', 'language', 'buyer', 'senderName', 'texts'], where) as NoticesDefinition
-  const merchant = source.merchant ?? 'summary'
+  const merchant = source.merchant ?? 'full'
   if (!['full', 'summary', 'none'].includes(merchant)) fail(`${where}.merchant`, 'es full, summary o none')
   const language = source.language ?? 'es'
   if (!['es', 'en'].includes(language)) fail(`${where}.language`, 'es es o en')
