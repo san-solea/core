@@ -42,6 +42,15 @@ describe('buildManifest', () => {
     assert.throws(() => rule({ ...contacto, requireOneOfText: 'x' }), /forms_one_of_missing_fields:contacto/)
   })
 
+  test('a condition that names nothing breaks the build and says how it is written', () => {
+    const build = (showIf: string) => buildManifest({ site: 'example.com', forms: [defineForm({ ...contacto, fields: [{ name: 'tipo', type: 'select', options: ['Duda', { value: 'encargo', label: 'Un encargo' }] }, { name: 'dia', type: 'date', showIf }] })] })
+    assert.ok(build('{tipo} = encargo'))
+    assert.ok(build('{tipo}'))
+    assert.throws(() => build('{tpo} = encargo'), /campo «dia»: `showIf` mira el campo «tpo», que no existe/)
+    assert.throws(() => build('tipo = encargo'), /Se escribe `\{campo\}` o `\{campo\} = valor`/)
+    assert.throws(() => build('{tipo} = Un encargo'), /sus opciones son: Duda, encargo/)
+  })
+
   test('of the help, only the links reach the Worker, and what is wrong breaks the build', () => {
     const build = (panel: SiteDefinition['panel']) => buildManifest({ site: 'example.com', forms: [contacto], panel })
     const links = [{ label: 'Hoja', url: 'https://hoja.example' }]

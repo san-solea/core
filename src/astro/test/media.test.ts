@@ -28,7 +28,7 @@ test('reports heavy source media and the Workers limit on compiled assets', () =
     warnMediaSizes(root, [publicDir, srcDir], output, { warn: text => warnings.push(text) })
     expect(warnings).toHaveLength(4)
     expect(warnings).toEqual(expect.arrayContaining([
-      expect.stringMatching(/static[/\\]foto\.JPG.*magick/),
+      expect.stringMatching(/static[/\\]foto\.JPG.*solea photo/),
       expect.stringMatching(/static[/\\]plano\.pdf.*gs -sDEVICE=pdfwrite/),
       expect.stringMatching(/site[/\\]video\.MP4.*ffmpeg.*YouTube/),
       expect.stringMatching(/\/supera-el-limite\.bin.*25 MiB/)

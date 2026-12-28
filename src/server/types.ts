@@ -58,7 +58,7 @@ export interface FieldSpec {
   accept?: string
   // The browser rules, checked again by the server: a submission that misses a
   // required visible field is kept for review (`required_missing`), not lost.
-  // Conditions: `{a} && {b} || {c}` over fields with a value.
+  // Conditions: `{a} && {b} || {c}` over fields with a value; `{a} = x` asks for that value.
   required?: boolean
   showIf?: string
   reqIf?: string

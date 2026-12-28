@@ -1,4 +1,5 @@
 import { MANIFEST_VERSION, ANY_PAGE, canBeOneOf, formKey, validateManifest } from '../server/forms/manifest.ts'
+import { conditionTerms } from './client/conditions.ts'
 import { messagesFor } from './client/messages.ts'
 import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PanelLink, PublishSpec } from '../server/types.ts'
 
@@ -84,6 +85,14 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     if (geo) throw new Error(`forms_field_unsupported:${form.id}#${geo.name}`)
     const invalid = requireOneOf?.find(name => !fields.some(field => field.name === name && canBeOneOf(field)))
     if (invalid !== undefined) throw new Error(`forms_one_of_invalid_field:${form.id}#${invalid}`)
+    for (const field of fields) for (const rule of ['showIf', 'reqIf'] as const) for (const { name, value } of conditionTerms(field[rule]).flat()) {
+      if (!field[rule]) continue
+      const where = `sansolea: formulario «${form.id}», campo «${field.name}»: \`${rule}\``
+      const other = fields.find(item => item.name === name)
+      if (!other) throw new Error(`${where} mira el campo «${name}», que no existe. Se escribe \`{campo}\` o \`{campo} = valor\` (docs/formularios.md)`)
+      const options = other.options?.map(option => typeof option === 'string' ? option : option.value)
+      if (value !== undefined && options && !options.includes(value)) throw new Error(`${where} pide que «${name}» sea «${value}», y sus opciones son: ${options.join(', ')}`)
+    }
     if (requireOneOfText !== undefined && !requireOneOf) throw new Error(`forms_one_of_missing_fields:${form.id}`)
     const oneOf = oneOfRule(form)
     specs[form.id] = {

@@ -4,6 +4,23 @@ Declara cada formulario con `defineForm` en `src/forms.ts` dentro de `defineSite
 
 Importa `Form` de `sansolea/astro/Form.astro` y monta `<Form id="contacto" />`. Personaliza consentimiento y botón mediante slots. Aplica el diseño en el proyecto. Conserva etiquetas, errores y atributos de estado. No envíes destinatarios al navegador.
 
+## Campos
+
+`type`: `text`, `email`, `tel`, `number`, `date`, `time`, `range`, `area` (texto largo), `select`, `radio`, `checkbox`, `file` y `hidden`. Opciones comunes: `label`, `required`, `placeholder`, `options` (en `select` y `radio`: textos o `{ value, label }`) y `attrs` para atributos HTML (`{ min: '1', autocomplete: 'tel' }`).
+
+Un campo que depende de otro no necesita código propio:
+
+```ts
+{ name: 'tipo', type: 'radio', label: '¿Qué necesitas?', options: ['Duda', 'Encargo'], required: true },
+{ name: 'dia', type: 'date', label: '¿Para qué día?', required: true, showIf: '{tipo} = Encargo' }
+```
+
+- `showIf`: el campo solo se ve, se exige y se envía si se cumple. `reqIf`: se ve siempre y es obligatorio si se cumple.
+- `{campo}` se cumple si tiene algún valor (una casilla, si está marcada); `{campo} = valor`, si es ese (el `value` de la opción). Se combinan con `&&` y `||`. Un campo o una opción que no existen detienen la compilación.
+- Lo comprueba también el servidor: si falta un obligatorio, el mensaje se guarda para revisar. Sin JavaScript no se ve un campo con `showIf`.
+
+## Aspecto, consentimiento y otras reglas
+
 El enlace legal sigue la frase de la casilla en la misma línea, sin CSS propio. Escribe la frase una sola vez, repartida en dos slots:
 
 ```astro
@@ -45,6 +62,14 @@ Para hojas de Google exportadas a CSV: `node node_modules/sansolea/dist/server/f
 
 ## Prueba local
 
-Ejecuta `pnpm db:migrate:local`, `pnpm build` y `pnpm preview` sin credenciales reales. Prueba campos vacíos, consentimiento, una entrega válida y, si procede, adjuntos. Si se pierde la respuesta, repite el mismo cuerpo con el mismo identificador. Debe volver el recibo original y existir una única solicitud en D1. Reutilizar ese ID con otro contenido debe fallar.
+Ejecuta `pnpm db:migrate:local`, `pnpm build` y `pnpm preview` sin credenciales reales. Rellena el formulario en el navegador. Prueba campos vacíos, consentimiento, una entrega válida y, si procede, adjuntos. Si se pierde la respuesta, repite el mismo cuerpo con el mismo identificador. Debe volver el recibo original y existir una única solicitud en D1. Reutilizar ese ID con otro contenido debe fallar.
+
+Lo recibido en local se lee así, sin entrar al panel:
+
+```sh
+pnpm exec node -e "const{DatabaseSync:D}=require('node:sqlite');for(const f of require('fs').globSync('.cloudflare/state/**/d1/**/*.sqlite')){try{console.table(new D(f,{readOnly:true}).prepare('SELECT status, reasons, fields FROM forms_submissions ORDER BY created_at DESC LIMIT 5').all())}catch{}}"
+```
+
+Para simular con `curl` el envío sin JavaScript, añade `-H 'Origin: http://localhost:4321' -H 'Sec-Fetch-Mode: navigate' -H 'Accept: text/html'` y los campos `_form` y `_page`. En local no sale ningún correo: el aviso queda en espera.
 
 Un recibo acredita persistencia. Para verificar la notificación consulta [correo](correo.md). Ante un rechazo revisa origen, ruta, ID y campos antes de modificar el servidor.

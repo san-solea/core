@@ -6,7 +6,7 @@ import { test } from 'vitest'
 import { encodeLink } from '../link-target.ts'
 import { audit } from '../seo/audit.ts'
 import type { AuditResult } from '../seo/audit.ts'
-import { runSeoBuild } from '../seo/build.ts'
+import { runSeoBuild, together } from '../seo/build.ts'
 import { llms, robots, sitemap } from '../seo/files.ts'
 import { parsePage } from '../seo/html.ts'
 import { headerRobots } from '../seo/headers.ts'
@@ -141,6 +141,12 @@ test('a > inside an attribute does not cut the tag', () => {
   const page = parse('/', { description: "Potencia > 50 kW y 'comillas' en la descripción de la página", body: '<h1 title="a > b">Hola</h1><img src="/x.png" title="1 > 0" alt="x"><a title="ver >" href="/y/">y</a>' })
   assert.equal(page.description, "Potencia > 50 kW y 'comillas' en la descripción de la página")
   assert.deepEqual([page.h1, page.imagesWithoutAlt, page.links, page.text.replace(/\s+/g, ' ').trim()], [1, 0, ['/y/'], 'Hola y'])
+})
+
+test('the same warning in many pages is one line', () => {
+  assert.deepEqual(together(['/: falta og:image', '/: <title> de 73', '/a/: falta og:image', '/b/: falta og:image', '/c/: falta og:image', '/d/: falta og:image', 'sin página']), [
+    '/: falta og:image (también en /a/, /b/, /c/ y 1 más)', '/: <title> de 73', 'sin página'
+  ])
 })
 
 test('runSeoBuild writes the files, keeps the project\'s own and fails on errors', () => {

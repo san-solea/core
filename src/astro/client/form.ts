@@ -25,10 +25,11 @@ function textOf (value: string) {
 // Items hidden by `data-show-if` neither count for validation nor travel.
 const active = (control: Control) => !control.disabled && !control.closest('[hidden]')
 
-function hasValue (form: HTMLFormElement, name: string): boolean {
+// With `value`, that one and no other.
+function hasValue (form: HTMLFormElement, name: string, value?: string): boolean {
   return [...form.elements].some(element => {
     const control = element as Control
-    if (control.name !== name || !active(control)) return false
+    if (control.name !== name || !active(control) || (value !== undefined && control.value !== value)) return false
     if (control instanceof HTMLInputElement) {
       if (control.type === 'radio' || control.type === 'checkbox') return control.checked
       if (control.type === 'file') return Boolean(filesOf.get(control)?.length)
@@ -39,7 +40,7 @@ function hasValue (form: HTMLFormElement, name: string): boolean {
 
 function refresh (form: HTMLFormElement) {
   form.querySelectorAll<HTMLElement>('[data-show-if]').forEach(item => {
-    item.hidden = !matchesCondition(item.dataset.showIf, name => hasValue(form, name))
+    item.hidden = !matchesCondition(item.dataset.showIf, (name, value) => hasValue(form, name, value))
   })
   form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(input => {
     const output = input.parentElement?.querySelector('output')
@@ -76,12 +77,13 @@ function validate (form: HTMLFormElement, labels: Messages): Check {
     control?.closest('[data-field]')?.setAttribute('data-invalid', '')
   }
   form.querySelectorAll('[data-invalid]').forEach(item => item.removeAttribute('data-invalid'))
-  const nameOf = (control: Element) => control.closest('[data-field]')?.querySelector('label')?.textContent?.replace(/\s*\*$/, '').trim() || (control as Control).name
+  // A group of options is called by its question, not by its first option.
+  const nameOf = (control: Element) => control.closest('[data-field]')?.querySelector('legend, label')?.textContent?.replace(/\s*\*$/, '').trim() || (control as Control).name
 
   const reported = new Set<string>()
   form.querySelectorAll<Control>('[data-required], [data-req-if]').forEach(control => {
     if (!active(control) || reported.has(control.name)) return
-    const required = control.hasAttribute('data-required') || matchesCondition(control.dataset.reqIf, name => hasValue(form, name))
+    const required = control.hasAttribute('data-required') || matchesCondition(control.dataset.reqIf, (name, value) => hasValue(form, name, value))
     if (required && !hasValue(form, control.name)) {
       reported.add(control.name)
       fail(labels.required, control, nameOf(control))

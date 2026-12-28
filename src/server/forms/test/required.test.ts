@@ -35,6 +35,13 @@ describe('required fields on the server', () => {
     assert.equal(missesRequired(specs, [...ok.slice(0, 2), ['llamar', '✅'], ['telefono', '600']], []), false)
   })
 
+  test('a condition can ask for a value', () => {
+    const order: FieldSpec[] = [{ name: 'tipo', type: 'radio', required: true }, { name: 'dia', type: 'date', required: true, showIf: '{tipo} = Encargo' }]
+    assert.equal(missesRequired(order, [['tipo', 'Duda'], ['dia', '']], []), false)
+    assert.equal(missesRequired(order, [['tipo', 'Encargo'], ['dia', '']], []), true)
+    assert.equal(missesRequired(order, [['tipo', 'Encargo'], ['dia', '2027-01-04']], []), false)
+  })
+
   test('the manifest rejects malformed rules', () => {
     const withField = (field: object): Manifest => ({ ...base, specs: { ...base.specs, contact: { ...base.specs.contact, fields: [field as FieldSpec] } } })
     assert.throws(() => validateManifest(withField({ name: 'a', type: 'text', required: 'yes' })), /forms_manifest_invalid_spec/)

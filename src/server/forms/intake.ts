@@ -208,9 +208,10 @@ export function missesRequired (specs: FieldSpec[], fields: Array<[string, strin
     visiting.add(field.name)
     try { return matchesCondition(field.showIf, hasValue) } finally { visiting.delete(field.name) }
   }
-  const hasValue = (name: string): boolean => {
+  const hasValue = (name: string, wanted?: string): boolean => {
     const field = byName.get(name)
     if (!field || !visible(field)) return false
+    if (wanted !== undefined) return fields.some(([key, value]) => key === name && value === wanted)
     if (field.type === 'file') return files.some(file => file.field === name) || fields.some(([key, value]) => key === name && value !== '')
     return fields.some(([key, value]) => key === name && value !== '' && !(field.type === 'checkbox' && value === '❌'))
   }

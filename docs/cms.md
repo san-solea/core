@@ -11,10 +11,10 @@ Sveltia en `/admin/` necesita el repositorio y la rama correctos, el relay de au
 - Sveltia rechaza y avisa si un archivo supera **25 MB (25 000 000 bytes)** tras las transformaciones. GitHub también puede rechazar peticiones grandes al guardar. Sveltia solo transforma imágenes, así que compacta los PDF y recodifica los vídeos antes de subirlos. Para vídeos largos, enlaza a YouTube o insértalos en una página que admita ese formato. Workers Free admite **25 MiB (26 214 400 bytes)** por archivo estático y 20 000 archivos por versión del Worker. [Límites de Sveltia](https://sveltiacms.app/docs/media/features#file-size-limits) · [Límites de Workers](https://developers.cloudflare.com/workers/platform/limits/#static-assets).
 - Conserva originales, brutos y duplicados fuera del repositorio. `pnpm build` y `solea deploy` avisan si una imagen raster de `srcDir` o `publicDir` pasa de **1 MB**, un PDF de **5 MB** o un vídeo de **10 MB**. También avisan si cualquier archivo estático compilado supera el límite de Workers. El aviso incluye una forma de reducir el peso.
 
-Ejemplos de compresión local. Revisa el aspecto, las referencias y la legibilidad del archivo final antes de reemplazarlo. Para una animación, usa una herramienta que conserve sus fotogramas o pásala a vídeo.
+Para las fotos basta el motor; los PDF y los vídeos necesitan Ghostscript y FFmpeg. Revisa el aspecto, las referencias y la legibilidad del archivo final antes de reemplazarlo. Para una animación, usa una herramienta que conserve sus fotogramas o pásala a vídeo.
 
 ```bash
-magick entrada.jpg -auto-orient -resize '2048x2048>' -quality 85 foto.webp
+pnpm exec solea photo entrada.jpg foto.webp
 gs -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook -o ligero.pdf entrada.pdf
 ffmpeg -i entrada.mov -c:v libx264 -pix_fmt yuv420p -crf 24 -c:a aac -movflags +faststart ligero.mp4
 ```
