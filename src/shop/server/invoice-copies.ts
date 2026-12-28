@@ -22,6 +22,10 @@ export const isFiling = (type: string) => type === 'invoice.drive' || type === '
 export async function issueDocuments (db: D1Database, catalog: Catalog, row: Row, now: number): Promise<void> {
   // The shop has another program now: it issues them.
   if (!issuesInvoices(catalog)) throw new Skip('disabled')
+  // A refund may be told before the payment, which brings the buyer: an invoice without them could not be changed.
+  // It is tried again until they arrive.
+  const known = await db.prepare("SELECT 1 FROM order_delivery_details WHERE order_id = ?1 UNION ALL SELECT 1 FROM invoices WHERE order_id = ?1 LIMIT 1").bind(row.order_id).first()
+  if (!known) throw new Error('buyer_unknown')
   try {
     if (row.event_type === 'invoice.issue') await issueOrderInvoice(db, catalog, row.order_id, now)
     else await creditRefunds(db, catalog, row.order_id, JSON.parse(row.payload_json).refundAmountMinor, row.created_at, now)

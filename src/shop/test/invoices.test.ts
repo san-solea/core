@@ -370,6 +370,19 @@ describe('refunds', () => {
     assert.deepEqual([note.total_minor, note.data.lines.length], [-1995, 2], 'by amount: nobody knows what for')
   })
 
+  test('before the notice of the payment: they wait to know whose they are', async () => {
+    const shop = site({ ...own, buyer: 'requested' }, {}, { taxId: true })
+    const { order } = await shop.buy()
+    await shop.webhook(refundEvent(order, order.amount_total_minor))
+    await shop.dispatch()
+    assert.deepEqual(await documents(order.id), [])
+    assert.equal((await pending(order.id))['invoice.credit'], 'pending:buyer_unknown')
+    await shop.webhook(sessionEvent(order, { object: { customer_details: { email: 'compra@example.invalid', name: 'Persona Ficticia', business_name: 'Empresa Inventada, S. L.', tax_ids: [{ type: 'es_cif', value: 'B12345674' }], address: { line1: 'Calle Falsa 1', city: 'Ciudad', postal_code: '28001', country: 'ES' } } } }))
+    await shop.dispatch(now() + 60)
+    assert.deepEqual((await documents(order.id)).map(row => [row.series, row.data.customer.taxId, row.total_minor]), [[`PRUEBA-FWEB-${year}`, 'B12345674', order.amount_total_minor], [`PRUEBA-RFWEB-${year}`, 'B12345674', -order.amount_total_minor]])
+    assert.equal(mails.filter(mail => mail.attachments?.length).length, 2)
+  })
+
   test('before the invoice: both come out, in order', async () => {
     const shop = site()
     const order = await shop.paid([{ id: PLAIN, quantity: 1 }])
