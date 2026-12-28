@@ -557,7 +557,7 @@ function nextStep (order) {
   if (paid && ['ready', 'manufacturing'].includes(step) && !pendingRefund) actions.push(button(T.ship, () => open({ kind: 'ship' }), step === 'manufacturing' ? 'primary' : ''))
   if (paid && step === 'inventory_exception') {
     text = T.reviewStock
-    if (!pendingRefund) actions.push(button(T.review, () => act('review'), 'primary'))
+    if (!pendingRefund) actions.push(button(T.review, () => act('review', { refunded_minor: order.refunded_minor }), 'primary'))
   }
   if (paid && step === 'awaiting_payment') {
     text = T.awaiting

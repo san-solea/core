@@ -186,6 +186,11 @@ function optionalText (value: unknown, max: number): string | null {
   return value.trim() || null
 }
 
+// Part was returned after that screen was opened: what is to be sent is no longer what it shows.
+function sameRefunds (order: OrderRow, body: any): void {
+  if (body.refunded_minor !== order.refund_amount_minor) throw new ShopError('order_state_changed', 409)
+}
+
 const NO_OPEN_REFUND = "NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = orders.id AND status = 'requested')"
 
 // Each one writes only if the order is still in a state that admits it: two people, or two clicks, at once do
@@ -199,8 +204,7 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
   async ship ({ db, order, body, now }) {
     const carrier = optionalText(body.carrier, 80)
     const tracking = optionalText(body.tracking, 300)
-    // Part was returned after this screen was opened: what is to be sent is no longer what it shows.
-    if (body.refunded_minor !== order.refund_amount_minor) throw new ShopError('order_state_changed', 409)
+    sameRefunds(order, body)
     const key = `${order.id}:buyer.shipped`
     const [moved] = await db.batch([
       db.prepare(`
@@ -229,7 +233,8 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
   },
 
   // The shop has looked at a held order and it can go on: its units are taken for good, if there are any.
-  async review ({ db, order, now }) {
+  async review ({ db, order, body, now }) {
+    sameRefunds(order, body)
     const { results } = await db.prepare("SELECT i.item, SUM(i.quantity) AS quantity FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = ? AND r.status = 'done' GROUP BY i.item").bind(order.id).all<{ item: string, quantity: number }>()
     const needed = trackedItems(JSON.parse(order.snapshot_json) as OrderSnapshot)
       .map(item => ({ id: item.productId, quantity: item.quantity - (results.find(row => row.item === item.productId)?.quantity ?? 0) }))

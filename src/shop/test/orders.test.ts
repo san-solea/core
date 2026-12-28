@@ -205,13 +205,13 @@ describe('orders', () => {
     const other = await shop.paid([{ id: SCARCE, quantity: 1 }])
     await shop.webhook(sessionEvent(order))
     assert.equal(await stateOf(order.id), 'paid/inventory_exception')
-    assert.deepEqual(await shop.send(`orders/${order.id}/review`), { status: 409, body: { error: 'out_of_stock' } })
+    assert.deepEqual(await shop.send(`orders/${order.id}/review`, { refunded_minor: 0 }), { status: 409, body: { error: 'out_of_stock' } })
     assert.equal((await shop.send('inventory', { product_id: SCARCE, available: 2, seen: 1 })).status, 200)
-    assert.equal((await shop.send(`orders/${order.id}/review`)).body.order.fulfillment_status, 'ready')
+    assert.equal((await shop.send(`orders/${order.id}/review`, { refunded_minor: 0 })).body.order.fulfillment_status, 'ready')
     assert.deepEqual(await reservations(order.id), ['committed:2'])
     assert.deepEqual(await reservations(other.id), ['committed:1'])
     assert.equal((await free(shop, SCARCE)).available, 0)
-    assert.equal((await shop.send(`orders/${order.id}/review`)).body.error, 'order_state_changed')
+    assert.equal((await shop.send(`orders/${order.id}/review`, { refunded_minor: 0 })).body.error, 'order_state_changed')
   })
 
   test('an address outside the zone waits for the shop', async () => {
@@ -219,7 +219,7 @@ describe('orders', () => {
     const order = await shop.paid([{ id: SCARCE, quantity: 1 }], { postalCode: '35001' })
     assert.equal(await stateOf(order.id), 'paid/inventory_exception')
     assert.equal((await shop.send(`orders/${order.id}/ship`, { refunded_minor: 0 })).body.error, 'order_state_changed')
-    assert.equal((await shop.send(`orders/${order.id}/review`)).body.order.fulfillment_status, 'ready')
+    assert.equal((await shop.send(`orders/${order.id}/review`, { refunded_minor: 0 })).body.order.fulfillment_status, 'ready')
     assert.deepEqual(await reservations(order.id), ['committed:1'])
   })
 
@@ -453,6 +453,7 @@ describe('refunds', () => {
     assert.equal(await stateOf(order.id), 'partially_refunded/inventory_exception')
     await shop.dispatch()
     assert.equal(mails.filter(mail => mail.subject.includes('Reembolso parcial')).length, 1)
+    assert.equal((await shop.send(`orders/${order.id}/review`, { refunded_minor: 0 })).body.error, 'order_state_changed')
     assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 2600, 500))).body.refund.status, 'done')
     assert.deepEqual(await rows('SELECT item, amount_minor FROM refund_items'), [{ item: 'unassigned', amount_minor: 2600 }])
     assert.equal(await stateOf(order.id), 'refunded/cancelled')

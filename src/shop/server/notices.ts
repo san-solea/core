@@ -57,7 +57,7 @@ const loadOrder = (db: D1Database, orderId: string) => db.prepare(`
 const ownRefund = async (db: D1Database, orderId: string, total: number) => (await db.prepare("SELECT amount_minor FROM refunds WHERE order_id = ? AND status <> 'failed' AND refunded_before_minor + amount_minor = ?").bind(orderId, total).first<{ amount_minor: number }>())?.amount_minor ?? null
 
 // What went back this time, when Stripe did it: its events only tell the total so far.
-const externalRefund = async (db: D1Database, orderId: string, total: number) => total - ((await db.prepare("SELECT MAX(payload_json ->> 'refundAmountMinor') AS before FROM outbox WHERE event_key >= ?1 || ':buyer.refund:' AND event_key < ?1 || ':buyer.refund;' AND (payload_json ->> 'refundAmountMinor') < ?2").bind(orderId, total).first<{ before: number | null }>())?.before ?? 0)
+const externalRefund = async (db: D1Database, orderId: string, total: number) => total - ((await db.prepare("SELECT MAX(payload_json ->> 'refundAmountMinor') AS before FROM outbox WHERE event_key >= ?1 || ':payment.refund:' AND event_key < ?1 || ':payment.refund;' AND (payload_json ->> 'refundAmountMinor') < ?2").bind(orderId, total).first<{ before: number | null }>())?.before ?? 0)
 
 async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow): Promise<{ kind: string, message: MailMessage }> {
   const buyer = Object.hasOwn(BUYER_EVENTS, row.event_type) ? BUYER_EVENTS[row.event_type] : null

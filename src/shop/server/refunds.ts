@@ -120,7 +120,8 @@ async function send (db: D1Database, env: ShopEnv, order: OrderRow, refund: Refu
     else await failUnmade(db, refund, now)
     return
   }
-  const claimed = await db.prepare("UPDATE refunds SET updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND status = 'requested'").bind(now, refund.id).run()
+  // With the time of this instant, not of the request: the periodic task leaves alone what was asked for a moment ago.
+  const claimed = await db.prepare("UPDATE refunds SET updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND status = 'requested'").bind(Math.floor(Date.now() / 1000), refund.id).run()
   if (!claimed.meta.changes) return
   let answer
   try {
