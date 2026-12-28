@@ -135,7 +135,8 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     if ('shopClose' in button.dataset) return dialog?.close()
     if ('shopPay' in button.dataset) {
       const terms = all<HTMLInputElement>('[data-shop-terms]')
-      void cart.pay({ termsAccepted: terms.some(box => box.checked) }).then(problem => {
+      const invoice = all<HTMLInputElement>('[data-shop-invoice]')
+      void cart.pay({ termsAccepted: terms.some(box => box.checked), invoiceRequested: invoice.some(box => box.checked) }).then(problem => {
         if (problem === 'termsRequired') visible('[data-shop-terms]')?.focus()
         if (problem === 'destinationMissing') visible('[data-shop-destination] [name="postalCode"]')?.focus()
       })
@@ -165,8 +166,9 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
       return
     }
     // Several copies of the box (drawer and page) are one.
-    if (target instanceof HTMLInputElement && target.matches('[data-shop-terms]')) {
-      for (const box of all<HTMLInputElement>('[data-shop-terms]')) box.checked = target.checked
+    for (const kind of ['[data-shop-terms]', '[data-shop-invoice]']) {
+      if (!(target instanceof HTMLInputElement) || !target.matches(kind)) continue
+      for (const box of all<HTMLInputElement>(kind)) box.checked = target.checked
       return
     }
     const form = target instanceof HTMLElement ? target.closest<HTMLFormElement>('form[data-shop-destination]') : null

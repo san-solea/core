@@ -14,6 +14,8 @@ export interface Storefront {
   defaultLocale: string
   countries: string[]
   termsRequired: boolean
+  // The shop only sends the invoice to whoever asks for it: the cart shows its box.
+  invoiceOnRequest: boolean
   legalVersion: string
   products: StorefrontProduct[]
 }

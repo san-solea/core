@@ -222,8 +222,8 @@
     "exemptNote": null,
     "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen."
    },
-   "sha256": "31ed6b685cc646a6bfd9ac20384bb8d67dbcb7a27b93e5c9b1573094fb117f58",
-   "plain": "e929e61db7c7adc9262f51a26bd2724a1f5d5eb8328a2813ec6ee797db7c7eb2"
+   "sha256": "6d58503bb29c531b3588d26c4ed94149f32237f481a34f7759ea5adf369a9752",
+   "plain": "dfbe06532633eeda513a8f0a4c4896ebedf5daae8dc7d45fe84f9329ff1c9c66"
   },
   "company": {
    "id": 7,
@@ -306,8 +306,8 @@
     "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
     "netPrices": true
    },
-   "sha256": "bff1c270fb483e30bdd9df2caabaab1e110d07920a7911775ffb3f40aea1cb5f",
-   "plain": "925920e8e2f033283b0444d7c7513e40dff7283fc529289d50ba687c66d6b8f0"
+   "sha256": "6da571d534c1ca2eaad77e6521564b5b0220457dddf06838c2f7732811144d6f",
+   "plain": "71ac4e6ef8de3f0537290630a63b5ee4cc3f053a1b81699c6a166e21d3890c78"
   },
   "exempt": {
    "id": 7,
@@ -379,8 +379,8 @@
     "exemptNote": "Operación exenta (texto inventado de la gestoría).",
     "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen."
    },
-   "sha256": "9719b50e35d93e04510d56b16cb7d5da4710d5588a6353ae4ae668af651144e3",
-   "plain": "0a852ca91801ca3ecea45fb8d3e41d1329b32756fe74d2ce03d2fd1343f0a4d6"
+   "sha256": "15a45c636094478c2128e7fa546938d81720a0c20f1157e96f47ffc2f0a25d98",
+   "plain": "7a9d9e47e15b3963bcaeb5abcbdb13269fc1d1b74aec0f7e202dcc54607b7999"
   },
   "exclusive": {
    "id": 7,
@@ -453,8 +453,8 @@
     "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
     "netPrices": true
    },
-   "sha256": "76e43477b7d928ca14e6b4c5da03947bb8d9aaa1010eda87e485ed56000f055c",
-   "plain": "9612a6fc44f22cf9cbcd0f43d49077beef8d4e4244102152b4bcbb22f699e938"
+   "sha256": "b47a211d01f04c421a419376952483e77e90c04fbb480891eacf70fce217c7dd",
+   "plain": "db18a45cfad330dd9b1f46a9d5615b8deb3c6b5f4811d9fead89b06189c18eb2"
   },
   "mixed": {
    "id": 7,
@@ -542,8 +542,8 @@
     "exemptNote": null,
     "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen."
    },
-   "sha256": "87447bfa6d9b90c367901a13d796488cb5c4587ca83041d6a0537c3e3dee353c",
-   "plain": "b824d124d5ab044f810c43407dac8bc198784b01ec3abc6ffbaa314a9c287c38"
+   "sha256": "9c673ce08bab6eed1dc18103d7c7caf8a8e5a5853f958fb9c4d3197a9b67fc4d",
+   "plain": "64d30c10d65c28a3973c496035e759adfc5e5e6e0deda573104dd1d92e0be2b3"
   },
   "long": {
    "id": 7,
@@ -706,8 +706,8 @@
     "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
     "netPrices": true
    },
-   "sha256": "e71d38b5559b5b1ce1004b92baa0d1e339f010837968fbb09acbdca4ad72f4cf",
-   "plain": "d8f39b3288b00d8b529b87711a2e39acd08bb89568796b19cf16cda5807ec88f"
+   "sha256": "b7073a422b4edbe97c4e2439e77cdc16da1a12d90157cf291aeed3032b84b1fa",
+   "plain": "0f7f281bf85d99bbe0bfa64cbbcc30a259a8a4262a2ba72f6d023081601ecead"
   },
   "creditPlain": {
    "id": 1,
@@ -793,8 +793,8 @@
      "date": "2026-12-28"
     }
    },
-   "sha256": "96447ff3b518e0cb50c496f411c073280c11d3fafb6e204db82e1ec21b9a2592",
-   "plain": "ad92ec829082debfe125aa1765db77bdf6b5508f6ccb4769463c8c3fa42ad917"
+   "sha256": "aca6789dd5a07f6723fe5918ed81adec2c859a19d5e4e7500238e1ca9819e21b",
+   "plain": "409e7ebf7d97d223ed440e985725f85ce1740352a0e17f02b5e2a794a221f914"
   },
   "creditCompany": {
    "id": 2,
@@ -881,8 +881,8 @@
      "date": "2026-12-28"
     }
    },
-   "sha256": "5d04fe3c083f3cca158f3a48104f1916d23bfedd4e07647c82d6d3d4afb0a6da",
-   "plain": "1031cc1bb6d662171f129c5f703d2bb517325f49684beb42f8c72be9e4865069"
+   "sha256": "973581dfd319aba8c69f65d577a32e78d55a55f7dc71880e56f15d1a6c6810f0",
+   "plain": "57dde6550597e9d8cc365ac542919e2bc7cd9e2ee4b31416c53dd269cd3190e1"
   },
   "amountMixed": {
    "id": 3,
@@ -967,8 +967,8 @@
      "date": "2026-12-28"
     }
    },
-   "sha256": "4e7e350345ae0b17e8f1d733fa1c255be76f2e3893d31681e5acf0cd43ce9cc4",
-   "plain": "6bb39b0a77c634d78a79472cab63e30e3417fc1c3cdf42814c1f4761002a9413"
+   "sha256": "58e260a2e9421e286a547a4ea39707156e501e27d879a65e83a26cd557be32f1",
+   "plain": "fcf38d8718c171406814325f3aa090236eb1187333bb6742a59e1e027383e706"
   },
   "replacement": {
    "id": 1,
@@ -1053,8 +1053,8 @@
      "date": "2026-12-28"
     }
    },
-   "sha256": "0d31a3f3fb2e06b4e9e88c8ec9e84f4b24416e2c806add9e6dfd79a82ab6cd5a",
-   "plain": "65c4d2f455841e861735c086d948427c8015b8a5d0d560dfa9e677e27ccce077"
+   "sha256": "92933d35ca8de4a9c8e2be8378c4a7d8d72af8cba2fdf90ba808ff6c2126f52b",
+   "plain": "e630a37e73f51daca3a49de1b46012ed6cabb00a4e6f25ebf6d955015350a1b3"
   },
   "replacementCredit": {
    "id": 2,
@@ -1143,8 +1143,8 @@
      "date": "2027-01-02"
     }
    },
-   "sha256": "03f306135ddb28d954451418ceda00cefcbe2f3e8963dfce41f60a8f61085dab",
-   "plain": "d66a17564dbf59849d97550241d0cb4617bcc322a780030ffcb044a07da25b7a"
+   "sha256": "c875c0f9ff5accf0a97c6c0505f1c14993db58d6a6bd4b081afb6863405fba5f",
+   "plain": "e60d094e03dbdda5f85a72e6bfa60426b60126af5a49dd675287b3d616ae2fb4"
   },
   "draft": {
    "id": 1,
@@ -1229,8 +1229,8 @@
      "date": "2026-12-28"
     }
    },
-   "sha256": "60e907640343eb4cda91aba2ad6344cedc10d4af57938c95cb7542e32685bab4",
-   "plain": "d2eb6332d98d86454157ce3d6dfa1aefa7cabe7126dce4f63d42b6d71e56cc58"
+   "sha256": "fff898b07f8ef41c74ba589974083646426eadd69415e5be05ae4bda2e4c5690",
+   "plain": "181b038b916915b86c9a909a0a8204c206e85dcfc050cddbbb328f9b29a18d62"
   }
  }
 }

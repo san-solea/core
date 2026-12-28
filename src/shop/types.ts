@@ -85,8 +85,9 @@ export interface InvoicesConfig extends InvoiceBranding {
   footer?: string
   // Names of the countries it sells to, in the language of the invoices.
   countries: Record<string, string>
-  // Which ones the buyer receives by mail: all, only the ones with a tax ID, or none.
-  buyer: 'always' | 'full' | 'never'
+  // Which ones the buyer receives by mail: all, the ones asked for in the cart or with a tax ID, only the ones with
+  // a tax ID, or none.
+  buyer: 'always' | 'requested' | 'full' | 'never'
   drive?: DriveFolder
   advisor?: DriveFolder
 }
@@ -220,6 +221,8 @@ export interface OrderSnapshot extends PricedSnapshot {
   // Sold while the engine issues the invoices. One sold before never gets an invoice by itself: it may have
   // one from another program.
   invoicing?: 'own'
+  // The buyer asked for the invoice in the cart, in a shop that only sends the ones asked for.
+  invoiceRequested?: true
   // Bought in a test shop: it stays so if the same database is later used by the real one.
   test?: true
   sessionExpiresAt: number

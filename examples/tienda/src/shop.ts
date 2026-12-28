@@ -31,6 +31,8 @@ export default defineShop({
     footer: 'Factura de ejemplo, sin ningún valor. Los datos son inventados y no se ha vendido nada.',
     logo: 'public/icon.svg',
     qr: true,
+    // El comprador la recibe si la pide en el carrito o da su NIF.
+    buyer: 'requested',
     drive: 'Facturas de Cordel (demo)'
   },
   destinations: {

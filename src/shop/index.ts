@@ -92,8 +92,9 @@ export interface InvoicesDefinition {
   // Path of an SVG of the project, and `true` for a QR of the shop's address, or an https one.
   logo?: string
   qr?: boolean | string
-  // Which ones the buyer receives by mail: `always`, `full` (only with a tax ID) or `never`.
-  buyer?: 'always' | 'full' | 'never'
+  // Which ones the buyer receives by mail: `always`, `requested` (whoever ticks the box of the cart or gives a tax
+  // ID), `full` (only with a tax ID) or `never`.
+  buyer?: 'always' | 'requested' | 'full' | 'never'
   // Copies in Drive: the shop's folder and another one, for whoever keeps the books.
   drive?: DriveFolderDefinition
   advisor?: DriveFolderDefinition

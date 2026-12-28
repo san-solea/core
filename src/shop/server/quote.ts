@@ -15,6 +15,7 @@ export interface CheckoutRequest {
   quote: { policy_version: string, total_minor: number }
   locale: ShopLocale | null
   termsAccepted: boolean
+  invoiceRequested: boolean
 }
 
 function requireKeys (payload: unknown, required: string[], optional: string[] = []): asserts payload is Record<string, any> {
@@ -29,17 +30,18 @@ export function normalizeQuoteRequest (payload: unknown): { items: CartItem[], d
 // The browser also sends back the total it showed: a price or a rate that changed meanwhile is told, never
 // charged silently. That number is compared, not used.
 export function normalizeCheckoutRequest (payload: unknown): CheckoutRequest {
-  requireKeys(payload, ['items', 'destination', 'quote'], ['locale', 'terms_accepted'])
+  requireKeys(payload, ['items', 'destination', 'quote'], ['locale', 'terms_accepted', 'invoice_requested'])
   const { quote } = payload
   if (!object(quote) || Object.keys(quote).length !== 2 || typeof quote.policy_version !== 'string' || !VERSION.test(quote.policy_version) ||
     !Number.isSafeInteger(quote.total_minor) || quote.total_minor < 0 || quote.total_minor > MAX_ORDER_MINOR) throw new ShopError('invalid_quote')
-  if (payload.terms_accepted !== undefined && typeof payload.terms_accepted !== 'boolean') throw new ShopError('invalid_cart')
+  for (const box of [payload.terms_accepted, payload.invoice_requested]) if (box !== undefined && typeof box !== 'boolean') throw new ShopError('invalid_cart')
   return {
     ...normalizeQuoteRequest({ items: payload.items, destination: payload.destination }),
     quote: { policy_version: quote.policy_version, total_minor: quote.total_minor },
     // A language without texts is not an error: the shop's own is used.
     locale: supportedLocale(payload.locale),
-    termsAccepted: payload.terms_accepted === true
+    termsAccepted: payload.terms_accepted === true,
+    invoiceRequested: payload.invoice_requested === true
   }
 }
 

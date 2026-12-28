@@ -53,7 +53,7 @@ const find = (db: D1Database, orderId: string, kind: InvoiceRow['kind'], referen
 export async function issueInvoice (db: D1Database, { invoices: config }: OwnInvoices, { orderId, kind, reference, data, issuedAt, toBuyer = true, when = '1', args = [] }: Issue): Promise<InvoiceRow | null> {
   const series = seriesOf(config, kind, data)
   const copies: CopyEvent[] = [
-    ...(toBuyer && (config.buyer === 'always' || (config.buyer === 'full' && data.customer.taxId)) ? ['invoice.buyer' as const] : []),
+    ...(toBuyer && (config.buyer === 'always' || (config.buyer !== 'never' && (data.customer.taxId || config.buyer === 'requested'))) ? ['invoice.buyer' as const] : []),
     ...(config.drive ? ['invoice.drive' as const] : []),
     ...(config.advisor ? ['invoice.advisor' as const] : [])
   ]
@@ -67,7 +67,8 @@ export async function issueInvoice (db: D1Database, { invoices: config }: OwnInv
       INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
       SELECT i.order_id || ':' || copy.value || ':' || i.id, i.order_id, copy.value, json_object('invoiceId', i.id), 'pending', 0, ?1, ?1, ?1
       FROM invoices i, json_each(?2) AS copy WHERE changes() > 0 AND i.order_id = ?3 AND i.kind = ?4 AND i.reference = ?5
-    `).bind(issuedAt, JSON.stringify(copies), orderId, kind, reference),
+        AND (copy.value <> 'invoice.buyer' OR ?6 OR (SELECT snapshot_json ->> '$.invoiceRequested' FROM orders WHERE id = ?3))
+    `).bind(issuedAt, JSON.stringify(copies), orderId, kind, reference, config.buyer !== 'requested' || data.customer.taxId ? 1 : 0),
     find(db, orderId, kind, reference)
   ])
   return stored.results[0] ?? null

@@ -54,6 +54,7 @@ const country = new Intl.DisplayNames(['es'], { type: 'region' })
 
     <div data-shop-if="quoted unquoted">
       <label class="terms"><input type="checkbox" data-shop-terms> <span>He leído y acepto las <a href="/condiciones/">condiciones de compra</a></span></label>
+      {storefront.invoiceOnRequest && <label class="terms"><input type="checkbox" data-shop-invoice> <span>Quiero recibir la factura por correo</span></label>}
       <button type="button" class="primary pay" data-shop-pay>Pagar</button>
     </div>
   </div>

@@ -245,7 +245,7 @@ function invoicesOf (value: InvoicesDefinition | undefined, { countries, origin,
   if (!Number.isInteger(start) || start < 1 || start > 999_999_999) fail(`${where}.start`, 'es un número entero, de 1 en adelante')
   if (!['es', 'en'].includes(language)) fail(`${where}.language`, 'es es o en')
   if (!TIME_ZONES.includes(timezone)) fail(`${where}.timezone`, `admite ${TIME_ZONES.join(', ')}`)
-  if (!['always', 'full', 'never'].includes(buyer)) fail(`${where}.buyer`, 'es always, full o never')
+  if (!['always', 'requested', 'full', 'never'].includes(buyer)) fail(`${where}.buyer`, 'es always, requested, full o never')
   const names = new Intl.DisplayNames([language], { type: 'region' })
   const drive = folder(source.drive, `${where}.drive`)
   const advisor = folder(source.advisor, `${where}.advisor`)
@@ -372,6 +372,7 @@ export function storefrontOf (catalog: Catalog): Storefront {
     defaultLocale: catalog.defaultLocale,
     countries: Object.keys(catalog.checkout.totalsPolicy.destinations),
     termsRequired: catalog.checkout.termsRequired,
+    invoiceOnRequest: catalog.invoices?.buyer === 'requested',
     legalVersion: catalog.checkout.legalVersion,
     products: catalog.products.filter(product => product.active).map(({ id, sku, names, priceMinor, quote }) => ({ id, sku, names, priceMinor, quote }))
   }

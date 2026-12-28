@@ -117,6 +117,7 @@ initCart(storefront)
 | `data-shop-text="…"` | `count`, `subtotal`, `shipping`, `tax-label`, `tax`, `total`, `status` |
 | `data-shop-if="…"` | Se ve si se cumple alguno: `empty`, `filled`, `quoted`, `unquoted`, `ask` (a presupuesto), `status`, `error` |
 | `data-shop-terms` | Casilla de las condiciones |
+| `data-shop-invoice` | Casilla «Quiero recibir la factura». Solo sirve con `invoices.buyer: 'requested'`: muéstrala si `storefront.invoiceOnRequest` |
 | `data-shop-pay` | Botón de pagar |
 
 Puede haber varias copias (panel y página) y todas van a la par. El hueco de `status` lleva `role="status"` y está siempre en la página, no dentro de un `data-shop-if`: si aparece a la vez que el texto, el lector de pantalla no lo lee. Los botones traen su nombre accesible; no dejes el foco sin estilo.
@@ -228,7 +229,7 @@ invoices: {
 | `digits`, `start` | Cifras del número (4) y primer número de cada serie (1), si ya se habían emitido otras |
 | `language`, `timezone` | `es` o `en`, y la zona que decide el día (`Europe/Madrid`) |
 | `shippingLabel`, `paymentText`, `exemptNote`, `footer` | Textos. `exemptNote` sale si algo va exento y lo escribe la gestoría; `paymentText: false` no imprime ninguno |
-| `buyer` | Cuáles recibe el comprador por correo: `always`, `full` (solo con NIF) o `never` |
+| `buyer` | Cuáles recibe el comprador por correo: `always`, `requested` (quien marca la casilla del carrito o da su NIF), `full` (solo con NIF) o `never`. La tienda las tiene todas en el panel |
 | `drive`, `advisor` | Dos carpetas de Drive, la de la tienda y la de la gestoría |
 
 El logo es un SVG de formas y colores planos: se convierte al publicar, y uno que no se puede imprimir detiene la publicación.
@@ -293,6 +294,7 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
   "locale": "es", // si el motor tiene textos en ese idioma
   "test": true, // solo si se compró con COMMERCE_ENV distinto de live
   "invoicing": "own", // si la tienda emitía facturas al comprarlo
+  "invoiceRequested": true, // si pidió la factura en el carrito y la tienda solo envía las pedidas
   "terms": { "version": "v1", "acceptedAt": 0 }, // si se piden
   "subtotalMinor": 0, "totalMinor": 0,
   "items": [{ "productId": "…", "sku": "…", "code": "…", "name": "…", "quantity": 1, "unitAmountMinor": 0, "lineTotalMinor": 0, "weightGrams": 0, "catalogUnitAmountMinor": 0, "tracked": true }],

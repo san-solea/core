@@ -66,6 +66,7 @@ function newSnapshot (catalog: Catalog, env: ShopEnv, body: CheckoutRequest, key
     // Proof of acceptance: which conditions and when.
     ...(checkout.termsRequired ? { terms: { version: checkout.legalVersion, acceptedAt: now } } : {}),
     ...(catalog.invoices ? { invoicing: 'own' as const } : {}),
+    ...(catalog.invoices?.buyer === 'requested' && body.invoiceRequested ? { invoiceRequested: true as const } : {}),
     ...(env.COMMERCE_ENV !== 'live' ? { test: true as const } : {}),
     // Fixed here, so a retry sends Stripe the same request.
     sessionExpiresAt: now + Math.min(checkout.sessionSeconds + SESSION_GRACE_SECONDS, SESSION_MAX_SECONDS - 60)
@@ -116,7 +117,7 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
   const key = request.headers.get('idempotency-key') || ''
   if (!IDEMPOTENCY_KEY.test(key)) throw new ShopError('idempotency_key_required')
   // The postal code stays out: this hash must not let anybody work out where the buyer lives.
-  const requestHash = await sha256Hex(JSON.stringify({ items: body.items, country: body.destination.country, quote: body.quote, locale: body.locale, terms: body.termsAccepted }))
+  const requestHash = await sha256Hex(JSON.stringify({ items: body.items, country: body.destination.country, quote: body.quote, locale: body.locale, terms: body.termsAccepted, invoice: body.invoiceRequested || undefined }))
   const now = Math.floor(Date.now() / 1000)
   // Few trips to the database, several statements in each: every trip costs CPU, and the Free plan gives 10 ms.
   const [allowed, due, known] = await db.batch<any>([await rateLimitStatement(db, request, env, now), dueStatement(db, now), attemptStatement(db, key)])

@@ -119,6 +119,20 @@ describe('paying from the cart', () => {
     return { ...web, cart }
   }
 
+  test('the box to receive the invoice travels with the purchase, and changing it is another attempt', async () => {
+    const { load, visits } = browser(catalogWith({ seller: { name: 'Titular Ficticia', taxId: '00000000T', address: ['Calle Inventada 4'] }, invoices: { issuer: 'own', series: { simplified: 'WEB', simplifiedCredit: 'RWEB', full: 'FWEB', fullCredit: 'RFWEB' }, buyer: 'requested' } }))
+    const cart = load()
+    await cart.add(PLAIN)
+    await cart.setDestination(MADRID)
+    await cart.pay({ termsAccepted: true })
+    const again = load()
+    await again.setDestination(MADRID)
+    await again.pay({ termsAccepted: true, invoiceRequested: true })
+    const snapshots = await Promise.all((await orders()).map(async id => JSON.parse((await orderRow(id)).snapshot_json).invoiceRequested))
+    assert.deepEqual(snapshots, [undefined, true])
+    assert.equal(visits.length, 2)
+  })
+
   test('needs a place, a total that was seen and the terms', async () => {
     const web = browser()
     const cart = web.load()

@@ -258,7 +258,8 @@ export function renderInvoicePdf (row: InvoiceRow, branding: InvoiceBranding = {
     }
     page.text(money(data.netPrices ? line.netMinor : line.totalMinor), columns.amount, y, { size: 9.5, align: 'right' })
     y += height
-    page.line(MARGIN, y - 8, RIGHT, y - 8, { width: 0.4, gray: 0.8 })
+    // Halfway between the two rows: capitals with an accent are almost 9 points high.
+    page.line(MARGIN, y - 11.5, RIGHT, y - 11.5, { width: 0.4, gray: 0.8 })
   }
   y += 6
 

@@ -6,6 +6,7 @@ import { composeSiteWorker } from '../../astro/site-worker.ts'
 import { ADMIN_TOKEN, manifest as formsManifest } from '../../server/forms/test/helpers.ts'
 import { openSession } from '../../server/access/people.ts'
 import type { Manifest } from '../../server/types.ts'
+import { storefrontOf } from '../build.ts'
 import type { InvoicesDefinition, ShopDefinition } from '../index.ts'
 import { qrToPdf } from '../qr.ts'
 import { validTaxId } from '../server/fiscal-buyer.ts'
@@ -17,7 +18,7 @@ import type { OwnInvoices } from '../server/invoices.ts'
 import { HELD, dispatchNotices } from '../server/notices.ts'
 import { svgToPdf } from '../svg-pdf.ts'
 import type { InvoicesConfig, ShopEnv } from '../types.ts'
-import { ORIGIN, PLAIN, asReal, catalogWith, client, fakeStripe, products, refundEvent, resetDatabase, rows, sessionEvent, shopEnv } from './helpers.ts'
+import { ORIGIN, PLAIN, asReal, catalogWith, client, fakeStripe, orderRow, products, refundEvent, resetDatabase, rows, sessionEvent, shopEnv } from './helpers.ts'
 import type { FakeStripe } from './helpers.ts'
 import sansoul from './sansoul-invoices.json' with { type: 'json' }
 
@@ -489,6 +490,38 @@ describe('copies', () => {
     }
   })
 
+  test('on request: only to whoever asked for it in the cart or gave a tax ID', async () => {
+    const shop = site({ ...own, buyer: 'requested' }, {}, { taxId: true })
+    const sent = async (id: string) => (await rows("SELECT 1 FROM outbox WHERE order_id = ? AND event_type = 'invoice.buyer'", id)).length
+    const pay = async (extra: Record<string, unknown>, options?: Parameters<typeof sessionEvent>[1], web = shop) => {
+      const { body, status } = await web.checkout(await web.checkoutBody([{ id: PLAIN, quantity: 1 }], undefined, extra))
+      assert.equal(status, 201, JSON.stringify(body))
+      const order = await orderRow(body.order_id)
+      await web.webhook(sessionEvent(order, options))
+      await web.dispatch()
+      return order
+    }
+    const silent = await pay({})
+    const declined = await pay({ invoice_requested: false })
+    const asked = await pay({ invoice_requested: true })
+    const company = await pay({}, { object: { customer_details: { email: 'compra@example.invalid', name: 'Persona Ficticia', business_name: 'Empresa Inventada, S. L.', tax_ids: [{ type: 'es_cif', value: 'B12345674' }], address: { line1: 'Calle Falsa 1', city: 'Ciudad', postal_code: '28001', country: 'ES' } } } })
+    for (const [order, count] of [[silent, 0], [declined, 0], [asked, 1], [company, 1]] as const) {
+      assert.equal((await documents(order.id)).length, 1, 'the shop has them all')
+      assert.equal(await sent(order.id), count)
+    }
+    // Its credit note follows the same rule.
+    for (const { id } of [silent, asked]) await shop.refund(id, 'all')
+    assert.deepEqual([await sent(silent.id), await sent(asked.id)], [0, 2])
+    // Whoever gives a tax ID later has asked for it.
+    await shop.send(`orders/${declined.id}/taxid`, { tax_id: NIF })
+    assert.equal(await sent(declined.id), 1)
+    assert.equal((await shop.checkout(await shop.checkoutBody([{ id: PLAIN, quantity: 1 }], undefined, { invoice_requested: 'yes' }))).body.error, 'invalid_cart')
+    // Kept only where it decides something.
+    const always = site()
+    assert.doesNotMatch((await pay({ invoice_requested: true }, undefined, always)).snapshot_json, /invoiceRequested/)
+    assert.deepEqual([shop, always].map(web => storefrontOf(web.catalog).invoiceOnRequest), [true, false])
+  })
+
   test('the PDF opens for whoever runs the shop, and nobody else', async () => {
     const shop = site()
     const order = await shop.sold()
@@ -612,6 +645,7 @@ describe('shop.ts', () => {
     fails({ ...own, drive: { id: 'x' } }, /drive\.id/)
     fails({ ...own, logo: 'no-existe.svg' }, /logo/)
     fails({ ...own, qr: 'http://sin-cifrar.example' }, /qr/)
+    fails({ ...own, buyer: 'on_request' as never }, /buyer/)
   })
 
   test('without invoices the catalog carries nothing of them', () => {

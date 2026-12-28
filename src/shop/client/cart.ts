@@ -184,7 +184,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     return status === 'pending' ? { stop: 'pending' } : { previous: null }
   }
 
-  async function pay ({ termsAccepted }: { termsAccepted: boolean }): Promise<keyof CartMessages | null> {
+  async function pay ({ termsAccepted, invoiceRequested = false }: { termsAccepted: boolean, invoiceRequested?: boolean }): Promise<keyof CartMessages | null> {
     const stop = (key: keyof CartMessages) => {
       busy = ''
       say(key, true)
@@ -210,10 +210,11 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       destination,
       quote: { policy_version: (quote as PublicQuote).policy_version, total_minor: (quote as PublicQuote).total_minor },
       locale,
-      terms_accepted: termsAccepted
+      terms_accepted: termsAccepted,
+      ...(invoiceRequested ? { invoice_requested: true } : {})
     }
     // The same data the server compares; the postal code stays out of the disk.
-    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted])
+    const scope = JSON.stringify([body.items, destination.country, (quote as PublicQuote).zone ?? '', body.quote, locale, termsAccepted, ...(invoiceRequested ? ['invoice'] : [])])
     return lock(() => send(body, scope, stop))
   }
 
