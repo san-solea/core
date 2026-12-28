@@ -40,6 +40,12 @@ ${body.includes('ObfuscatedLink') ? "import ObfuscatedLink from 'sansolea/astro/
   writeFileSync('src/pages/english/index.astro', page('English home',
     '<a href="/english/about/">About</a> <ObfuscatedLink href="/privacidad/" class="text-red-600 no-underline">Privacy</ObfuscatedLink>'))
   writeFileSync('src/pages/english/about.astro', page('About in English', ''))
+  // The same form twice with the link in line, and once with the link apart (`consentAfter`).
+  const form = body => `<Form id="contacto"><Fragment slot="consent">Acepto la</Fragment>${body}</Form>`
+  const inline = form('<ObfuscatedLink slot="consentLink" href="/privacidad/">política</ObfuscatedLink>')
+  const apart = form('<p slot="consentAfter"><ObfuscatedLink href="/privacidad/">Leer más</ObfuscatedLink></p>')
+  writeFileSync('src/pages/casillas.astro', page('Casillas', inline + inline + apart, '../')
+    .replace('---\n', "---\nimport Form from 'sansolea/astro/Form.astro'\n"))
   writeFileSync('src/pages/devoluciones.astro', page('Devoluciones', '', '../'))
 } else {
   assert.equal(process.argv[2], 'check')
@@ -70,9 +76,20 @@ ${body.includes('ObfuscatedLink') ? "import ObfuscatedLink from 'sansolea/astro/
     if (path === '/contacto/') {
       const field = tags(html, 'input').find(item => item.name === 'text' && item.value?.startsWith('Hola María'))
       assert.equal(field?.value, 'Hola María\nLínea 2')
+      // The legal link follows the checkbox sentence, outside its label.
+      const consent = tags(html, 'input').find(item => item['data-consent'] !== undefined)
+      assert.ok(consent?.id && consent['aria-labelledby'] === `${consent.id}-text`)
+      const line = html.slice(html.indexOf(`id="${consent.id}-text"`))
+      assert.match(line, new RegExp(`^[^>]*><label for="${consent.id}"[^>]*>\\s*Acepto la\\s*</label> <button[^>]*data-solea-link[^>]*>política de privacidad</button>`))
     }
     if (!home) assert.ok(!html.includes(agency) && !html.includes(social) && !html.includes(maps) && !html.includes(reviews))
   }
+
+  const boxes = read('/casillas/')
+  const ids = tags(boxes, 'input').filter(item => item['data-consent'] !== undefined).map(item => item.id)
+  assert.ok(ids.length === 3 && ids[0] && ids[1] && ids[0] !== ids[1] && !ids[2])
+  for (const id of ids.slice(0, 2)) assert.ok(boxes.includes(`<label for="${id}"`))
+  assert.match(boxes, /<label class="sform__consent">\s*<input type="checkbox" data-consent required>\s*<span>Acepto la<\/span>\s*<\/label>\s*<p[^>]*>\s*<button/)
 
   for (const path of [legal, privacy]) assert.equal(parsePage(path, read(path)).robots, 'noindex')
   assert.notEqual(parsePage(returns, read(returns)).robots, 'noindex')

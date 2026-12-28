@@ -79,6 +79,7 @@
     "docs",
     "README.md",
     "src/astro/ObfuscatedLink.astro",
+    "src/astro/consent-id.ts",
     "src/astro/link-target.ts",
     "src/astro/messaging.ts"
   ],
