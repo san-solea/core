@@ -142,7 +142,16 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
   const notice = (value: Notice) => statements.push(noticeStatement(db, order.id, value, now, guard, guardArgs))
 
   // Before the payment, so the address check sees it.
-  if (target.deliveryDetails) statements.push(deliveryStatement(db, order.id, target, now, guard, guardArgs))
+  if (target.deliveryDetails) {
+    statements.push(
+      deliveryStatement(db, order.id, target, now, guard, guardArgs),
+      // An invoice that was waiting for them, even if it had stopped trying.
+      db.prepare(`
+        UPDATE outbox SET next_attempt_at = ?1, attempts = 0, updated_at = ?1
+        WHERE event_key >= ?2 || ':invoice.' AND event_key < ?2 || ':invoice/' AND status = 'pending' AND last_error = 'buyer_unknown'
+      `).bind(now, order.id)
+    )
+  }
 
   statements.push(db.prepare(`
     UPDATE orders SET

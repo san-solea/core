@@ -377,8 +377,12 @@ describe('refunds', () => {
     await shop.dispatch()
     assert.deepEqual(await documents(order.id), [])
     assert.equal((await pending(order.id))['invoice.credit'], 'pending:buyer_unknown')
+    // Hours later it stops trying, but not for good.
+    await db.prepare("UPDATE outbox SET attempts = 11, next_attempt_at = 0 WHERE event_type = 'invoice.credit'").run()
+    await shop.dispatch()
+    assert.equal((await pending(order.id))['invoice.credit'], 'held:buyer_unknown')
     await shop.webhook(sessionEvent(order, { object: { customer_details: { email: 'compra@example.invalid', name: 'Persona Ficticia', business_name: 'Empresa Inventada, S. L.', tax_ids: [{ type: 'es_cif', value: 'B12345674' }], address: { line1: 'Calle Falsa 1', city: 'Ciudad', postal_code: '28001', country: 'ES' } } } }))
-    await shop.dispatch(now() + 60)
+    await shop.dispatch()
     assert.deepEqual((await documents(order.id)).map(row => [row.series, row.data.customer.taxId, row.total_minor]), [[`PRUEBA-FWEB-${year}`, 'B12345674', order.amount_total_minor], [`PRUEBA-RFWEB-${year}`, 'B12345674', -order.amount_total_minor]])
     assert.equal(mails.filter(mail => mail.attachments?.length).length, 2)
   })
