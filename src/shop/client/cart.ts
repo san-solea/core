@@ -251,6 +251,7 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
       // What the disk does not know has changed (another postal code, another company): the page opened for the
       // previous purchase is closed before asking for this one.
       if (data.error === 'idempotency_conflict' && again) {
+        if (typeof data.order_id === 'string') saveAttempt({ ...attempt, orderId: data.order_id })
         const closed = await settlePrevious('')
         if ('stop' in closed) return stop(closed.stop)
         saveAttempt(null)

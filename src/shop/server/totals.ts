@@ -494,7 +494,7 @@ export function publicQuote (totals: Totals): PublicQuote {
     // catalog subtotal and shipping and the deduction apart:
     // subtotal − removed + shipping + added tax = total.
     subtotal_minor: totals.removedTaxMinor === undefined ? totals.subtotalMinor : totals.catalogSubtotalMinor!,
-    shipping_minor: totals.removedTaxMinor === undefined ? totals.shippingTotalMinor : totals.shippingTotalMinor + totals.catalogShippingMinor! - totals.shippingBaseMinor,
+    shipping_minor: totals.removedTaxMinor === undefined ? totals.shippingBaseMinor : totals.catalogShippingMinor!,
     tax_minor: totals.taxMinor,
     added_tax_minor: totals.addedTaxMinor,
     ...(totals.removedTaxMinor === undefined ? {} : { removed_tax_minor: totals.removedTaxMinor }),

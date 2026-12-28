@@ -76,6 +76,8 @@ describe('totals', () => {
     assert.equal(result.shippingTotalMinor, 605)
     assert.equal(result.addedTaxMinor, 525)
     assert.equal(result.totalMinor, 3025)
+    const { subtotal_minor: goods, shipping_minor: shipping, tax_minor: added } = publicQuote(result)
+    assert.deepEqual([goods, shipping, added, goods + shipping + added], [2000, 500, 525, 3025], 'what the cart lists adds up')
     assert.equal(providerCharge(s, result), result.totalMinor)
   })
 

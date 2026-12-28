@@ -148,15 +148,18 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
     attempt = saved.results[0]
     if (!attempt) throw new ShopError('idempotency_unavailable', 503)
   }
-  if (attempt.request_hash !== requestHash) throw new ShopError('idempotency_conflict', 409)
+  const snapshot = JSON.parse(attempt.snapshot_json) as OrderSnapshot
+  const cookie = await buyerCookie(env, snapshot.orderId, key)
+  // Something of the purchase changed. Whoever has the key learns which order it was, to close its page: the answer
+  // that said so may have been lost.
+  const conflict = () => jsonResponse({ error: 'idempotency_conflict', order_id: snapshot.orderId }, 409, { 'set-cookie': cookie })
+  if (attempt.request_hash !== requestHash) return conflict()
   // Finished in any way, or too late for a new page: it starts over with another key.
   if (attempt.expires_at <= now || (attempt.payment_status && attempt.payment_status !== 'pending')) throw new ShopError('checkout_expired', 409)
-  const snapshot = JSON.parse(attempt.snapshot_json) as OrderSnapshot
   // Another postal code of the same zone is the same purchase; one of another zone is not.
-  if (zoneOf(catalog, body.destination) !== (snapshot.totals.destination.zone ?? '')) throw new ShopError('idempotency_conflict', 409)
+  if (zoneOf(catalog, body.destination) !== (snapshot.totals.destination.zone ?? '')) return conflict()
   // Unless its shipping was asked for that very code.
-  if (snapshot.postalKey && snapshot.postalKey !== await postalKey(env, snapshot.orderId, body.destination.postalCode)) throw new ShopError('idempotency_conflict', 409)
-  const cookie = await buyerCookie(env, snapshot.orderId, key)
+  if (snapshot.postalKey && snapshot.postalKey !== await postalKey(env, snapshot.orderId, body.destination.postalCode)) return conflict()
   const page = (url: string, status: number) => jsonResponse({ order_id: snapshot.orderId, checkout_url: url }, status, { 'referrer-policy': 'no-referrer', 'set-cookie': cookie })
   if (attempt.status === 'ready' && attempt.checkout_url) return page(attempt.checkout_url, 200)
   // No page was handed out yet: with another catalog in between, the purchase is calculated again.

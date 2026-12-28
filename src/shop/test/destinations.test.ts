@@ -237,6 +237,19 @@ describe('the carrier', () => {
     assert.doesNotMatch(JSON.stringify(await rows('SELECT * FROM external_quotes')), /75001/)
   })
 
+  test('an answer is good only for who asked: another account or another seller asks again', async () => {
+    await shop().ask('FR', '75001', { taxId: 'FR100' })
+    await shop({}, { seller: { ...definition.seller!, taxId: '12345678Z' } }).ask('FR', '75001', { taxId: 'FR100' })
+    assert.deepEqual([carrier.asked.length, vies.asked.map(body => body.requesterNumber)], [1, ['00000000T', '12345678Z']])
+    const real = stripe.others['api.packlink.com']
+    stripe.others['api.packlink.com'] = request => {
+      assert.deepEqual([new URL(request.url).pathname, request.headers.get('authorization')], ['/v1/services', 'local-not-a-key'])
+      return real(new Request(request.url.replace('/services', '/services/unregistered-user-pricing')))
+    }
+    assert.equal((await shop({ PACKLINK_API_KEY: 'local-not-a-key' }).ask('FR', '75001')).status, 200)
+    assert.equal(carrier.asked.length, 2)
+  })
+
   test('without an account there is a price only in the test shop', async () => {
     const live = shop({ COMMERCE_ENV: 'live', STRIPE_SECRET_KEY: 'rk_live_local' })
     const { body } = await live.ask('FR', '75001')
@@ -286,6 +299,10 @@ describe('the carrier', () => {
     assert.equal((await web.ask('DE', '10115')).body.error, 'rate_limited')
     assert.equal((await web.ask('FR', '75001')).status, 200)
     assert.equal(carrier.asked.length, 1)
+    // Two services are two questions.
+    await db.prepare('UPDATE rate_limits SET request_count = ?').bind(ASK_LIMIT - 1).run()
+    assert.equal((await web.ask('DE', '10115', { taxId: 'DE100' })).body.error, 'rate_limited')
+    assert.equal(vies.asked.length, 0)
   })
 })
 
@@ -472,8 +489,11 @@ describe('what is kept', () => {
     assert.equal(await purgeUnpaid(db, 90, now()), 0)
     await set('expired', now() - 29 * 86400)
     assert.equal(await purgeUnpaid(db, 90, now()), 0)
-    await set('expired', now() - 31 * 86400)
-    assert.equal(await purgeUnpaid(db, 90, now()), 3)
+    // The bank refused days later: Stripe had already given the address and the document.
+    await db.prepare("INSERT INTO order_delivery_details (order_id, source, address_line1, id_document, updated_at) VALUES (?, 'stripe_checkout', 'Calle Inventada 1', ?, 1)").bind(body.order_id, DNI).run()
+    await set('failed', now() - 31 * 86400)
+    assert.equal(await purgeUnpaid(db, 90, now()), 4)
+    assert.equal((await rows('SELECT 1 FROM order_delivery_details')).length, 0)
     assert.deepEqual(await rows('SELECT postal_code FROM order_rates'), [{ postal_code: null }])
     await db.prepare('UPDATE external_quotes SET expires_at = ?').bind(now() - KEEP_SECONDS - 5).run()
     await maintain(web.env, db, web.catalog, now())
@@ -523,6 +543,31 @@ describe('the cart', () => {
     // Where nobody is sold to directly, the way to ask is shown.
     await cart.setDestination({ country: 'CY', postalCode: '1010' })
     assert.equal(cart.state.askForQuote, true)
+  })
+})
+
+describe('the cart after a cut', () => {
+  test('the answer was lost and the company is corrected: the first order gives its unit back', async () => {
+    const web = shop()
+    const [LAST, disk, visits] = [products[1].data.id as string, new Map<string, string>(), [] as string[]]
+    let cookie = ''
+    let lose = true
+    const send = async (path: string, init: RequestInit = {}) => {
+      const response = await web.server.fetch(new Request(`${ORIGIN}${path}`, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), origin: ORIGIN, ...(cookie ? { cookie } : {}) } }), web.env)
+      if (lose && path.endsWith('/checkout')) throw new TypeError('lost')
+      cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
+      return response
+    }
+    const cart = createCart({ storefront: storefrontOf(web.catalog), locale: 'es', storage: { getItem: key => disk.get(key) ?? null, setItem: (key, value) => { disk.set(key, value) }, removeItem: key => { disk.delete(key) } }, fetch: send as typeof fetch, go: url => { visits.push(url) }, wait: async () => {} })
+    await cart.add(LAST, 2)
+    await cart.setDestination({ country: 'ES', postalCode: '28001' })
+    await cart.setCompany({ taxId: 'B12345674', name: 'Empresa Mal Escrita', address: ['Calle 1'] })
+    assert.notEqual(await cart.pay({ termsAccepted: true }), null)
+    lose = false
+    await cart.setCompany({ taxId: 'B12345674', name: 'Empresa Inventada', address: ['Calle 1'] })
+    assert.equal(await cart.pay({ termsAccepted: true }), null)
+    assert.equal(visits.length, 1)
+    assert.deepEqual((await rows('SELECT status FROM stock_reservations ORDER BY rowid')).map(row => row.status).sort(), ['expired', 'held'])
   })
 })
 

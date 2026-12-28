@@ -45,7 +45,7 @@ const countries = [home, ...rest.sort((a, b) => a.name.localeCompare(b.name, 'es
 
     {storefront.taxId && (
       <details class="company" data-shop-company>
-        <summary>Compro como empresa</summary>
+        <summary>Compro como empresa o administración</summary>
         <div>
           <label for={`${id}-tax`}>NIF</label>
           <input id={`${id}-tax`} name="taxId" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby={`${id}-tax-help`}>

@@ -132,7 +132,7 @@ De Packlink se usa el servicio más barato de `company` que se entrega en el dom
 | No responde en 3 segundos, falla o no conoce el código postal | `fallback`, y el pedido lo dice; sin `fallback`, a presupuesto |
 | Responde, pero esa empresa no va | A presupuesto |
 
-- Cada respuesta vale 30 minutos (5 si fue un fallo) y se guarda por su pregunta exacta: destino, caja y peso. Si caduca antes de pagar se pregunta otra vez, y si el precio es otro se enseña y no se cobra.
+- Cada respuesta vale 30 minutos (5 si fue un fallo) y se guarda por su pregunta exacta: destino, caja y peso. Si caduca antes de pagar se pregunta otra vez, y si el precio es otro se enseña y no se cobra. Con la página de pago ya abierta, el importe no cambia: dura lo que `sessionMinutes`.
 - El peso es la suma de los productos con su embalaje. Varias unidades se preguntan como una sola caja de `boxCm`: comprueba que quepan con `maxKg` o `maxUnits`.
 - Sin `PACKLINK_API_KEY` se pregunta el precio público, solo con `COMMERCE_ENV=test`. En una tienda real, sin clave se cobra `fallback`. **La consulta con clave está sin probar**: falta una cuenta.
 - La API de Packlink no está documentada. `src/shop/server/packlink.ts` dice qué se ha comprobado; con Correos no hay servicio a Chipre, Letonia, Malta y Eslovaquia (28/12/2026).
@@ -142,14 +142,14 @@ De Packlink se usa el servicio más barato de `company` que se entrega en el dom
 
 Con `taxId: true` el carrito pide el NIF y los datos fiscales de la empresa. Si el NIF es de otro país de la UE y el envío va a un destino con `business`, el servidor lo consulta en VIES, el registro de la Comisión Europea:
 
-- **Válido**: los productos y el envío van sin IVA. El pedido guarda el justificante (número de consulta, fecha, nombre y dirección según VIES) y la factura lleva `exemptNote`.
+- **Válido**: los productos y el envío van sin IVA. El pedido guarda el justificante (número de consulta, fecha, nombre y dirección según VIES; algunos países no los dan) y la factura lleva `exemptNote`. La factura va a nombre de lo escrito en el carrito; si no se parece al nombre de VIES, el panel lo avisa.
 - **No válido, o VIES no responde**: se cobra con IVA y el carrito explica cuál de las dos cosas pasó.
 
 La respuesta vale 30 minutos si es válida, 10 si no lo es y uno si VIES falló. En la tienda de prueba se usa el servicio de pruebas de VIES, donde manda el número: `FR100` es válido, `FR200` no lo es y `FR300` no responde (sirve cualquier país).
 
 ### Límite de ventas a la UE
 
-Con `euSalesLimit` (y `country`), el panel enseña lo vendido en el año con IVA al resto de la UE, sin el impuesto, con sus envíos y descontando lo devuelto. Avisa al 80 %. Solo cuenta lo vendido en esta tienda y **no cambia ningún tipo**: qué hacer al pasarlo lo dice la gestoría.
+Con `euSalesLimit` (y `country`), el panel enseña lo vendido en el año con IVA al resto de la UE, sin el impuesto, con sus envíos y descontando lo devuelto. Avisa al 80 %. Cuenta por la fecha del pedido y reparte lo devuelto en proporción, así que es orientativo. Solo mira lo vendido en esta tienda y **no cambia ningún tipo**: qué hacer al pasarlo lo dice la gestoría.
 
 ### FACe
 

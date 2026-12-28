@@ -48,7 +48,8 @@ export async function purgeDeliveryDetails (db: D1Database, retentionDays: numbe
   return deleted.meta.changes
 }
 
-// What the cart gave of a purchase that was never paid. A late payment may still arrive in this time.
+// What a purchase that was never paid left: a bank that ends up refusing gives its address first. A late payment
+// may still arrive in this time.
 const UNPAID_DAYS = 30
 
 export async function purgeUnpaid (db: D1Database, retentionDays: number, now: number): Promise<number> {
@@ -57,7 +58,8 @@ export async function purgeUnpaid (db: D1Database, retentionDays: number, now: n
   const results = await db.batch([
     db.prepare(`UPDATE order_rates SET postal_code = NULL WHERE order_id IN (${due('order_rates', 't.postal_code IS NOT NULL')})`).bind(before),
     db.prepare(`DELETE FROM order_billing WHERE order_id IN (${due('order_billing')})`).bind(before),
-    db.prepare(`DELETE FROM order_tax_evidence WHERE order_id IN (${due('order_tax_evidence')})`).bind(before)
+    db.prepare(`DELETE FROM order_tax_evidence WHERE order_id IN (${due('order_tax_evidence')})`).bind(before),
+    db.prepare(`DELETE FROM order_delivery_details WHERE order_id IN (${due('order_delivery_details')})`).bind(before)
   ])
   return results.reduce((sum, result) => sum + result.meta.changes, 0)
 }

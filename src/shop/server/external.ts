@@ -43,9 +43,9 @@ export async function questionsFor (env: ShopEnv, catalog: Catalog, { items, des
   // Without a weight, or over the limit, it goes to a quote whatever the carrier says.
   if (rule.shipping.carrier && config && grams !== null && grams <= (rule.shipping.maxWeightGrams ?? Infinity)) {
     const request = { to: destination, parcel: parcelOf(lines, grams, catalog) }
-    questions.push({ kind: 'rate', about: [config, request, catalog.currency, catalog.checkout.totalsPolicy.version, env.COMMERCE_ENV], ask: () => askRate(env, config, request) })
+    questions.push({ kind: 'rate', about: [config, request, catalog.currency, catalog.checkout.totalsPolicy.version, env.COMMERCE_ENV, Boolean(env.PACKLINK_API_KEY)], ask: () => askRate(env, config, request) })
   }
-  if (rule.businessNote && taxId && foreignVatCountry(taxId, catalog)) questions.push({ kind: 'vat', about: [taxId, env.COMMERCE_ENV], ask: () => checkVat(env, catalog, taxId, now) })
+  if (rule.businessNote && taxId && foreignVatCountry(taxId, catalog)) questions.push({ kind: 'vat', about: [taxId, env.COMMERCE_ENV, catalog.country, catalog.seller!.taxId], ask: () => checkVat(env, catalog, taxId, now) })
   if (!questions.length) return []
   const salt = shopSalt(env)
   return Promise.all(questions.map(async ({ kind, about, ask }) => ({ kind, ask, hash: await hmacSha256Hex(`${kind}:${JSON.stringify(about)}`, salt) })))
@@ -61,7 +61,8 @@ export async function answer (db: D1Database, request: Request, env: ShopEnv, qu
   const known = new Map(stored.map(row => [row.request_hash, { id: row.id, value: JSON.parse(row.result_json) }]))
   const missing = questions.filter(question => !known.has(question.hash))
   if (missing.length) {
-    if (!(await (await rateLimitStatement(db, request, env, now, ASK_LIMIT, 'ask:')).all()).results.length) throw new ShopError('rate_limited', 429)
+    const turn = await rateLimitStatement(db, request, env, now, ASK_LIMIT, 'ask:')
+    if ((await db.batch(missing.map(() => turn))).some(({ results }) => !results.length)) throw new ShopError('rate_limited', 429)
     const answers = await Promise.all(missing.map(async ({ hash, ask }) => ({ hash, id: crypto.randomUUID(), value: await ask() })))
     await db.batch(missing.map(({ kind, hash }, index) => db.prepare('INSERT INTO external_quotes (id, kind, request_hash, result_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(answers[index].id, kind, hash, JSON.stringify(answers[index].value), now, now + LIFE[answers[index].value.status])))

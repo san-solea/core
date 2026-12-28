@@ -39,7 +39,7 @@ const T = {
     recipientPhone: 'Teléfono de entrega', notes: 'Indicaciones', taxId: 'NIF', shipping: 'Envío', tax: 'IVA', taxIncluded: 'IVA incluido', refunded: 'Devuelto', weight: 'Peso', each: 'c/u',
     shipment: 'Seguimiento', shippedOn: 'Enviado',
     idDocument: 'DNI, NIE o NIF', idDocumentWrong: 'Falta el DNI, NIE o NIF, o no es correcto. Pídeselo al comprador antes de enviar: lo exige la aduana.',
-    company: 'Empresa', fiscalAddressShort: 'Dirección fiscal', vatCheck: 'NIF-IVA comprobado', vatReference: 'Justificante', vatNoReference: 'sin número', vatName: 'En VIES consta',
+    company: 'Empresa', fiscalAddressShort: 'Dirección fiscal', vatCheck: 'NIF-IVA comprobado', vatReference: 'Justificante', vatNoReference: 'sin número', vatName: 'En VIES consta', vatOther: name => `Va sin IVA por un NIF-IVA que en VIES es de «${name}», y no coincide con el nombre que ha escrito. Compruébalo antes de enviar.`,
     face: 'Pide la factura por FACe. Se presenta a mano: pídele los códigos DIR3 si no los ha dado.',
     rate: 'Tarifa del envío', rateCost: amount => `${amount} sin IVA`, rateFor: code => `calculada para el ${code}`, rateReserve: 'El transportista no dio su precio y se cobró la tarifa de reserva. Mira cuánto cuesta el envío antes de contratarlo.', rateElsewhere: (asked, given) => `El envío se calculó para el código postal ${asked} y la dirección tiene el ${given}.`,
     euSales: (year, amount, limit, percent) => `Ventas con IVA al resto de la UE en ${year}, sin contar el impuesto: ${amount} de ${limit} (${percent} %).`, euSalesNear: 'Habla ya con tu gestoría: al pasar el límite cambia el IVA que hay que cobrar, y la tienda no lo cambia sola.', euSalesBefore: year => `En ${year} se pasó el límite: confirma con tu gestoría qué IVA toca este año.`,
@@ -83,7 +83,7 @@ const T = {
     recipientPhone: 'Delivery phone', notes: 'Notes', taxId: 'Tax ID', shipping: 'Shipping', tax: 'VAT', taxIncluded: 'VAT included', refunded: 'Refunded', weight: 'Weight', each: 'each',
     shipment: 'Tracking', shippedOn: 'Shipped',
     idDocument: 'DNI, NIE or NIF', idDocumentWrong: 'The DNI, NIE or NIF is missing or wrong. Ask the buyer before shipping: customs require it.',
-    company: 'Company', fiscalAddressShort: 'Tax address', vatCheck: 'VAT number checked', vatReference: 'Reference', vatNoReference: 'no number', vatName: 'Name in VIES',
+    company: 'Company', fiscalAddressShort: 'Tax address', vatCheck: 'VAT number checked', vatReference: 'Reference', vatNoReference: 'no number', vatName: 'Name in VIES', vatOther: name => `It has no VAT because of a number that VIES gives to “${name}”, which is not the name they wrote. Check it before shipping.`,
     face: 'Needs the invoice through FACe. It is sent by hand: ask for the DIR3 codes if they are missing.',
     rate: 'Shipping rate', rateCost: amount => `${amount} without VAT`, rateFor: code => `worked out for ${code}`, rateReserve: 'The carrier gave no price and the fallback rate was charged. Check what the shipping costs before booking it.', rateElsewhere: (asked, given) => `Shipping was calculated for postcode ${asked} and the address has ${given}.`,
     euSales: (year, amount, limit, percent) => `Sales with VAT to the rest of the EU in ${year}, without the tax: ${amount} of ${limit} (${percent}%).`, euSalesNear: 'Talk to your accountant now: over the limit the VAT to charge changes, and the shop does not change it by itself.', euSalesBefore: year => `The limit was passed in ${year}: confirm with your accountant which VAT applies this year.`,
@@ -339,6 +339,7 @@ async function act (action, body = {}) {
     answer = await api(`orders/${id}/${action}`, body)
     if (state.selected === id) state.detail = answer.order
     if (action !== 'refund') state.form = null
+    else state.euSales = null
   } catch (error) {
     if (error.status === 401 || error.code === 'forbidden') {
       state.busy = false
@@ -400,6 +401,13 @@ function euSalesBanner () {
   ].filter(Boolean).join(' '))
 }
 
+// The number is of one company and the invoice of another? Only a hint: names are written in many ways.
+function otherName ({ vat_check: check, company }) {
+  const plain = text => text.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const [known, written] = [plain(check?.name ?? ''), plain(company?.name ?? '')]
+  return Boolean(known && written && !known.includes(written) && !written.includes(known))
+}
+
 // What is out of the ordinary and somebody has to attend before sending the order.
 function warnings (order) {
   const { rate, delivery } = order
@@ -410,6 +418,7 @@ function warnings (order) {
     rate?.postal_code && given && rate.postal_code !== given ? T.rateElsewhere(rate.postal_code, given) : null,
     rate?.status === 'failed' ? T.rateReserve : null,
     order.id_document && delivery && !order.id_document.ok ? T.idDocumentWrong : null,
+    otherName(order) ? T.vatOther(order.vat_check.name) : null,
     order.face_invoice ? T.face : null
   ].filter(Boolean).map(text => h('p', { class: 'alert alert-warning' }, text))
 }
