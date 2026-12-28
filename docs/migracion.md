@@ -12,6 +12,7 @@
 10. Desde 0.12.0: copia `public/_headers` de la plantilla, o suma a la tuya lo que falte ([cabeceras](despliegue.md#cabeceras-de-seguridad)). Los formularios con `lang: 'fr'` ya responden en francés: quita los `messages` que solo lo traducían. La CSP es opcional (`csp`).
 11. Desde 0.13.1: aplica [la regla de enlaces ofuscados](seo.md#qué-se-indexa-y-qué-se-enlaza) al pie y al enlace de privacidad del formulario. Si los documentos legales tienen rutas traducidas o personalizadas, añádelas en `seo.llms.legalPaths`.
 12. Desde 0.14.0: `requireOneOf` pide al menos uno de varios campos ([formularios](formularios.md)). Quita el código propio que lo hacía en la página o en `src/worker.ts`.
+13. Desde 0.14.1: entrar en `/admin/` con Google admite un cliente propio, `ACCESS_GOOGLE_*`, aparte del de «Conectar Gmail» ([entrar sin GitHub](cms.md#entrar-sin-github)).
 13. Si el sitio usaba otra tabla de migraciones, compara su historial y el esquema con los SQL instalados antes de usar `sansolea_migrations`. No reapliques migraciones ya ejecutadas. Prueba primero en local.
 
 Tras `pnpm exec solea eject` usa `vendor/sansolea/` en las rutas anteriores. Ejecuta `pnpm install` para actualizar la copia instalada y vuelve a comprobar tipos y compilación.

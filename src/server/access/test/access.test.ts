@@ -19,6 +19,7 @@ let clock = 1_900_000_000_000
 let mails: { to: string[], text: string }[]
 let calls: { method: string, url: string, body: any, auth: string | null }[]
 let google: { status: number, claims: Record<string, unknown> }
+let exchanged: URLSearchParams
 let githubStatus: number
 let ip = 0
 let db: D1Database
@@ -27,7 +28,10 @@ const now = () => clock
 const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const fakeFetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const url = String(input)
-  if (url === 'https://oauth2.googleapis.com/token') return Response.json({ id_token: `x.${encode(google.claims)}.x` }, { status: google.status })
+  if (url === 'https://oauth2.googleapis.com/token') {
+    exchanged = init.body as URLSearchParams
+    return Response.json({ id_token: `x.${encode(google.claims)}.x` }, { status: google.status })
+  }
   const body = typeof init.body === 'string' ? JSON.parse(init.body) : null
   calls.push({ method: init.method ?? 'GET', url, body, auth: new Headers(init.headers).get('authorization') })
   if (githubStatus !== 200) return Response.json({ message: 'x' }, { status: githubStatus })
@@ -173,6 +177,24 @@ describe('Google', () => {
     const flow = await start()
     clock += 11 * 60_000
     assert.equal((await back(flow)).headers.get('location'), '/admin/login/#expired')
+  })
+
+  test('its own client, without touching the one of Gmail', async () => {
+    env.FORMS_GOOGLE_REDIRECT = 'https://old.example.test/api/forms/google/relay'
+    Object.assign(env, { ACCESS_GOOGLE_CLIENT_ID: 'entering', ACCESS_GOOGLE_CLIENT_SECRET: 'entering-secret', ACCESS_GOOGLE_REDIRECT: 'https://acceso.example.test/api/forms/google/relay' })
+    const flow = await start()
+    assert.equal(flow.url.searchParams.get('client_id'), 'entering')
+    assert.equal(flow.url.searchParams.get('redirect_uri'), env.ACCESS_GOOGLE_REDIRECT)
+    google.claims.aud = 'entering'
+    assert.equal((await back(flow)).headers.get('location'), '/admin/login/#google')
+    assert.deepEqual([exchanged.get('client_id'), exchanged.get('client_secret'), exchanged.get('redirect_uri')], ['entering', 'entering-secret', env.ACCESS_GOOGLE_REDIRECT])
+    assert.equal(env.FORMS_GOOGLE_CLIENT_ID, 'client')
+    // A token for the Gmail client is not one for entering.
+    const other = await start()
+    assert.equal((await back(other)).headers.get('location'), '/admin/login/#failed')
+    // Half configured: no Google, instead of the other client.
+    env.ACCESS_GOOGLE_CLIENT_SECRET = ''
+    assert.equal((await call('access/options', { method: 'GET' })).body.google, false)
   })
 
   test('the state of a visitor never connects a Gmail account', async () => {

@@ -27,6 +27,10 @@ export interface Env {
   FORMS_GOOGLE_CLIENT_ID?: string
   FORMS_GOOGLE_CLIENT_SECRET?: string
   FORMS_GOOGLE_REDIRECT?: string
+  // Another client only for entering /admin/ with Google (access/google.ts).
+  ACCESS_GOOGLE_CLIENT_ID?: string
+  ACCESS_GOOGLE_CLIENT_SECRET?: string
+  ACCESS_GOOGLE_REDIRECT?: string
   FORMS_GRANT_KEY?: string
   FORMS_OAUTH_RELAY_HOSTS?: string
   MAIL_ACCOUNTS?: string

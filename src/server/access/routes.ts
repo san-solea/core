@@ -6,7 +6,7 @@ import { validAddress } from '../forms/mime.ts'
 import { escapeHtml } from '../forms/render.ts'
 import { hitRate, requireDatabase } from '../forms/store.ts'
 import { clientIp } from '../edge/proxy.ts'
-import { startGoogle, takeHandover } from './google.ts'
+import { accessGoogle, startGoogle, takeHandover } from './google.ts'
 import { closeSession, findPerson, normalEmail, openSession, randomToken, sessionPerson } from './people.ts'
 import type { Person } from './people.ts'
 import type { Mailer } from '../mail/index.ts'
@@ -64,7 +64,7 @@ export async function accessRoute (input: AccessRequest): Promise<Response> {
   if (!manifest.access) throw new FormsError('not_found', 404)
   const db = requireDatabase(env)
   if (request.method === 'GET' && path === 'options') {
-    return jsonResponse({ google: googleConfigured(env), code: Boolean(await mailer.resolve(env, 'access.code').catch(() => null)) })
+    return jsonResponse({ google: googleConfigured(accessGoogle(env)), code: Boolean(await mailer.resolve(env, 'access.code').catch(() => null)) })
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET, POST' })
   if (!isSameOrigin(request, manifest.origins)) throw new FormsError('origin_forbidden', 403)
