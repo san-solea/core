@@ -124,7 +124,12 @@ function refusal (error: unknown): string | null {
   return 'refund_rejected'
 }
 
+// Paid by bank transfer: the shop returns it from its bank, and here it is only written down. Nobody has to be asked.
+const byTransfer = (order: OrderRow) => !order.payment_intent_id && (JSON.parse(order.snapshot_json) as OrderSnapshot).paymentMethod === 'transfer'
+const writeDown = (db: D1Database, order: OrderRow, refund: RefundRow, now: number) => complete(db, order, refund, `transfer_${refund.id}`, now)
+
 async function send (db: D1Database, env: ShopEnv, order: OrderRow, refund: RefundRow, now: number, isNew: boolean): Promise<void> {
+  if (byTransfer(order)) return writeDown(db, order, refund, now)
   if (now - refund.created_at > RESEND_SECONDS) {
     const found = await lookUp(env, order, refund)
     if (found) await applyAnswer(db, order, refund, found, now)
@@ -183,7 +188,7 @@ export async function refundOrder (db: D1Database, env: ShopEnv, orderId: string
     if (body.items === undefined) throw new ShopError('refund_not_found', 404)
     const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
     if (reason.length > 500) throw new ShopError('invalid_refund')
-    if (!['paid', 'partially_refunded'].includes(order.payment_status) || !INTENT_ID.test(order.payment_intent_id ?? '')) throw new ShopError('order_not_refundable', 409)
+    if (!['paid', 'partially_refunded'].includes(order.payment_status) || !(INTENT_ID.test(order.payment_intent_id ?? '') || byTransfer(order))) throw new ShopError('order_not_refundable', 409)
     if (body.refunded_minor !== order.refund_amount_minor) throw new ShopError('refund_state_changed', 409)
     const done: Chosen[] = returned.results
     const remaining = order.amount_total_minor - order.refund_amount_minor
@@ -222,6 +227,10 @@ export async function settleRefunds (db: D1Database, env: ShopEnv, now: number):
   for (const refund of results) {
     try {
       const order = (await findOrder(db, refund.order_id))!
+      if (byTransfer(order)) {
+        await writeDown(db, order, refund, now)
+        continue
+      }
       const found = await lookUp(env, order, refund)
       if (found) await applyAnswer(db, order, refund, found, now)
       else await failUnmade(db, refund, now)

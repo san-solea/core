@@ -4,6 +4,7 @@ import { validTaxId } from './fiscal-buyer.ts'
 import { ShopError } from './http.ts'
 import { PRODUCT_ID as UUID } from './limits.ts'
 import { supportedLocale } from './messages.ts'
+import { regionName } from './regions.ts'
 import { POSTAL_CODE_FORMATS, normalizePostalCode, resolveDestinationRule } from './totals.ts'
 
 // Quotes: what the shop writes in the panel, what it adds up to and the order it becomes when it is paid. Nothing here
@@ -356,6 +357,9 @@ export function quoteSnapshot (row: QuoteRow, data: QuoteData, catalog: Catalog,
     totals
   }
 }
+
+// As it is printed, without the name.
+export const customerAddress = (c: QuoteCustomer): string[] => [c.line1, c.line2, [c.postalCode, c.locality].filter(Boolean).join(' '), regionName(c.country, c.region), c.countryName ?? c.country].filter((line): line is string => Boolean(line))
 
 // The lines of a quote have no product, or repeat it: they are named by their place.
 export const lineKey = ({ quote }: Pick<OrderSnapshot, 'quote'>, line: { productId: string | null }, index: number): string => quote ? `line-${index + 1}` : line.productId!

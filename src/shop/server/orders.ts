@@ -1,6 +1,8 @@
 import type { CheckoutSession, OrderRow, OrderSnapshot, PaymentTarget, PostalScope } from '../types.ts'
 import { trackedItems } from './catalog.ts'
+import { contactStatements } from './contacts.ts'
 import { ShopError } from './http.ts'
+import { reminderStatements } from './recovery.ts'
 import { INTENT_ID, SESSION_ID } from './stripe.ts'
 import { postalCodeSql } from './totals.ts'
 
@@ -178,9 +180,10 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
           CASE WHEN (SELECT COUNT(*) FROM stock_reservations WHERE order_id = orders.id AND status IN ('held', 'committed')) >= ?5 THEN 'ready' ELSE 'inventory_exception' END
         ELSE fulfillment_status
       END,
+      session_closed_at = CASE WHEN ?8 THEN COALESCE(session_closed_at, ?6) ELSE session_closed_at END,
       updated_at = ?6
-    WHERE id = ?7${guard.replace('?', '?8')}
-  `).bind(sessionId, intentId, refundAmount, target.state, trackedItems(snapshot).length, now, order.id, ...guardArgs))
+    WHERE id = ?7${guard.replace('?', '?9')}
+  `).bind(sessionId, intentId, refundAmount, target.state, trackedItems(snapshot).length, now, order.id, target.sessionClosed || (target.state === 'expired' && sessionId) ? 1 : 0, ...guardArgs))
 
   statements.push(...destinationStatements(db, order.id, snapshot.totals?.destination, now, guard, guardArgs))
 
@@ -199,6 +202,14 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
     `).bind(now, order.id, ...guardArgs))
     notice({ key: `${order.id}:payment.paid`, type: 'payment.paid', when: "payment_status = 'paid' AND fulfillment_status = 'ready'" })
     if (snapshot.invoicing === 'own') notice(invoiceNotice(order.id))
+    // The first payment closes the quote, whichever attempt it was, also when its refund arrived before.
+    if (snapshot.quote) {
+      statements.push(db.prepare(`
+        UPDATE quotes SET status = 'paid', order_id = ?1, payment_method = ?2, paid_at = ?3, updated_at = ?3
+        WHERE id = ?4 AND status <> 'paid' AND EXISTS (SELECT 1 FROM orders WHERE id = ?1 AND payment_status IN ('paid', 'partially_refunded', 'refunded'))${guard.replace('?', '?5')}
+      `).bind(order.id, snapshot.paymentMethod ?? 'card', now, snapshot.quote.id, ...guardArgs))
+    }
+    if (snapshot.audience?.consent) statements.push(...contactStatements(db, order.id, snapshot, now, guard, guardArgs))
     // Once their address is known, which may come in a later event.
     notice({ key: `${order.id}:buyer.confirmation`, type: 'buyer.confirmation', when: `payment_status = 'paid' AND ${HAS_BUYER_EMAIL}` })
   } else if (target.state === 'pending' && sessionId) {
@@ -215,6 +226,7 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
       WHERE order_id = ? AND status = 'held'
         AND EXISTS (SELECT 1 FROM orders WHERE id = stock_reservations.order_id AND payment_status = ?)${guard}
     `).bind(target.state === 'expired' ? 'expired' : 'released', now, order.id, target.state, ...guardArgs))
+    if (target.state === 'expired' && sessionId && snapshot.recovery) statements.push(...reminderStatements(db, order.id, now, guard, guardArgs))
   } else if (target.state === 'refund') {
     const key = `${order.id}:payment.refund:${refundAmount}`
     statements.push(db.prepare(`

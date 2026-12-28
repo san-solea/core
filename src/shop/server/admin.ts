@@ -3,6 +3,7 @@ import { authorize, isEditor } from '../../server/forms/admin.ts'
 import type { Manifest, WaitContext } from '../../server/types.ts'
 import type { Catalog, OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
 import { trackedItems } from './catalog.ts'
+import { listContacts, unsubscribeContact } from './contacts.ts'
 import { euSales } from './eu-sales.ts'
 import { readFiscalBuyer, validTaxId } from './fiscal-buyer.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase } from './http.ts'
@@ -18,6 +19,8 @@ import type { NoticeContext } from './notices.ts'
 import { invoiceNotice, noticeStatement } from './orders.ts'
 import { refundOrder, refundableLines } from './refunds.ts'
 import type { RefundItemRow, RefundRow } from './refunds.ts'
+import { handleQuotesAdmin } from './quotes-admin.ts'
+import { lineKey } from './quotes.ts'
 import { regionName } from './regions.ts'
 import { settleWithStripe } from './settle.ts'
 
@@ -110,7 +113,7 @@ async function listOrders (db: D1Database, catalog: Catalog, env: ShopEnv, url: 
       ${sql}
     `).bind(...args),
     db.prepare("SELECT fulfillment_status AS state, COUNT(*) AS n FROM orders WHERE fulfillment_status IN ('awaiting_payment', 'ready', 'manufacturing', 'inventory_exception') AND payment_status IN ('paid', 'partially_refunded') GROUP BY fulfillment_status"),
-    db.prepare(`SELECT COUNT(*) AS n, SUM(last_error LIKE 'maybe_sent:%') AS doubtful FROM outbox WHERE status = 'pending' AND next_attempt_at = ${HELD}`)
+    db.prepare(`SELECT COUNT(*) AS n, SUM(last_error LIKE 'maybe_sent:%') AS doubtful FROM (SELECT last_error FROM outbox WHERE status = 'pending' AND next_attempt_at = ${HELD} UNION ALL SELECT last_error FROM quote_outbox WHERE status = 'pending' AND next_attempt_at = ${HELD})`)
   ])
   return {
     ...page(rows.results, limit),
@@ -121,6 +124,8 @@ async function listOrders (db: D1Database, catalog: Catalog, env: ShopEnv, url: 
     drive: Boolean(catalog.invoices?.drive),
     advisor: Boolean(catalog.invoices?.advisor),
     eu_sales: catalog.euSalesLimitMinor !== undefined,
+    quotes: Boolean(catalog.quotes && catalog.seller),
+    contacts: Boolean(catalog.contacts),
     stock: catalog.products.some(product => product.stock !== undefined),
     minor_unit: catalog.minorUnit
   }
@@ -131,7 +136,7 @@ async function exportOrders (db: D1Database, url: URL) {
   const { sql, args, limit } = listing(url, 100)
   const { results } = await db.prepare(`
     SELECT o.id, o.created_at, o.payment_status, o.fulfillment_status, o.amount_total_minor, o.refund_amount_minor, o.currency, o.payment_intent_id,
-      json_extract(o.snapshot_json, '$.items') AS items, json_extract(o.snapshot_json, '$.totals') AS totals, COALESCE(o.snapshot_json ->> '$.minorUnit', 2) AS minor_unit,
+      json_extract(o.snapshot_json, '$.items') AS items, json_extract(o.snapshot_json, '$.totals') AS totals, o.snapshot_json ->> '$.quote.reference' AS quote, o.snapshot_json ->> '$.paymentMethod' AS payment_method, COALESCE(o.snapshot_json ->> '$.minorUnit', 2) AS minor_unit,
       (SELECT json_group_array(json_object('item', i.item, 'amount_minor', i.amount_minor)) FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = o.id AND r.status = 'done') AS refunded_items,
       d.buyer_name, d.buyer_email, d.buyer_phone, d.buyer_business_name, d.buyer_tax_id, d.recipient_name, d.address_line1, d.address_line2, d.postal_code, d.locality, d.administrative_area, d.country_code,
       s.carrier, s.tracking, s.shipped_at
@@ -208,11 +213,14 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
       refunded_minor: order.refund_amount_minor,
       payment_intent: order.payment_intent_id,
       has_session: Boolean(order.session_id),
-      items: snapshot.items.map(({ productId, sku, code, name, quantity, unitAmountMinor, lineTotalMinor, weightGrams }) => ({ id: productId, sku, code, name, quantity, unit_minor: unitAmountMinor, total_minor: lineTotalMinor, weight_grams: weightGrams, dimensions_cm: catalog.products.find(product => product.id === productId)?.dimensionsCm })),
+      items: snapshot.items.map(({ productId, sku, code, name, quantity, unitAmountMinor, lineTotalMinor, weightGrams }, index) => ({ id: lineKey(snapshot, { productId }, index), sku, code, name, quantity, unit_minor: unitAmountMinor, total_minor: lineTotalMinor, weight_grams: weightGrams, dimensions_cm: catalog.products.find(product => product.id === productId)?.dimensionsCm })),
+      discount_minor: snapshot.totals.discountMinor ?? 0,
       shipping_minor: snapshot.totals.shippingBaseMinor,
       added_tax_minor: snapshot.totals.addedTaxMinor,
       tax_minor: snapshot.totals.taxMinor,
       terms: snapshot.terms ?? null,
+      quote: snapshot.quote ? { id: snapshot.quote.id, reference: snapshot.quote.reference } : null,
+      transfer: snapshot.paymentMethod === 'transfer',
       delivery: details.results.length ? { ...delivery, administrative_area: regionName(delivery.country_code, delivery.administrative_area) } : null,
       // Customs send the parcel back with a wrong one, so it is said before shipping.
       id_document: snapshot.totals.destination.idDocument ? { value: delivery.id_document ?? null, ok: Boolean(delivery.id_document && validTaxId(delivery.id_document)) } : null,
@@ -464,10 +472,22 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   const db = requireDatabase(env)
   const url = new URL(request.url)
   const now = Math.floor(Date.now() / 1000)
+  const notices: NoticeContext = { env, db, catalog }
+  const wake = () => site.ctx?.waitUntil(wakeNotices(notices, url.origin))
   const [, orderId, action] = path.match(/^orders\/([0-9a-f-]{36})(?:\/([a-z]+))?$/) ?? []
   if (orderId && !UUID.test(orderId)) throw new ShopError('order_not_found', 404)
 
+  const ownPage = () => {
+    // The credential already goes in a header no other website can send; this stops a page that got hold of one.
+    if (who === 'person' && !isSameOrigin(request, [catalog.origin, ...site.forms.origins ?? []])) throw new ShopError('origin_not_allowed', 403)
+  }
+  if (path === 'quotes' || path.startsWith('quotes/')) {
+    if (request.method === 'POST') ownPage()
+    return handleQuotesAdmin(request, env, catalog, db, path, site.forms, wake)
+  }
+
   if (request.method === 'GET') {
+    if (path === 'contacts') return jsonResponse(await listContacts(db, catalog, url))
     if (path === 'orders') return jsonResponse(await listOrders(db, catalog, env, url))
     if (path === 'eu-sales') return jsonResponse(await euSales(db, env, catalog, now))
     if (path === 'export') return jsonResponse(await exportOrders(db, url))
@@ -478,10 +498,7 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
     throw new ShopError('not_found', 404)
   }
   if (request.method !== 'POST') return methodNotAllowed(['GET', 'POST'])
-  // The credential already goes in a header no other website can send; this stops a page that got hold of one.
-  if (who === 'person' && !isSameOrigin(request, [catalog.origin, ...site.forms.origins ?? []])) throw new ShopError('origin_not_allowed', 403)
-  const notices: NoticeContext = { env, db, catalog }
-
+  ownPage()
   if (path === 'reconcile') return jsonResponse(await reconcile(env, db, now))
   if (path === 'outbox/dispatch') {
     // Letting the held ones go is a decision; the automation only sends what is due.
@@ -493,6 +510,11 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   const { value: body } = await readJsonBody(request)
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ShopError('invalid_body')
   if (path === 'inventory') return jsonResponse(await setInventory(db, catalog, body, now))
+  if (path === 'contacts/unsubscribe') {
+    await unsubscribeContact(db, catalog, body, now)
+    wake()
+    return jsonResponse({ ok: true })
+  }
   if (!orderId || !action || !(action === 'refund' || Object.hasOwn(ACTIONS, action))) throw new ShopError('not_found', 404)
 
   let refundId: string | null = null
@@ -505,7 +527,7 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
     await explained(ACTIONS[action]({ db, env, catalog, order, body, now }))
   }
   // The mail does not make whoever pressed wait; if this is cut, the cron sends it.
-  site.ctx?.waitUntil(wakeNotices(notices, url.origin))
+  wake()
   const detail = await orderDetail(db, catalog, orderId)
   const refund = detail.order.refunds.find(({ id }) => id === refundId)
   return jsonResponse({ ...detail, ...(refund ? { refund: { id: refund.id, status: refund.status, error: refund.error } } : {}) })

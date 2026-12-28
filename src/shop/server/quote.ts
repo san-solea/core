@@ -1,3 +1,4 @@
+import { validAddress } from '../../server/forms/mime.ts'
 import type { CartItem, Catalog, Destination, PricedSnapshot, ShopEnv, Totals } from '../types.ts'
 import { requireOpenShop } from './approval.ts'
 import { buildOrderSnapshot, normalizeCart } from './catalog.ts'
@@ -25,6 +26,9 @@ export interface CheckoutRequest {
   termsAccepted: boolean
   invoiceRequested: boolean
   faceInvoice: boolean
+  // Where to remind of the purchase if it is not finished. Null in a shop that does not do it.
+  recoveryEmail: string | null
+  promotionsAccepted: boolean
 }
 
 function requireKeys (payload: unknown, required: string[], optional: string[] = []): asserts payload is Record<string, any> {
@@ -46,12 +50,14 @@ export function normalizeQuoteRequest (payload: unknown, env: ShopEnv, catalog: 
 // The browser also sends back the total it showed: a price or a rate that changed meanwhile is told, never
 // charged silently. That number is compared, not used.
 export function normalizeCheckoutRequest (payload: unknown, env: ShopEnv, catalog: Catalog): CheckoutRequest {
-  requireKeys(payload, ['items', 'destination', 'quote'], ['locale', 'terms_accepted', 'invoice_requested', 'tax_id', 'billing', 'face_invoice'])
+  requireKeys(payload, ['items', 'destination', 'quote'], ['locale', 'terms_accepted', 'invoice_requested', 'tax_id', 'billing', 'face_invoice', 'recovery_email', 'promotions_accepted'])
   const taxId = taxIdOf(payload, env, catalog)
   const { quote } = payload
   if (!object(quote) || Object.keys(quote).length !== 2 || typeof quote.policy_version !== 'string' || !VERSION.test(quote.policy_version) ||
     !Number.isSafeInteger(quote.total_minor) || quote.total_minor < 0 || quote.total_minor > MAX_ORDER_MINOR) throw new ShopError('invalid_quote')
-  for (const box of [payload.terms_accepted, payload.invoice_requested, payload.face_invoice]) if (box !== undefined && typeof box !== 'boolean') throw new ShopError('invalid_cart')
+  for (const box of [payload.terms_accepted, payload.invoice_requested, payload.face_invoice, payload.promotions_accepted]) if (box !== undefined && typeof box !== 'boolean') throw new ShopError('invalid_cart')
+  const recoveryEmail = catalog.recovery && typeof payload.recovery_email === 'string' ? payload.recovery_email.trim().toLowerCase() : ''
+  if (recoveryEmail && !validAddress(recoveryEmail)) throw new ShopError('invalid_email')
   return {
     items: normalizeCart(payload.items),
     destination: normalizeDestination(payload.destination),
@@ -61,6 +67,8 @@ export function normalizeCheckoutRequest (payload: unknown, env: ShopEnv, catalo
     termsAccepted: payload.terms_accepted === true,
     invoiceRequested: payload.invoice_requested === true,
     faceInvoice: payload.face_invoice === true,
+    recoveryEmail: recoveryEmail || null,
+    promotionsAccepted: Boolean(catalog.contacts) && payload.promotions_accepted === true,
     billing: taxId ? { taxId, ...readBilling(payload.billing) } : null
   }
 }

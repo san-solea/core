@@ -7,9 +7,8 @@ import type { InvoiceLine } from './invoice-pdf.ts'
 import { formatMoney } from './money.ts'
 import { compose } from './notice-mail.ts'
 import type { RenderedNotice } from './notice-mail.ts'
-import { DAY, cardAccepted, quoteReference } from './quotes.ts'
+import { DAY, cardAccepted, customerAddress, quoteReference } from './quotes.ts'
 import type { QuoteData, QuoteRow, QuotesCatalog } from './quotes.ts'
-import { regionName } from './regions.ts'
 import { localDate } from './time-zones.ts'
 
 // How a quote is shown: its PDF, its mail and its lines, which its page shares.
@@ -40,7 +39,22 @@ const TEXT = {
     transferAfter: 'Cuando la recibamos, te confirmamos el pedido.',
     noPayment: 'Responde a este correo y te decimos cómo pagar.',
     terms: 'Al pagar aceptas las condiciones de compra:',
-    reply: 'Si quieres cambiar algo, responde a este correo.'
+    reply: 'Si quieres cambiar algo, responde a este correo.',
+    page: {
+      title: (reference: string) => `Presupuesto ${reference}`,
+      secure: 'El pago se hace en la página segura de Stripe.',
+      accept: ['Acepto las ', 'condiciones de compra', ''],
+      acceptFirst: 'Marca la casilla de las condiciones de compra para seguir.',
+      invalid: 'Este enlace no es válido o lo sustituye uno más reciente. Usa el del último correo que te enviamos.',
+      paid: 'Este presupuesto ya está pagado. ¡Gracias!',
+      cancelled: 'Este presupuesto ya no está disponible. Responde a nuestro correo si quieres retomarlo.',
+      draft: 'Estamos actualizando este presupuesto. Te llegará uno nuevo por correo.',
+      expired: (date: string) => `Este presupuesto caducó el ${date}. Responde a nuestro correo y te lo renovamos.`,
+      cardOff: 'El pago con tarjeta no está disponible ahora mismo.',
+      processing: 'Tu pago se está procesando en el banco. Te avisaremos cuando se confirme; no hace falta que pagues otra vez.',
+      retry: 'No hemos podido abrir el pago. Vuelve a intentarlo en un momento.',
+      home: 'Ir a la web'
+    }
   },
   en: {
     title: 'PRO FORMA INVOICE',
@@ -67,7 +81,22 @@ const TEXT = {
     transferAfter: 'We will confirm the order once it arrives.',
     noPayment: 'Reply to this email and we will tell you how to pay.',
     terms: 'By paying you accept the terms of sale:',
-    reply: 'If you want to change anything, reply to this email.'
+    reply: 'If you want to change anything, reply to this email.',
+    page: {
+      title: (reference: string) => `Quote ${reference}`,
+      secure: 'Payment happens on the secure Stripe page.',
+      accept: ['I accept the ', 'terms of sale', ''],
+      acceptFirst: 'Tick the box of the terms of sale to continue.',
+      invalid: 'This link is not valid or has been replaced by a newer one. Use the one in our latest email.',
+      paid: 'This quote is already paid. Thank you!',
+      cancelled: 'This quote is no longer available. Reply to our email if you want to pick it up again.',
+      draft: 'We are updating this quote. You will get a new one by email.',
+      expired: (date: string) => `This quote expired on ${date}. Reply to our email and we will renew it.`,
+      cardOff: 'Card payment is not available right now.',
+      processing: 'Your bank is processing your payment. We will let you know once it is confirmed; there is no need to pay again.',
+      retry: 'We could not open the payment. Please try again in a moment.',
+      home: 'Go to the website'
+    }
   }
 }
 
@@ -127,7 +156,7 @@ export function renderQuotePdf (row: QuoteRow, data: QuoteData, catalog: QuotesC
       seller,
       customer: {
         name: (c.taxId && c.businessName) || c.name,
-        address: [c.line1, c.line2, [c.postalCode, c.locality].filter(Boolean).join(' '), regionName(c.country, c.region), c.countryName ?? c.country].filter((line): line is string => Boolean(line)),
+        address: customerAddress(c),
         ...(c.taxId ? { taxId: c.taxId } : {})
       },
       lines,

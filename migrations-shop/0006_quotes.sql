@@ -20,3 +20,6 @@ CREATE INDEX quote_outbox_quote ON quote_outbox(quote_id, created_at);
 
 -- The panel lists the quotes from the newest.
 CREATE INDEX quotes_newest ON quotes(created_at DESC, id DESC);
+
+-- A contact is found by the order it accepted in: its address stays out of the queue.
+CREATE INDEX contacts_consent_ref ON contacts(consent_ref);

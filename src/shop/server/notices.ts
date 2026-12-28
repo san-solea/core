@@ -7,7 +7,13 @@ import { ShopError, jsonResponse, methodNotAllowed } from './http.ts'
 import { attachmentOf, deliveryStatement, documentOf, fileDocument, isFiling, isIssue, issueDocuments } from './invoice-copies.ts'
 import { buyerNotice, documentNotice, merchantNotice } from './notice-mail.ts'
 import type { NoticeOrder } from './notice-mail.ts'
+import { isAudience, syncContact } from './contacts.ts'
 import { Hold, Skip } from './outcomes.ts'
+import { paymentWays, quoteFilename, quoteMail, renderQuotePdf } from './quote-document.ts'
+import { currentToken, quoteUrl } from './quote-links.ts'
+import { requireQuotes } from './quotes.ts'
+import type { QuoteData, QuoteRow } from './quotes.ts'
+import { RECOVERY, recoveryDone, recoveryMail } from './recovery.ts'
 import { hmacSha256Hex } from './signature.ts'
 
 // The outbox: each notice is a row written together with what it tells, so it is never lost nor repeated.
@@ -20,9 +26,16 @@ const SEND_TIMEOUT_MS = 20_000
 export const BUYER_EVENTS: Record<string, NoticeKind> = { 'buyer.confirmation': 'paid', 'buyer.shipped': 'shipped', 'buyer.refund': 'refunded' }
 const MERCHANT_EVENTS = ['payment.paid', 'payment.awaiting_address', 'payment.destination_review', 'payment.inventory_exception', 'payment.partially_refunded', 'payment.refunded']
 
+// The mails of the quotes wait in a table of their own, which works the same.
+type Queue = 'outbox' | 'quote_outbox'
+const QUEUES: Queue[] = ['outbox', 'quote_outbox']
+
 interface OutboxRow {
+  queue: Queue
   event_key: string
+  // Of the order, or of the quote.
   order_id: string
+  quote_id?: string
   event_type: string
   payload_json: string
   attempts: number
@@ -59,7 +72,53 @@ const ownRefund = async (db: D1Database, orderId: string, total: number) => (awa
 // What went back this time, when Stripe did it: its events only tell the total so far.
 const externalRefund = async (db: D1Database, orderId: string, total: number) => total - ((await db.prepare("SELECT MAX(payload_json ->> 'refundAmountMinor') AS before FROM outbox WHERE event_key >= ?1 || ':payment.refund:' AND event_key < ?1 || ':payment.refund;' AND (payload_json ->> 'refundAmountMinor') < ?2").bind(orderId, total).first<{ before: number | null }>())?.before ?? 0)
 
-async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow): Promise<{ kind: string, message: MailMessage }> {
+interface Built { kind: string, message: MailMessage }
+
+// A mail to somebody who has not bought yet: a quote, or the reminder of a purchase.
+function toBuyer ({ env, catalog }: NoticeContext, row: OutboxRow, to: string, { subject, text, html }: { subject: string, text: string, html: string }, test: boolean, attachments?: MailMessage['attachments']): Built {
+  const shop = notifyTo(env)
+  if (test && !shop.length) throw new Hold('notify_to_missing')
+  if (!validAddress(to)) throw new Skip('no_address')
+  return {
+    kind: 'commerce.buyer',
+    message: {
+      fromName: catalog.notices.senderName ?? new URL(catalog.origin).hostname,
+      messageId: messageId(row),
+      to: test ? shop : [to],
+      ...(shop[0] ? { replyTo: shop[0] } : {}),
+      subject: subjectOf(subject, test),
+      text,
+      html,
+      ...(attachments ? { attachments } : {})
+    }
+  }
+}
+
+// The quote as it was sent: edited, cancelled or sent again since, this mail is no longer the one to read.
+async function quoteMessage (context: NoticeContext, row: OutboxRow): Promise<Built> {
+  const { env, db } = context
+  const catalog = requireQuotes(context.catalog)
+  const quote = await db.prepare('SELECT * FROM quotes WHERE id = ?').bind(row.quote_id!).first<QuoteRow>()
+  if (!quote || quote.status !== 'sent' || quote.version !== JSON.parse(row.payload_json).version) throw new Skip('outdated')
+  const token = await currentToken(env, quote)
+  if (!token) throw new Hold('link_changed')
+  const data = JSON.parse(quote.data_json) as QuoteData
+  const ways = paymentWays(catalog, env, data)
+  const notice = quoteMail(quote, data, catalog, quoteUrl(catalog.origin, token), ways, new URL(catalog.origin).hostname)
+  return toBuyer(context, row, data.customer.email, notice, env.COMMERCE_ENV !== 'live', [{ name: quoteFilename(quote), type: 'application/pdf', bytes: renderQuotePdf(quote, data, catalog, quote.sent_at!, ways) }])
+}
+
+// Always the same for the same notice, whatever the attempt.
+const messageId = (row: OutboxRow) => `shop.${row.event_key.replace(/[^A-Za-z0-9.-]/g, '.')}`
+const subjectOf = (subject: string, test: boolean) => `${test ? '[Prueba] ' : ''}${subject}`.replace(/[\r\n]+/g, ' ').slice(0, 200)
+
+async function buildMessage (context: NoticeContext, row: OutboxRow, now: number): Promise<Built> {
+  const { env, db, catalog } = context
+  if (row.queue === 'quote_outbox') return quoteMessage(context, row)
+  if (row.event_type === RECOVERY) {
+    const { to, notice } = await recoveryMail(db, catalog, row.order_id, new URL(catalog.origin).hostname, now)
+    return toBuyer(context, row, to, notice, env.COMMERCE_ENV !== 'live')
+  }
   const document = row.event_type === 'invoice.buyer' ? await documentOf(db, row) : null
   const kind = Object.hasOwn(BUYER_EVENTS, row.event_type) ? BUYER_EVENTS[row.event_type] : null
   const buyer = Boolean(kind || document)
@@ -87,11 +146,10 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
     kind: buyer ? 'commerce.buyer' : 'commerce.merchant',
     message: {
       fromName: catalog.notices.senderName ?? site,
-      // Always the same for the same notice, whatever the attempt.
-      messageId: `shop.${row.event_key.replace(/[^A-Za-z0-9.-]/g, '.')}`,
+      messageId: messageId(row),
       to,
       ...(replyTo && validAddress(replyTo) ? { replyTo } : {}),
-      subject: `${test ? '[Prueba] ' : ''}${subject}`.replace(/[\r\n]+/g, ' ').slice(0, 200),
+      subject: subjectOf(subject, test),
       text,
       html,
       ...(document ? { attachments: [attachmentOf(document, catalog)] } : {})
@@ -100,7 +158,7 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
 }
 
 const finish = (db: D1Database, row: OutboxRow, status: 'pending' | 'delivered', next: number, error: string | null, now: number, extra: D1PreparedStatement[] = []) => db.batch([db.prepare(`
-  UPDATE outbox SET status = ?, next_attempt_at = ?, last_error = ?, claimed_at = NULL, updated_at = ?
+  UPDATE ${row.queue} SET status = ?, next_attempt_at = ?, last_error = ?, claimed_at = NULL, updated_at = ?
   WHERE event_key = ? AND status = 'processing' AND claimed_at = ? AND attempts = ?
 `).bind(status, next, error?.slice(0, 200) ?? null, now, row.event_key, row.claimed_at, row.attempts), ...extra])
 
@@ -121,7 +179,12 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
       await finish(db, row, 'delivered', now(), null, now(), [deliveryStatement(db, row, link, now())])
       return 'filed'
     }
-    const { kind, message } = await buildMessage(context, row)
+    if (isAudience(row.event_type)) {
+      await syncContact(env, db, context.catalog, row.event_type, row.order_id)
+      await finish(db, row, 'delivered', now(), null, now())
+      return 'synced'
+    }
+    const { kind, message } = await buildMessage(context, row, now())
     const authority = await mailer.resolve(env, kind, { fallback: env.COMMERCE_NOTIFY_ACCOUNT })
     if (!authority) throw new Hold('mail_unconfigured')
     await mailer.send({
@@ -131,17 +194,17 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       // Written before the mail leaves: if the Worker is cut here, nobody knows whether it arrived.
       beforeSend: async () => {
-        const mark = await db.prepare("UPDATE outbox SET last_error = 'sending', updated_at = ? WHERE event_key = ? AND status = 'processing' AND claimed_at = ? AND attempts = ?").bind(now(), row.event_key, row.claimed_at, row.attempts).run()
+        const mark = await db.prepare(`UPDATE ${row.queue} SET last_error = 'sending', updated_at = ? WHERE event_key = ? AND status = 'processing' AND claimed_at = ? AND attempts = ?`).bind(now(), row.event_key, row.claimed_at, row.attempts).run()
         if (!mark.meta.changes) throw new DeliveryError('claim_lost', 'hold')
         sending = true
       }
     })
-    await finish(db, row, 'delivered', now(), null, now(), row.event_type === 'invoice.buyer' ? [deliveryStatement(db, row, null, now())] : [])
+    await finish(db, row, 'delivered', now(), null, now(), row.event_type === 'invoice.buyer' ? [deliveryStatement(db, row, null, now())] : row.event_type === RECOVERY ? [recoveryDone(db, row.order_id, null, now())] : [])
     return 'sent'
   } catch (error) {
     const code = codeOf(error)
     if (error instanceof Skip) {
-      await finish(db, row, 'delivered', now(), `skipped:${code}`, now())
+      await finish(db, row, 'delivered', now(), `skipped:${code}`, now(), row.event_type === RECOVERY ? [recoveryDone(db, row.order_id, code, now())] : [])
       return 'skipped'
     }
     const kind = error instanceof DeliveryError ? error.kind : null
@@ -159,26 +222,30 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
   }
 }
 
+async function claim (db: D1Database, queue: Queue, now: number): Promise<OutboxRow | null> {
+  const row = await db.prepare(`
+    UPDATE ${queue} SET status = 'processing', claimed_at = ?1, attempts = attempts + 1, last_error = NULL, updated_at = ?1
+    WHERE status = 'pending' AND event_key = (
+      SELECT event_key FROM ${queue} WHERE status = 'pending' AND next_attempt_at <= ?1
+      ORDER BY next_attempt_at, event_key LIMIT 1
+    )
+    RETURNING *
+  `).bind(now).first<OutboxRow>()
+  return row && { ...row, queue, order_id: row.order_id ?? row.quote_id }
+}
+
 // Sends what is due, one by one, each claimed just before: two at once never take the same.
 export async function dispatchNotices (context: NoticeContext, { limit }: { limit: number }): Promise<Record<string, number>> {
   const { db, mailer = createMailer(), now = seconds } = context
   const results: Record<string, number> = {}
-  await db.prepare(`
-    UPDATE outbox SET status = 'pending', claimed_at = NULL, updated_at = ?1,
+  await db.batch(QUEUES.map(queue => db.prepare(`
+    UPDATE ${queue} SET status = 'pending', claimed_at = NULL, updated_at = ?1,
       next_attempt_at = CASE WHEN last_error = 'sending' OR attempts >= ${ATTEMPTS} THEN ${HELD} ELSE ?1 END,
       last_error = CASE WHEN last_error = 'sending' THEN 'maybe_sent:interrupted' ELSE 'interrupted' END
     WHERE status = 'processing' AND claimed_at < ?2
-  `).bind(now(), now() - LEASE_SECONDS).run()
+  `).bind(now(), now() - LEASE_SECONDS)))
   for (let turn = 0; turn < limit; turn++) {
-    const at = now()
-    const row = await db.prepare(`
-      UPDATE outbox SET status = 'processing', claimed_at = ?1, attempts = attempts + 1, last_error = NULL, updated_at = ?1
-      WHERE status = 'pending' AND event_key = (
-        SELECT event_key FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?1
-        ORDER BY next_attempt_at, event_key LIMIT 1
-      )
-      RETURNING event_key, order_id, event_type, payload_json, attempts, claimed_at, created_at
-    `).bind(at).first<OutboxRow>()
+    const row = await claim(db, 'outbox', now()) ?? await claim(db, 'quote_outbox', now())
     if (!row) break
     const result = await deliver(context, row, mailer, now)
     results[result] = (results[result] ?? 0) + 1
@@ -189,11 +256,11 @@ export async function dispatchNotices (context: NoticeContext, { limit }: { limi
 // Held for lack of a mail account or an address: once fixed, a person lets them go. The ones that may have
 // arrived are not here: each is decided apart.
 export async function releaseHeld (db: D1Database, now: number): Promise<number> {
-  const result = await db.prepare(`
-    UPDATE outbox SET next_attempt_at = ?1, attempts = 0, updated_at = ?1
+  const results = await db.batch(QUEUES.map(queue => db.prepare(`
+    UPDATE ${queue} SET next_attempt_at = ?1, attempts = 0, updated_at = ?1
     WHERE status = 'pending' AND next_attempt_at = ${HELD} AND COALESCE(last_error, '') NOT LIKE 'maybe_sent:%'
-  `).bind(now).run()
-  return result.meta.changes
+  `).bind(now)))
+  return results.reduce((sum, result) => sum + result.meta.changes, 0)
 }
 
 export async function releaseNotice (db: D1Database, orderId: string, eventKey: string, now: number): Promise<boolean> {
@@ -217,7 +284,8 @@ const turnSignature = (env: ShopEnv, turn: number, at: number) => hmacSha256Hex(
 
 // Also the ones a cut left halfway, which `dispatchNotices` picks up.
 export async function countDue (db: D1Database, now: number): Promise<number> {
-  return (await db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE (status = 'pending' AND next_attempt_at <= ?1) OR (status = 'processing' AND claimed_at < ?2)").bind(now, now - LEASE_SECONDS).first<{ n: number }>())!.n
+  const count = (queue: Queue) => `(SELECT COUNT(*) FROM ${queue} WHERE (status = 'pending' AND next_attempt_at <= ?1) OR (status = 'processing' AND claimed_at < ?2))`
+  return (await db.prepare(`SELECT ${QUEUES.map(count).join(' + ')} AS n`).bind(now, now - LEASE_SECONDS).first<{ n: number }>())!.n
 }
 
 async function callTurn (env: ShopEnv, origin: string, turn: number): Promise<boolean> {

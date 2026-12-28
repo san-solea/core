@@ -75,6 +75,7 @@ function amounts (order: NoticeOrder, snapshot: OrderSnapshot, language: string,
   const { totals } = snapshot
   return [
     ...snapshot.items.map((item): Row => [`${item.quantity} × ${item.name}`, money(item.lineTotalMinor)]),
+    ...(totals?.discountMinor ? [[labels.discount, money(-totals.discountMinor)] as Row] : []),
     ...(totals?.shippingBaseMinor ? [[labels.shipping, money(totals.shippingBaseMinor)] as Row] : []),
     ...(totals?.addedTaxMinor ? [[labels.tax, money(totals.addedTaxMinor)] as Row] : []),
     [labels.total, money(order.amount_total_minor)],
@@ -166,6 +167,6 @@ export function merchantNotice (type: string, order: NoticeOrder, catalog: Catal
     ...(full
       ? [{ title: m.buyer, rows: [[m.name, order.buyer_name], [m.company, order.buyer_business_name], [m.taxId, order.buyer_tax_id], [m.taxAddress, order.billing_address && (JSON.parse(order.billing_address) as string[]).join('\n')], [m.email, order.buyer_email], [m.phone, order.buyer_phone], [labels.shipTo, order.address_line1 ? address(order) : null], [m.recipientPhone, order.recipient_phone], [m.idDocument, order.id_document], [m.notes, order.delivery_notes]] as Row[] }]
       : [{ rows: [[m.place, [order.postal_code, order.country_code].filter(Boolean).join(' · ')]] as Row[] }, { text: m.noDetails }]),
-    { rows: [[m.payment, order.payment_intent_id], [labels.order, m.panel, panel]] }
+    { rows: [[m.payment, order.payment_intent_id], [labels.quote, snapshot.quote?.reference], [m.transfer, snapshot.paymentMethod === 'transfer' ? snapshot.paymentText : null], [labels.order, m.panel, panel]] }
   ])
 }

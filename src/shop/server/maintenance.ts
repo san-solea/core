@@ -2,6 +2,7 @@ import type { Catalog, ShopEnv } from '../types.ts'
 import { KEEP_SECONDS } from './external.ts'
 import { countDue, wakeNotices } from './notices.ts'
 import { expirePendingCheckouts } from './orders.ts'
+import { purgeRecoveries } from './recovery.ts'
 import { settleRefunds } from './refunds.ts'
 import { settleDueOrders } from './settle.ts'
 import { replayEvent } from './webhook.ts'
@@ -64,6 +65,19 @@ export async function purgeUnpaid (db: D1Database, retentionDays: number, now: n
   return results.reduce((sum, result) => sum + result.meta.changes, 0)
 }
 
+// The buyer of a quote nobody paid, or whose order already lost its details. The quote and its amounts stay.
+export async function purgeQuotes (db: D1Database, retentionDays: number, now: number): Promise<number> {
+  const blank = JSON.stringify(Object.fromEntries(['name', 'email', 'phone', 'businessName', 'taxId', 'line1', 'line2', 'locality', 'region', 'postalCode'].map(key => [key, ''])))
+  return (await db.prepare(`
+    UPDATE quotes SET data_json = json_set(data_json, '$.customer', json_patch(data_json -> '$.customer', ?1), '$.erased', json('true'))
+    WHERE id IN (
+      SELECT id FROM quotes WHERE updated_at < ?2 AND data_json ->> '$.erased' IS NULL
+        AND (COALESCE(valid_until, 0) < ?2) AND (status <> 'paid' OR NOT EXISTS (SELECT 1 FROM order_delivery_details WHERE order_id = quotes.order_id))
+      LIMIT ${PURGE_LIMIT}
+    )
+  `).bind(blank, now - retentionDays * DAY).run()).meta.changes
+}
+
 // Each task on its own: one that fails does not stop the rest.
 async function run (tasks: Record<string, () => Promise<unknown>>): Promise<Record<string, unknown>> {
   const results: Record<string, unknown> = {}
@@ -98,6 +112,8 @@ export async function maintain (env: ShopEnv, db: D1Database, catalog: Catalog, 
     notices: async () => await countDue(db, now) && wakeNotices({ env, db, catalog }, catalog.origin),
     purge: () => purgeDeliveryDetails(db, catalog.checkout.deliveryRetentionDays, now),
     unpaid: () => purgeUnpaid(db, catalog.checkout.deliveryRetentionDays, now),
+    reminders: () => purgeRecoveries(db, now),
+    quotes: () => purgeQuotes(db, catalog.checkout.deliveryRetentionDays, now),
     answers: async () => (await db.prepare('DELETE FROM external_quotes WHERE expires_at < ?').bind(now - KEEP_SECONDS).run()).meta.changes,
     limits: async () => (await db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - DAY).run()).meta.changes
   })

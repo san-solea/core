@@ -9,6 +9,7 @@ import { createSession } from './payment.ts'
 import { normalizeCheckoutRequest, quoteOrder, shownQuote } from './quote.ts'
 import type { CheckoutRequest } from './quote.ts'
 import { rateLimitStatement, shopSalt } from './rate-limit.ts'
+import { recoveryStatement } from './recovery.ts'
 import { hmacSha256Hex } from './signature.ts'
 import { buyerCookie, buyerKeyStatement } from './status.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './stripe.ts'
@@ -55,6 +56,9 @@ async function newSnapshot (catalog: Catalog, env: ShopEnv, body: CheckoutReques
     ...(catalog.invoices ? { invoicing: 'own' as const } : {}),
     ...(catalog.invoices?.buyer === 'requested' && body.invoiceRequested ? { invoiceRequested: true as const } : {}),
     ...(catalog.faceInvoices && body.faceInvoice ? { faceInvoice: true as const } : {}),
+    // Two consents apart, each with the text that was accepted.
+    ...(body.recoveryEmail ? { recovery: { version: catalog.recovery!.consentVersion, acceptedAt: now, delaySeconds: catalog.recovery!.delaySeconds } } : {}),
+    ...(body.promotionsAccepted ? { audience: { consent: true, version: catalog.contacts!.consentVersion } } : {}),
     ...(env.COMMERCE_ENV !== 'live' ? { test: true as const } : {}),
     ...(totals.destination.exactPostalCode ? { rateId: outside.rate!.id, postalKey: await postalKey(env, snapshot.orderId, body.destination.postalCode) } : {}),
     ...(totals.business ? { vatId: outside.vat!.id } : {}),
@@ -65,7 +69,7 @@ async function newSnapshot (catalog: Catalog, env: ShopEnv, body: CheckoutReques
 
 // The order and its units, or nothing: the triggers of `stock_reservations` undo the whole batch when there
 // are not enough, also between two purchases at the same instant.
-async function reserveOrder (db: D1Database, catalog: Catalog, snapshot: OrderSnapshot, { destination, billing }: CheckoutRequest, buyerKey: D1PreparedStatement): Promise<void> {
+async function reserveOrder (db: D1Database, catalog: Catalog, snapshot: OrderSnapshot, { destination, billing, recoveryEmail }: CheckoutRequest, buyerKey: D1PreparedStatement): Promise<void> {
   const { orderId, createdAt } = snapshot
   const expiresAt = snapshot.sessionExpiresAt + ORDER_MARGIN_SECONDS
   const statements = [db.prepare(`
@@ -105,6 +109,7 @@ async function reserveOrder (db: D1Database, catalog: Catalog, snapshot: OrderSn
     statements.push(db.prepare('INSERT OR IGNORE INTO order_billing (order_id, tax_id, name, address_json, created_at) VALUES (?, ?, ?, ?, ?)')
       .bind(orderId, billing.taxId, billing.name, JSON.stringify(billing.address), createdAt))
   }
+  if (recoveryEmail) statements.push(recoveryStatement(db, snapshot, recoveryEmail))
   try {
     await db.batch([...statements, buyerKey])
   } catch (error) {
@@ -124,9 +129,10 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
   const body = normalizeCheckoutRequest((await readJsonBody(request)).value, env, catalog)
   const key = request.headers.get('idempotency-key') || ''
   if (!IDEMPOTENCY_KEY.test(key)) throw new ShopError('idempotency_key_required')
-  // The postal code stays out and the company goes keyed: this hash must not let anybody work out who buys.
+  // The postal code stays out, and the company and the address go keyed: this hash must not let anybody work out who buys.
   const company = body.billing ? await hmacSha256Hex(`billing:${JSON.stringify(body.billing)}`, shopSalt(env)) : undefined
-  const requestHash = await sha256Hex(JSON.stringify({ items: body.items, country: body.destination.country, quote: body.quote, locale: body.locale, terms: body.termsAccepted, invoice: body.invoiceRequested || undefined, company, face: body.faceInvoice || undefined }))
+  const reminder = body.recoveryEmail ? await hmacSha256Hex(`reminder:${body.recoveryEmail}`, shopSalt(env)) : undefined
+  const requestHash = await sha256Hex(JSON.stringify({ items: body.items, country: body.destination.country, quote: body.quote, locale: body.locale, terms: body.termsAccepted, invoice: body.invoiceRequested || undefined, company, face: body.faceInvoice || undefined, reminder, promotions: body.promotionsAccepted || undefined }))
   const now = Math.floor(Date.now() / 1000)
   // Few trips to the database, several statements in each: every trip costs CPU, and the Free plan gives 10 ms.
   const questions = await questionsFor(env, catalog, { ...body, taxId: body.billing?.taxId }, now)
