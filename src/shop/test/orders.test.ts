@@ -452,7 +452,9 @@ describe('refunds', () => {
     await shop.webhook(refundEvent(order, 500))
     assert.equal(await stateOf(order.id), 'partially_refunded/inventory_exception')
     await shop.dispatch()
-    assert.equal(mails.filter(mail => mail.subject.includes('Reembolso parcial')).length, 1)
+    const told = mails.filter(mail => mail.subject.includes('Reembolso parcial'))
+    assert.equal(told.length, 1)
+    assert.doesNotMatch(told[0].text_body + told[0].html_body, /Calle Inventada/)
     assert.equal((await shop.send(`orders/${order.id}/review`, { refunded_minor: 0 })).body.error, 'order_state_changed')
     assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 2600, 500))).body.refund.status, 'done')
     assert.deepEqual(await rows('SELECT item, amount_minor FROM refund_items'), [{ item: 'unassigned', amount_minor: 2600 }])
@@ -519,7 +521,8 @@ describe('notices', () => {
     await shop.dispatch()
     assert.equal(mails.length, 1)
     assert.match(mails[0].text_body, /están en el panel/)
-    assert.doesNotMatch(mails[0].text_body + mails[0].html_body, /Calle Inventada|compra@example|Persona Ficticia/)
+    // The whole message: also without Reply-To.
+    assert.doesNotMatch(JSON.stringify(mails[0]), /Calle Inventada|compra@example|Persona Ficticia/)
   })
 
   test('in the live shop the buyer receives theirs, in their language and with the texts of the project', async () => {

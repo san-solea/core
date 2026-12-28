@@ -198,7 +198,7 @@ notices: {
 ```
 
 - Salen con las cuentas de `/admin/mail/`, tipos `commerce.merchant` y `commerce.buyer`, que solo existen en webs con tienda. `COMMERCE_NOTIFY_ACCOUNT` es la cuenta si el panel no elige otra.
-- El aviso a la tienda lleva por defecto el nombre, el contacto y la dirección del comprador. El motor borra esos datos de la base cuando toca, pero no del buzón: con `merchant: 'summary'` no salen del panel.
+- El aviso a la tienda lleva por defecto el nombre, el contacto, el NIF si lo dio y la dirección del comprador; el de reembolso, no. El motor borra esos datos de la base cuando toca, pero no del buzón: con `merchant: 'summary'` no salen del panel.
 - Con `COMMERCE_ENV=test`, los del comprador van a `COMMERCE_NOTIFY_TO`: la dirección la escribió quien probaba y puede ser de cualquiera.
 - Cada suceso tiene una fila y un correo. Un fallo pasajero se reintenta con esperas crecientes, doce veces.
 - Sin cuenta o sin destinatario el aviso queda **retenido**, nunca como enviado. El panel lo dice arriba; una vez arreglado, «Enviar ahora».

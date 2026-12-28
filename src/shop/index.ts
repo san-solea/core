@@ -44,7 +44,7 @@ export type NoticeTextDefinition = string | Record<string, string>
 
 export interface NoticesDefinition {
   // The notice of each order to COMMERCE_NOTIFY_TO. `full` (by default) has the buyer's name, contact and
-  // address; with `summary` they stay in the panel; `none`, no notice.
+  // address, except in refunds; with `summary` they stay in the panel; `none`, no notice.
   merchant?: 'full' | 'summary' | 'none'
   language?: 'es' | 'en'
   // Mails to the buyer: all of them unless `false`, or one by one.

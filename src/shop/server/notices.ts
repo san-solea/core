@@ -80,7 +80,7 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
   if (!to.length) throw new Hold('notify_to_missing')
   const site = new URL(catalog.origin).hostname
   const { subject, text, html } = buyer ? buyerNotice(buyer, order, catalog, site, refunded) : merchantNotice(row.event_type, order, catalog, site)
-  const replyTo = buyer ? shop[0] : order.buyer_email
+  const replyTo = buyer ? shop[0] : catalog.notices.merchant === 'full' ? order.buyer_email : null
   return {
     kind: buyer ? 'commerce.buyer' : 'commerce.merchant',
     message: {

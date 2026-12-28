@@ -126,7 +126,8 @@ export function merchantNotice (type: string, order: NoticeOrder, catalog: Catal
   const m = merchantText(language)
   const labels = buyerText(language)
   const [subject, explain] = m.events[type]
-  const full = catalog.notices.merchant === 'full'
+  // Only to prepare the order: a refund does not need the address again.
+  const full = catalog.notices.merchant === 'full' && !['payment.partially_refunded', 'payment.refunded'].includes(type)
   const panel = `${catalog.origin}/admin/orders/#${order.id}`
   return compose(`${subject} ${shortId(order.id)} · ${site}`, [
     { text: explain },
