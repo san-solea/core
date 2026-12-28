@@ -8,9 +8,9 @@ const titles = (value: HelpInput) => helpText(value, 'es').blocks.map(block => b
 const textOf = (value: HelpInput) => JSON.stringify(helpText(value, 'es'))
 
 test('the help only speaks of what the site has', () => {
-  assert.deepEqual(titles(input), ['Entrar', 'Cambiar la web', 'Formularios', 'Correo'])
+  assert.deepEqual(titles(input), ['Entrar', 'Cambiar la web', 'Archivos e imágenes', 'Formularios', 'Correo'])
   assert.deepEqual(titles({ ...input, panel: { ...input.panel, editing: false }, shop: true }), ['Entrar', 'Pedidos', 'Formularios', 'Correo'])
-  assert.deepEqual(titles({ ...input, forms: false }), ['Entrar', 'Cambiar la web', 'Correo'])
+  assert.deepEqual(titles({ ...input, forms: false }), ['Entrar', 'Cambiar la web', 'Archivos e imágenes', 'Correo'])
   assert.doesNotMatch(textOf({ ...input, panel: { editing: false, manual: true, workflow: false, github: '' } }), /Guardar|GitHub/)
 })
 
