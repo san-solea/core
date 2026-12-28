@@ -12,6 +12,8 @@ Para contar el botón de copiar, `track({ name: 'contact', id: 'contacto', type:
 
 Configura un remitente en `/admin/mail/` o el envío del dominio en Cloudflare. Comprueba el destinatario verificado y los permisos del proveedor. Activar correo de dominio puede modificar DNS. Consulta [despliegue](despliegue.md).
 
+Si el remitente falla y es seguro que no salió nada, el aviso pasa al siguiente: la cuenta elegida en el panel, el envío del dominio en Cloudflare (`MAIL_CLOUDFLARE`) y las cuentas de la agencia (`MAIL_SHARED`), en el orden en que estén escritas. Si fallan todas, el aviso espera y se reintenta.
+
 Con una cuenta de Gmail de la agencia hasta que el cliente conecte la suya: `FORMS_PROVIDER` = `gmail`, `FORMS_GMAIL_DEFAULT` = la referencia y el secreto `FORMS_GMAIL_CREDENTIALS`, que compone `node node_modules/sansolea/dist/server/forms/scripts/gmail-credentials.js <ref>=<archivo del permiso> --no-drive` (con `--no-drive`, también `FORMS_DRIVE` = `'false'`). En el primer despliegue ese valor va en el entorno. Un aviso enviado desde un Gmail ajeno al dominio puede acabar en spam: compruébalo en la bandeja real de destino antes de darlo por bueno, y prefiere el correo del dominio.
 
 El mismo remitente avisa de los cambios del CMS que no se publican: destinos en [CMS](cms.md#si-un-cambio-no-se-publica).

@@ -10,7 +10,7 @@ ninguna cuenta de Seacomoseo.
 
 | Proveedor | Cómo se conecta | Dónde vive |
 | --- | --- | --- |
-| `gmail` | Botón «Conectar Gmail» (OAuth, app «SanSoul Web») | `forms_grants` (token cifrado) o secreto `FORMS_GMAIL_CREDENTIALS` |
+| `gmail` | Botón «Conectar Gmail» (OAuth, cliente de Google de la agencia) | `forms_grants` (token cifrado) o secreto `FORMS_GMAIL_CREDENTIALS` |
 | `brevo` | Clave API (`POST https://api.brevo.com/v3/smtp/email`) | `mail_accounts` o secreto `MAIL_ACCOUNTS` |
 | `smtp2go` | Clave API (`POST https://api.smtp2go.com/v3/email/send`) | `mail_accounts` o secreto `MAIL_ACCOUNTS` |
 | `smtp` | Servidor, puerto 587 (STARTTLS) / 465 (TLS) / 2525, usuario y contraseña | `mail_accounts` o secreto `MAIL_ACCOUNTS` |
@@ -93,7 +93,7 @@ cuenta congelada y nunca a la que la sustituyó. La autoridad sigue siendo inmut
 guarda en `forms_jobs.sent_via` (migración `0010`), y de ahí la leen el detalle de Formularios y el contador de 24 h.
 
 Con cadena, Drive usa la ruta `drive`, luego la cuenta de avisos si es Gmail y, si no, `FORMS_GMAIL_DEFAULT` (la cuenta
-de archivos compartida, sansoulsend).
+de archivos compartida).
 
 | Resultado | Cloudflare (binding) | Resend |
 | --- | --- | --- |
@@ -218,11 +218,11 @@ Para cambiar el nombre visible de una cuenta Gmail del panel, se usa
 
 ## Conectar Gmail sin registrar cada dominio
 
-Hoy cada dominio necesita su URI de retorno en el cliente OAuth «SanSoul Web».
+Hoy cada dominio necesita su URI de retorno en el cliente OAuth de la agencia.
 Alternativa: un **relé de retorno fijo**.
 
-- En el Worker que hace de relé (p. ej. sansoul.es): `FORMS_OAUTH_RELAY_HOSTS`
-  con los hosts a los que puede reenviar (`cliente.es,*.sansoul.es`). Se registra
+- En el Worker que hace de relé (`workers/access/`): `FORMS_OAUTH_RELAY_HOSTS`
+  con los hosts a los que puede reenviar (`cliente.es,*.cliente.workers.dev`). Se registra
   una sola vez `https://<relé>/api/forms/google/relay` en Google Cloud.
 - En cada sitio: `FORMS_GOOGLE_REDIRECT = "https://<relé>/api/forms/google/relay"`.
   El estado firmado lleva el callback del propio sitio; Google vuelve al relé y

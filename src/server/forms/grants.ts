@@ -150,7 +150,7 @@ function redirectUri (request: Request, origins: string[] = []) {
 }
 
 // FORMS_GOOGLE_REDIRECT: one fixed return URI registered once in the OAuth client
-// (a SanSoul Worker serving /api/forms/google/relay), so a new domain needs no
+// (the agency's Worker serving /api/forms/google/relay), so a new domain needs no
 // change in Google Cloud. Google returns there; the relay forwards code and
 // state to this site's callback, which verifies everything as usual.
 function relayUri (env: Env) {
@@ -179,8 +179,9 @@ export function stateKind (request: Request): string | undefined {
 
 const RELAY_TARGET = '/api/forms/admin/google/callback'
 
-function relayAllowed (env: Env, host: string) {
-  return String(env.FORMS_OAUTH_RELAY_HOSTS || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
+// Exact names or «*.account.workers.dev», separated by commas.
+export function hostAllowed (list: string | undefined, host: string): boolean {
+  return String(list || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
     .some(rule => rule.startsWith('*.') ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule)
 }
 
@@ -199,7 +200,7 @@ export function relayCallback ({ request, env }: { request: Request, env: Env })
   } catch {
     return page('Enlace no válido', 'Vuelve al panel de tu web y pulsa «Conectar Gmail» otra vez.', 400)
   }
-  if (target.protocol !== 'https:' || target.pathname !== RELAY_TARGET || target.search || target.username || target.port || !relayAllowed(env, target.hostname)) {
+  if (target.protocol !== 'https:' || target.pathname !== RELAY_TARGET || target.search || target.username || target.port || !hostAllowed(env.FORMS_OAUTH_RELAY_HOSTS, target.hostname)) {
     return page('Enlace no válido', 'Esta web no está autorizada para conectar Gmail por este enlace.', 400)
   }
   for (const key of ['code', 'state', 'error', 'scope']) {

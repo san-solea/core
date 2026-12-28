@@ -54,7 +54,7 @@ La mayoría de los clientes no edita la web desde el panel. Ofrece edición **so
 
 Para los demás, quita `collections` (y `singletons`) de `public/admin/config.yml` y deja `backend`. `/admin/` enseña entonces una barra con Formularios, Correo y Ayuda, sin CMS. Se entra igual y con las mismas personas. Con `access`, el puente con GitHub queda cerrado y no hacen falta `CMS_TOKEN_*` ni `CMS_GITHUB_TOKEN`. Para ofrecer edición más adelante, añade las colecciones y esos secretos. El cambio se aplica al compilar; en `pnpm dev`, al reiniciar.
 
-Sin `access` ni `base_url` en `backend`, nadie puede entrar. Con una GitHub App de tokens caducables hay que volver a entrar cada 8 horas: este panel no los renueva.
+Sin `access` ni `base_url` en `backend`, nadie puede entrar. La plantilla usa el de la agencia (`workers/access/README.md` en el repositorio del motor), que solo atiende a las webs dadas de alta: con otro dominio, monta el tuyo. Su acceso caduca a las 8 horas; el CMS lo renueva solo, y este panel sin CMS pide entrar otra vez.
 
 ## Logo
 

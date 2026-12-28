@@ -157,25 +157,21 @@ lo que crea ella: las carpetas de GAS no se reutilizan.
 - KV es eventualmente consistente entre ubicaciones: si los bytes no aparecen y
   el envío tiene menos de 5 minutos, se reintenta; después, `held`.
 
-## Cuenta por defecto de SanSoul
+## Cuenta de Gmail de la agencia
 
-La cuenta remitente por defecto es `sansoulsend@gmail.com` (grant `gmail.send`,
-`drive.file`, `openid`, `userinfo.email`). Loren autoriza guardarla como secreto
-del Worker de cada proyecto, también en cuentas Cloudflare de clientes. Es
-configuración, no código:
+Opcional, como último recurso del correo y para los archivos grandes en Drive (permisos `gmail.send`, `drive.file`,
+`openid` y `userinfo.email`). Es configuración del sitio, no código:
 
 ```sh
-node core/forms/scripts/gmail-credentials.js --check sansoulsend=<grant.json>
-node core/forms/scripts/gmail-credentials.js sansoulsend=<grant.json> \
-  | node core/node_modules/wrangler/bin/wrangler.js secret put FORMS_GMAIL_CREDENTIALS --config worker/wrangler.jsonc
+node node_modules/sansolea/dist/server/forms/scripts/gmail-credentials.js --check <ref>=<permiso.json>
+node node_modules/sansolea/dist/server/forms/scripts/gmail-credentials.js <ref>=<permiso.json> \
+  | wrangler secret put FORMS_GMAIL_CREDENTIALS --name <worker de la web>
 ```
 
-y en `[vars]`: `FORMS_PROVIDER = "gmail"` y `FORMS_GMAIL_DEFAULT = "sansoulsend"`
-(Drive va activo por defecto). El script valida claves y scopes (`drive.file`
-incluido salvo `--no-drive`, y entonces `FORMS_DRIVE = "false"`) y se niega a
-escribir el secreto en una terminal. Un `form.account` propio sigue teniendo prioridad.
-La cuota diaria de Gmail de `sansoulsend` la comparten todos los proyectos que
-la usan.
+y las variables `FORMS_PROVIDER = "gmail"` y `FORMS_GMAIL_DEFAULT = "<ref>"` (Drive va activo por defecto). El script
+valida claves y permisos (`drive.file` incluido salvo `--no-drive`, y entonces `FORMS_DRIVE = "false"`) y se niega a
+escribir el secreto en una terminal. Un `form.account` propio sigue teniendo prioridad. La cuota diaria de esa cuenta
+la comparten todas las webs que la usan. Sin ella, los archivos que no caben en el correo se descargan desde el panel.
 
 Brevo, SMTP2GO y SMTP: ver [mail/README.md](../mail/README.md).
 

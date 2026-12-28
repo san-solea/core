@@ -92,7 +92,7 @@ export async function authorize (request: Request, env: Env, { manifest, fetch, 
   if (!repo) throw new FormsError('admin_repo_unset', 503)
   let ok
   try {
-    ok = await hasPushAccess(repo, credential, { fetch, now, userAgent: 'sansoul-forms' })
+    ok = await hasPushAccess(repo, credential, { fetch, now, userAgent: 'solea-forms' })
   } catch {
     throw new FormsError('github_unavailable', 503)
   }

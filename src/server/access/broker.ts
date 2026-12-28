@@ -1,13 +1,16 @@
 // The agency's Worker (one for every site; `workers/access/`), which is the only one that holds the
-// private key of the GitHub App. It does two things:
+// private key of the GitHub App. It does three things:
 //   POST /token?repo=owner/repo      + the site's key → a GitHub token of that repository
 //   GET  /api/forms/google/relay     the return address of Google for every site (grants.ts)
+//   GET  /auth, /callback            signing in to the CMS with GitHub (github.ts)
 // It stores nothing. A site's key is derived from its repository, so there is no list to keep: a
 // site stops working by taking its repository out of the App and raising its number in KEY_VERSIONS
 // (another repository could have the same name some day).
+import { githubLogin } from './github.ts'
 import { relayCallback } from '../forms/grants.ts'
 import { timingSafeEqual } from '../forms/http.ts'
 import { validRepo } from './token.ts'
+import type { GitHubLoginEnv } from './github.ts'
 import type { Env, Fetch, Now } from '../types.ts'
 
 const API = 'https://api.github.com'
@@ -17,14 +20,13 @@ const TIMEOUT_MS = 10_000
 export const PERMISSIONS = { contents: 'write', actions: 'read', checks: 'read', deployments: 'read', statuses: 'read', metadata: 'read' }
 const encoder = new TextEncoder()
 
-export interface BrokerEnv {
+export interface BrokerEnv extends GitHubLoginEnv {
   GITHUB_APP_ID?: string
   // PKCS#8 («BEGIN PRIVATE KEY»): GitHub gives PKCS#1, and workers/access/README.md converts it.
   GITHUB_APP_KEY?: string
   SITE_KEYS_SECRET?: string
   // {"owner/repo": 2} once the first key of that site is no longer good.
   KEY_VERSIONS?: string
-  FORMS_OAUTH_RELAY_HOSTS?: string
 }
 
 const b64 = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -86,6 +88,8 @@ export function createBroker ({ fetch = (...args) => globalThis.fetch(...args), 
       try {
         if (pathname === '/token') return request.method === 'POST' ? await issue(request, env, fetch, now) : json({ error: 'method_not_allowed' }, 405)
         if (pathname === '/api/forms/google/relay' && request.method === 'GET') return relayCallback({ request, env: env as Env })
+        const login = await githubLogin(request, env, fetch)
+        if (login) return login
       } catch (error) {
         console.error('broker_error', (error as Error)?.name, String((error as Error)?.message).slice(0, 200))
         return json({ error: 'unavailable' }, 502)

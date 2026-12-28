@@ -9,6 +9,13 @@ const REPO = 'acme/web'
 const PUSH = 'gho_pushAccessToken0000000000000000000'
 const READ = 'gho_readOnlyToken000000000000000000000'
 const OTHER_APP = 'gho_otherAppReadUserToken0000000000000'
+// People's tokens of a GitHub App: the one of the CMS, one that only reads and one of another owner.
+const APP_TOKENS: Record<string, unknown> = {
+  ghu_appThatWrites0000000000000000000000: { account: { login: 'Acme' }, permissions: { contents: 'write' }, suspended_at: null },
+  ghu_appThatOnlyReads0000000000000000000: { account: { login: 'acme' }, permissions: { contents: 'read' }, suspended_at: null },
+  ghu_appOfAnotherOwner000000000000000000: { account: { login: 'other' }, permissions: { contents: 'write' }, suspended_at: null },
+  ghu_appThatIsSuspended00000000000000000: { account: { login: 'acme' }, permissions: { contents: 'write' }, suspended_at: '2026-01-01T00:00:00Z' }
+}
 
 let bindings: Awaited<ReturnType<typeof createBindings>>
 let google: ReturnType<typeof createFakeGoogle>
@@ -28,6 +35,11 @@ function fakeFetch (url: Parameters<Fetch>[0], init: RequestInit = {}) {
   github.calls.push(href)
   if (github.down) return Promise.reject(new TypeError('fetch failed'))
   const token = String((init.headers as Record<string, string> | undefined)?.authorization).replace('Bearer ', '')
+  if (APP_TOKENS[token]) {
+    return Promise.resolve(href.endsWith('/user/installations?per_page=100')
+      ? Response.json({ total_count: 1, installations: [APP_TOKENS[token]] })
+      : Response.json({ full_name: REPO, permissions: { push: true } }, { headers: { 'x-oauth-scopes': '' } }))
+  }
   const permissions = ({ [PUSH]: { pull: true, push: true }, [READ]: { pull: true, push: false }, [OTHER_APP]: { pull: true, push: true } } as Record<string, { pull: boolean, push: boolean }>)[token]
   if (!permissions) return Promise.resolve(new Response('{"message":"Bad credentials"}', { status: 401 }))
   if (href !== `https://api.github.com/repos/${REPO}`) return Promise.resolve(new Response('{}', { status: 404 }))
@@ -129,6 +141,9 @@ describe('panel auth', () => {
     assert.equal((await call('summary', { auth: 'GitHub gho_unknownToken0000000000000000000000' })).status, 401)
     assert.equal((await call('summary', { auth: `Bearer ${PUSH}` })).status, 401)
     assert.equal((await call('summary', { auth: `GitHub ${OTHER_APP}` })).status, 401)
+    const [writes, ...others] = Object.keys(APP_TOKENS)
+    assert.equal((await call('summary', { auth: `GitHub ${writes}` })).status, 200)
+    for (const token of others) assert.equal((await call('summary', { auth: `GitHub ${token}` })).status, 401, token)
     const person = await call<AdminSummary>('summary')
     assert.equal(person.status, 200)
     assert.equal(person.body.actor, 'github')

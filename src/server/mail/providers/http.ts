@@ -77,7 +77,7 @@ export function createBrevoProvider ({ fetch }: { fetch: Fetch }): MailProvider 
         subject: message.subject,
         htmlContent: message.html,
         textContent: message.text,
-        headers: { 'X-SanSoul-Id': message.messageId },
+        headers: { 'X-Solea-Id': message.messageId },
         ...(message.attachments?.length ? { attachment: message.attachments.map(file => ({ name: file.name, content: encode(file.bytes) })) } : {})
       }
       await beforeSend()
@@ -110,7 +110,7 @@ export function createSmtp2goProvider ({ fetch }: { fetch: Fetch }): MailProvide
         html_body: message.html,
         text_body: message.text,
         custom_headers: [
-          { header: 'X-SanSoul-Id', value: message.messageId },
+          { header: 'X-Solea-Id', value: message.messageId },
           ...(message.replyTo && validAddress(message.replyTo) ? [{ header: 'Reply-To', value: message.replyTo }] : [])
         ],
         ...(message.attachments?.length ? { attachments: message.attachments.map(file => ({ filename: file.name, fileblob: encode(file.bytes), mimetype: file.type || 'application/octet-stream' })) } : {})
@@ -148,7 +148,7 @@ export function createResendProvider ({ fetch }: { fetch: Fetch }): MailProvider
         subject: message.subject,
         html: message.html,
         text: message.text,
-        headers: { 'X-SanSoul-Id': message.messageId },
+        headers: { 'X-Solea-Id': message.messageId },
         ...(message.attachments?.length ? { attachments: message.attachments.map(file => ({ filename: file.name, content: encode(file.bytes), content_type: file.type || 'application/octet-stream' })) } : {})
       }
       await beforeSend()
