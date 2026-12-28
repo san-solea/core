@@ -69,8 +69,8 @@ export default defineShop({
     exemptNotes: [EXENTA],
     logo: 'public/icon.svg'
   },
-  // Compra a medias: un solo correo a quien lo pidió. En la demo, en cuanto caduca el pago.
-  recovery: { consentVersion: 'demo-1', delayMinutes: 0 },
+  // Compra a medias: un solo correo a quien lo pidió, media hora después de caducar el pago.
+  recovery: { consentVersion: 'demo-1', delayMinutes: 30 },
   // Quien marca la casilla de las novedades. Sin lista de Brevo, solo se ven en el panel.
   contacts: { consentVersion: 'demo-1' },
   destinations: {

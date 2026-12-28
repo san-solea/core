@@ -9,11 +9,12 @@ const presupuesto = defineForm({
   account: 'demo',
   // Sin copia al visitante: en una demo, la dirección puede ser de cualquiera.
   confirm: null,
-  enrich: { type: 'commerce_quote', cart: 'Carrito', fields: { name: 'Nombre', email: 'Correo', phone: 'Teléfono' } },
+  enrich: { type: 'commerce_quote', cart: 'Carrito', fields: { name: 'Nombre', email: 'Correo', phone: 'Teléfono', postal_code: 'Código postal' } },
   fields: [
     { name: 'Nombre', type: 'text', required: true, attrs: { autocomplete: 'name' } },
     { name: 'Correo', type: 'email', required: true, attrs: { autocomplete: 'email' } },
     { name: 'Teléfono', type: 'tel', prefix: '+34', attrs: { autocomplete: 'tel' } },
+    { name: 'Código postal', type: 'text', label: 'Código postal de entrega', required: true, attrs: { autocomplete: 'postal-code' } },
     { name: 'Mensaje', type: 'area', label: 'Qué necesitas', attrs: { rows: '4' } },
     { name: 'Carrito', type: 'hidden' }
   ]
