@@ -18,6 +18,8 @@ export interface PageInfo {
   h1: number
   imagesWithoutAlt: number
   links: string[]
+  // The same links with their `rel`.
+  anchors: Array<{ href: string, rel: string | undefined }>
   ids: Set<string>
   jsonLd: string[]
   // What a visitor can read, with a space where each tag was.
@@ -47,6 +49,20 @@ export const REST = `(?:[^>"']|"[^"]*"|'[^']*')*>`
 export const tags = (html: string, name: string): Array<Record<string, string>> =>
   [...html.matchAll(new RegExp(`<${name}\\b${REST}`, 'gi'))].map(match => attrs(match[0]))
 
+export const decodePath = (path: string): string => { try { return decodeURI(path) } catch { return path } }
+
+// The canonical as a full address: a relative one starts from its page.
+export function canonicalUrl (page: Pick<PageInfo, 'path' | 'canonical'>, origin: string): URL | undefined {
+  const base = new URL(page.path, origin)
+  return page.canonical && URL.canParse(page.canonical, base) ? new URL(page.canonical, base) : undefined
+}
+
+// `none` is `noindex, nofollow`.
+export function robotsHas (page: Pick<PageInfo, 'robots'>, directive: 'noindex' | 'nofollow'): boolean {
+  return (page.robots ?? '').split(',').some(item => [directive, 'none'].includes(item.trim().toLowerCase()))
+}
+export const isIndexable = (page: Pick<PageInfo, 'robots'>): boolean => !robotsHas(page, 'noindex')
+
 export function parsePage (path: string, html: string): PageInfo {
   const head = /<head\b[\s\S]*?<\/head>/i.exec(html)?.[0] ?? ''
   const body = html.slice(html.indexOf(head) + head.length)
@@ -56,6 +72,7 @@ export function parsePage (path: string, html: string): PageInfo {
   const links = tags(head, 'link')
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1]
   const withoutScripts = body.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+  const anchors = tags(withoutScripts.replace(/<!--[\s\S]*?-->/g, ''), 'a').flatMap(({ href, rel }) => href === undefined ? [] : [{ href, rel }])
   return {
     path,
     lang: attrs(/<html\b[^>]*>/i.exec(html)?.[0] ?? '').lang,
@@ -73,7 +90,8 @@ export function parsePage (path: string, html: string): PageInfo {
       .map(item => ({ lang: item.hreflang!, href: item.href! })),
     h1: tags(withoutScripts, 'h1').length,
     imagesWithoutAlt: tags(withoutScripts, 'img').filter(item => item.alt === undefined).length,
-    links: tags(withoutScripts, 'a').map(item => item.href).filter((href): href is string => href !== undefined),
+    links: anchors.map(({ href }) => href),
+    anchors,
     ids: new Set([...withoutScripts.matchAll(/\s(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi)].map(match => match[1] ?? match[2]!)),
     jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!),
     text: unescape(withoutScripts.replace(/<!--[\s\S]*?-->|<(template|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(new RegExp(`</?[a-z]${REST}`, 'gi'), ' ').replace(/<[^>]+>/g, ' '))

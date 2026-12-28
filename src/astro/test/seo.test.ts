@@ -8,6 +8,7 @@ import type { AuditResult } from '../seo/audit.ts'
 import { runSeoBuild } from '../seo/build.ts'
 import { llms, robots, sitemap } from '../seo/files.ts'
 import { parsePage } from '../seo/html.ts'
+import { headerRobots } from '../seo/headers.ts'
 import { countRules, slashRules, withSlashRules } from '../seo/redirects.ts'
 import * as schema from '../seo/jsonld.ts'
 
@@ -53,7 +54,7 @@ test('a bare attribute counts as present (Astro writes alt="" as alt)', () => {
 })
 
 test('a complete page passes the audit', () => {
-  assert.deepEqual(run([parse('/'), parse('/blog/', { title: 'Blog', description: 'Las entradas del blog con todas las novedades, guías y consejos del sitio.', body: '<h1>Blog</h1><a href="/">inicio</a><a href="https://otro.com/">fuera</a><a href="mailto:a@b.c">m</a>' })]), { errors: [], warnings: [] })
+  assert.deepEqual(run([parse('/', { body: '<h1>Hola</h1><a href="/blog/">blog</a>' }), parse('/blog/', { title: 'Blog', description: 'Las entradas del blog con todas las novedades, guías y consejos del sitio.', body: '<h1>Blog</h1><a href="/">inicio</a><a href="https://otro.com/">fuera</a><a href="mailto:a@b.c">m</a>' })]), { errors: [], warnings: [] })
 })
 
 test('the audit reports missing SEO basics as errors', () => {
@@ -85,7 +86,7 @@ test('the audit finds broken links and anchors, and accepts assets and ignored p
 })
 
 test('duplicate titles and descriptions are warnings; noindex pages are not audited for content', () => {
-  const { errors, warnings } = run([parse('/'), parse('/a/'), parse('/gracias/', { title: null, extra: '<meta name="robots" content="noindex">' })])
+  const { errors, warnings } = run([parse('/', { body: '<h1>Hola</h1><a href="/a/">a</a>' }), parse('/a/'), parse('/gracias/', { title: null, extra: '<meta name="robots" content="noindex">' })])
   assert.deepEqual(errors, [])
   assert.deepEqual(warnings, ['/a/: mismo <title> que /', '/a/: misma description que /'])
 })
@@ -107,10 +108,11 @@ test('sitemap lists indexable pages once, with hreflang and a real lastmod only'
     parse('/', { extra: '<link rel="alternate" hreflang="es" href="/"><link rel="alternate" hreflang="en" href="/en/">' }),
     parse('/blog/hola/', { extra: '<meta property="article:modified_time" content="2026-12-01">' }),
     parse('/gracias/', { extra: '<meta name="robots" content="noindex">' }),
-    parse('/404', {})
+    parse('/404', {}),
+    parse('/administracion/', {})
   ]
   const xml = sitemap(pages, ORIGIN, ['/dinamica'])
-  assert.equal(xml.match(/<loc>/g)?.length, 3)
+  assert.equal(xml.match(/<loc>/g)?.length, 4)
   assert.match(xml, /<loc>https:\/\/example\.com\/<\/loc>\n {4}<xhtml:link rel="alternate" hreflang="es" href="https:\/\/example\.com\/"\/>/)
   assert.match(xml, /<lastmod>2026-12-01<\/lastmod>/)
   assert.equal(xml.match(/lastmod/g)?.length, 2)
@@ -228,4 +230,110 @@ test('the build writes them, says when Cloudflare would drop rules and can be to
   assert.equal(build(null, { slashRedirects: false }).text, null)
   const late = `/x/* / 301\n${Array.from({ length: 100 }, (_, index) => `/${index} / 301`).join('\n')}`
   assert.match(build(late).errors.join(), /101 reglas desde la primera/)
+})
+
+const NOINDEX = '<meta name="robots" content="noindex, follow">'
+// Pages with only the links between them: `{ '/': ['/a/', '/b/ nofollow'] }`.
+const web = (links: Record<string, string[]>, heads: Record<string, Head> = {}) => Object.entries(links).map(([path, targets]) => parse(path, {
+  title: `Título de ${path}`,
+  description: `Una descripción propia y suficientemente larga para la página ${path}`,
+  body: `<h1>x</h1>${targets.map(target => { const [href, rel] = target.split(' '); return `<a href="${href}"${rel ? ` rel="noopener ${rel}"` : ''}>x</a>` }).join('')}`,
+  ...heads[path]
+}))
+const advice = (...args: Parameters<typeof web>) => run(web(...args)).warnings
+
+test('an indexable page without links from others is a warning; its own, comments and noindex pages do not count', () => {
+  assert.deepEqual(advice({ '/': ['/a/'], '/a/': [], '/sola/': ['/sola/', '#x'], '/gracias/': [] }, { '/gracias/': { extra: NOINDEX }, '/sola/': { body: '<h1 id="x">x</h1><a href="/sola/">yo</a>' }, '/a/': { body: '<h1>a</h1><!-- <a href="/sola/">x</a> -->' } }),
+    ['páginas indexables que ninguna otra enlaza (1): /sola/. Enlázalas o ponles noindex'])
+})
+
+test('more than three clicks from the home, through indexable pages only', () => {
+  const chain = { '/': ['/1/'], '/1/': ['/2/'], '/2/': ['/3'], '/3/': ['/4/'], '/4/': ['/5/'], '/5/': [] }
+  assert.deepEqual(advice(chain), ['páginas indexables a más de 3 clics de la portada (2): /5/ a 5, /4/ a 4'])
+  // The shortest way counts.
+  assert.deepEqual(advice({ ...chain, '/': ['/1/', '/3/'] }), [])
+  const hidden = advice({ '/': ['/etiqueta/'], '/etiqueta/': ['/a/'], '/a/': [] }, { '/etiqueta/': { extra: NOINDEX } })
+  assert.equal(hidden.length, 1)
+  assert.match(hidden[0]!, /no se llega desde la portada .*\(1\): \/a\/\. /)
+  // The link opens the hidden page, not the one it names as canonical.
+  assert.match(advice({ '/': ['/oculta/'], '/oculta/': [], '/a/': [] }, { '/oculta/': { extra: NOINDEX, canonical: `${ORIGIN}/a/` } }).join(), /ninguna otra enlaza \(1\): \/a\//)
+  // A link to a copy counts for the original, and the copy is not asked for links.
+  assert.deepEqual(advice({ '/': ['/copia/'], '/copia/': [], '/a/': [] }, { '/copia/': { canonical: `${ORIGIN}/a/` } }), [])
+})
+
+test('the home of each language is a way in, and a site without a prerendered home is not measured', () => {
+  const alternates = '<link rel="alternate" hreflang="es" href="/"><link rel="alternate" hreflang="en" href="/en/">'
+  const links = { '/': ['/en/'], '/en/': ['/en/1/'], '/en/1/': ['/en/2/'], '/en/2/': ['/en/3/'], '/en/3/': [] }
+  assert.equal(advice(links).length, 1)
+  assert.deepEqual(advice(links, { '/': { extra: alternates }, '/en/': { extra: alternates } }), [])
+  assert.deepEqual(advice({ '/a/': [], '/b/': [] }), [])
+})
+
+test('internal links with nofollow are one warning, whatever their number, and lead nowhere', () => {
+  const warnings = advice({ '/': ['/a/', '/b/', '/legal/ nofollow', 'https://otro.com/ nofollow', '/api/x nofollow'], '/a/': ['/legal/ nofollow', '/b/ nofollow'], '/b/': [], '/legal/': [] })
+  assert.equal(warnings.length, 2)
+  assert.match(warnings[0]!, /no se llega desde la portada .*\(1\): \/legal\/\. /)
+  assert.match(warnings[1]!, /rel=nofollow.*\(2\): \/legal\/ \(desde 2 páginas\), \/b\/ \(desde \/a\/\)$/)
+})
+
+test('a large site gets one line for each kind, with every page in the report', () => {
+  const pages = web(Object.fromEntries([['/', []], ...Array.from({ length: 40 }, (_, index) => [`/${index}/`, []])]))
+  const { warnings, issues } = audit(pages, { origin: ORIGIN, assetExists: () => false })
+  assert.deepEqual(warnings, ['páginas indexables que ninguna otra enlaza (40): /0/, /1/, /2/, /3/, /4/ y 35 más. Enlázalas o ponles noindex'])
+  assert.equal(issues.filter(issue => issue.code === 'orphan').length, 40)
+})
+
+test('a prefix to ignore may hold pages of the build', () => {
+  const pages = web({ '/': ['/blog/a/', '/blog/servidor/'], '/blog/a/': [] })
+  assert.deepEqual(audit(pages, { origin: ORIGIN, ignoreLinks: ['/blog/'], assetExists: () => false }).warnings, [])
+})
+
+test('a relative canonical starts from its page', () => {
+  const pages = web({ '/': ['/blog/'], '/blog/': [] }, { '/blog/': { canonical: './' } })
+  assert.deepEqual(run(pages), { errors: [], warnings: [] })
+  assert.match(sitemap(pages, ORIGIN), /<loc>https:\/\/example\.com\/blog\/<\/loc>/)
+})
+
+test('a canonical with accents is found', () => {
+  assert.deepEqual(run([parse('/', { body: '<h1>x</h1><a href="/caña/">c</a>' }), parse('/caña/', { title: 'Caña', description: 'Una descripción distinta y suficientemente larga para la página.', canonical: `${ORIGIN}/ca%C3%B1a/` })]), { errors: [], warnings: [] })
+})
+
+test('sitemap leaves out copies of another page and what `none` hides', () => {
+  const pages = [parse('/'), parse('/a/', { canonical: `${ORIGIN}/a` }), parse('/copia/', { canonical: `${ORIGIN}/oculta/` }), parse('/oculta/', { extra: '<meta name="robots" content="none">' }), parse('/fotos/', { extra: '<meta name="robots" content="max-image-preview:none">' })]
+  assert.deepEqual([...sitemap(pages, ORIGIN).matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), [`${ORIGIN}/`, `${ORIGIN}/a`, `${ORIGIN}/fotos/`])
+})
+
+test('X-Robots-Tag of _headers: patterns, removal, robots and addresses', () => {
+  const of = (text: string, path: string, origin = ORIGIN) => headerRobots(text, origin)(path).join(', ')
+  const block = (pattern: string, ...headers: string[]) => `${pattern}\n${headers.map(header => `  ${header}\n`).join('')}`
+  assert.equal(of(block('/privado/*', 'X-Robots-Tag: noindex, nofollow'), '/privado/a/'), 'noindex, nofollow')
+  assert.equal(of(block('/privado/*', 'X-Robots-Tag: noindex'), '/publico/'), '')
+  assert.equal(of(block('/:tipo/fin/', 'x-robots-tag: noindex'), '/a/fin/'), 'noindex')
+  assert.equal(of(block('/:tipo/fin/', 'x-robots-tag: noindex'), '/a/b/fin/'), '')
+  assert.equal(of(block('/caña/', 'X-Robots-Tag: noindex'), '/caña/'), 'noindex')
+  assert.equal(of(block('/*', 'X-Robots-Tag: noindex') + block('/a/', '! X-Robots-Tag'), '/a/'), '')
+  // Cloudflare sorts by pattern, whatever the order of the file, and detaches before assigning.
+  assert.equal(of(block('/a/', '! X-Robots-Tag') + block('/*', 'X-Robots-Tag: noindex'), '/a/'), '')
+  assert.equal(of(block('/a/', 'X-Robots-Tag: noindex') + block('/a/', '! X-Robots-Tag'), '/a/'), 'noindex')
+  assert.equal(of(block('/:x/', 'X-Robots-Tag: noindex') + block('/0/', '! X-Robots-Tag'), '/0/'), 'noindex')
+  assert.equal(of(block('/*', 'X-Robots-Tag: otherbot: noindex, googlebot: nofollow'), '/'), 'nofollow')
+  // The block of the template for workers.dev, on its own domain and before having one.
+  const preview = block('https://:worker.:account.workers.dev/*', 'X-Robots-Tag: noindex')
+  assert.equal(of(preview, '/'), '')
+  assert.equal(of(preview, '/', 'https://web.cuenta.workers.dev'), '')
+  assert.equal(of(block('https://example.com/a/*', 'X-Robots-Tag: noindex'), '/a/b/'), 'noindex')
+})
+
+test('the build applies _headers and drops from sitemapExtra what is not indexable', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'solea-headers-'))
+  for (const name of ['interna', 'gracias']) mkdirSync(join(dir, name))
+  writeFileSync(join(dir, 'index.html'), html('/'))
+  writeFileSync(join(dir, 'interna', 'index.html'), html('/interna/', { title: null }))
+  writeFileSync(join(dir, 'gracias', 'index.html'), html('/gracias/', { extra: NOINDEX }))
+  writeFileSync(join(dir, '_headers'), '/interna/*\n  X-Robots-Tag: noindex\n')
+  const warnings: string[] = []
+  runSeoBuild(dir, ORIGIN, { sitemapExtra: ['/', '/gracias/', '/admin/', '/catalogo/'] }, { info: () => {}, warn: message => { warnings.push(message) }, error: () => {} })
+  assert.deepEqual([...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), [`${ORIGIN}/`, `${ORIGIN}/catalogo/`])
+  assert.deepEqual(warnings.map(warning => warning.split(' ')[1]), ['/gracias/', '/admin/'])
+  assert.doesNotThrow(() => runSeoBuild(dir, ORIGIN, { sitemapExtra: ['http://['] }, { info: () => {}, warn: () => {}, error: () => {} }))
 })

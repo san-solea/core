@@ -12,6 +12,21 @@ No pongas en `public/` el archivo `google….html` de Search Console: Workers lo
 
 Decide la indexación de legales por sitio. Conserva rutas existentes o redirígelas y comprueba destino, parámetros y ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
 
+## Qué se indexa y qué se enlaza
+
+- **Buscador interno:** no va de serie. Añádelo solo si el cliente lo pide o si hay mucho que buscar: a partir de unas 30 páginas de contenido, o un catálogo. Nunca en una landing o una web de pocas páginas.
+- **Mapa del sitio en HTML:** no, si el menú y el pie ya enlazan todo. Sí, cuando la paginación deja contenidos a más de 3 clics de la portada.
+- **`sitemap.xml`:** solo direcciones indexables. Quedan fuera las páginas con `noindex` (en su `<meta>` o en `X-Robots-Tag` de `public/_headers`) y las que tienen el canonical en otra. La compilación no ve las páginas de servidor: en `seo.sitemapExtra` pon solo las indexables, y comprueba en cada una que ni su HTML ni la cabecera de su respuesta llevan `noindex`.
+- **Categorías, etiquetas y archivos:** si solo listan artículos, `noindex`. Indéxalos si tienen contenido propio que alguien busque. En ambos casos los artículos deben alcanzarse por páginas indexables (listado paginado, relacionados): con el tiempo Google deja de seguir los enlaces de una página `noindex`.
+
+La auditoría avisa, en una línea por motivo y sin romper la compilación, de:
+
+- páginas indexables que ninguna otra enlaza: enlázalas o ponles `noindex`;
+- páginas indexables a más de 3 clics de la portada, o a las que solo se llega por páginas `noindex` o enlaces `nofollow`: enlázalas desde más arriba;
+- enlaces internos con `rel="nofollow"`: quítalo. No reserva autoridad para los demás enlaces, la pierde.
+
+Solo cuenta los enlaces `<a href>` del HTML compilado, no los que añade JavaScript ni los de páginas de servidor. Si la portada es de servidor, no mide las dos primeras.
+
 ## Datos estructurados
 
 Usa los constructores de `schema` (`import { schema } from 'sansolea/astro'`) y pásalos a `<Seo jsonLd={…}>`. Sus campos obligatorios son los que Google exige, más `availability` en las ofertas, que Google solo recomienda pero es el aviso más habitual. Al compilar, la auditoría revisa cada página indexable:

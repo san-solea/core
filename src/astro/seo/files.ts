@@ -1,15 +1,16 @@
+import { pageLookup } from './audit.ts'
+import { canonicalUrl } from './html.ts'
 import type { PageInfo } from './html.ts'
+import { isContent } from './links.ts'
 
 const escapeXml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
-const isIndexable = (page: PageInfo): boolean => !/\bnoindex\b/i.test(page.robots ?? '')
-
 // Indexable pages by canonical URL, once each, in path order.
 function indexable (pages: PageInfo[], origin: string): Array<{ url: string, page: PageInfo }> {
+  const find = pageLookup(pages)
   const seen = new Map<string, PageInfo>()
   for (const page of pages) {
-    if (!isIndexable(page) || page.path.startsWith('/admin') || /(^|\/)404(\.html|\/)?$/.test(page.path)) continue
-    seen.set(new URL(page.canonical ?? page.path, origin).href, page)
+    if (isContent(page, origin, find)) seen.set((canonicalUrl(page, origin) ?? new URL(page.path, origin)).href, page)
   }
   return [...seen].map(([url, page]) => ({ url, page })).sort((a, b) => a.url.localeCompare(b.url))
 }
