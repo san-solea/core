@@ -139,7 +139,7 @@ describe('Google', () => {
     const response = await call('access/google')
     const url = new URL(response.body.url)
     const nonce = url.searchParams.get('nonce')!
-    google = { status: 200, claims: { aud: 'client', iss: 'https://accounts.google.com', exp: clock / 1000 + 60, nonce, email: 'Ana@example.test', email_verified: true } }
+    google = { status: 200, claims: { aud: 'client', iss: 'https://accounts.google.com', exp: clock / 1000 + 60, nonce, email: 'Ana@example.test', email_verified: true, hd: 'example.test' } }
     return { state: url.searchParams.get('state')!, cookie: response.headers.get('set-cookie')!.split(';')[0]!, url }
   }
   const back = ({ state, cookie }: { state: string, cookie: string }, extra = '&code=c') => call(`forms/admin/google/callback?state=${state}${extra}`, { method: 'GET', headers: { cookie } })
@@ -168,6 +168,8 @@ describe('Google', () => {
     }
     assert.equal(await result({ email: 'eva@example.test' }), '/admin/login/#denied')
     assert.equal(await result({ email_verified: false }), '/admin/login/#denied')
+    assert.equal(await result({ hd: undefined }), '/admin/login/#external')
+    assert.equal(await result({ hd: undefined, email: 'eva@gmail.com' }), '/admin/login/#denied')
     assert.equal(await result({ aud: 'other' }), '/admin/login/#failed')
     assert.equal(await result({ nonce: 'other' }), '/admin/login/#failed')
     assert.equal(await result({ iss: 'https://evil.test' }), '/admin/login/#failed')

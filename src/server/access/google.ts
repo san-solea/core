@@ -37,7 +37,7 @@ export async function startGoogle ({ request, env: site, manifest, now }: { requ
   return { url: `${AUTH_URL}?${params}`, cookie: setCookie(NONCE, nonce, STATE_TTL_MS / 1000, 'Lax') }
 }
 
-interface Claims { aud?: string, iss?: string, exp?: number, nonce?: string, email?: string, email_verified?: boolean }
+interface Claims { aud?: string, iss?: string, exp?: number, nonce?: string, email?: string, email_verified?: boolean, hd?: string }
 
 // The token comes straight from Google over TLS, so its signature adds nothing (OpenID Connect
 // Core 3.1.3.7); what it says does have to be checked.
@@ -85,7 +85,11 @@ export async function finishGoogle ({ request, env: site, manifest, fetch, now }
   const valid = claims.aud === env.FORMS_GOOGLE_CLIENT_ID && ['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss ?? '') &&
     Number(claims.exp) * 1000 > now() && claims.nonce === state.n
   if (!valid) return back('failed')
-  const person = claims.email_verified === true ? await findPerson(db, normalEmail(claims.email)) : null
+  const email = normalEmail(claims.email)
+  // Google only answers for the addresses it hosts (Gmail and Workspace, `hd`). Of any other it knows
+  // that it was verified some day: whoever lost that mailbox still has the account. Those, by code.
+  if (!claims.hd && !/@(gmail|googlemail)\.com$/.test(email)) return back('external')
+  const person = claims.email_verified === true ? await findPerson(db, email) : null
   return person ? back('google', await openSession(db, person, now())) : back('denied')
 }
 

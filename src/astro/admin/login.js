@@ -5,7 +5,7 @@ const ES = {
   title: 'Entrar en el panel', google: 'Continuar con Google', or: 'o', email: 'Tu correo', send: 'Enviarme un código', sending: 'Un momento…',
   codeTitle: 'Escribe el código', sent: email => `Si ${email} tiene acceso, le llegará un código de 8 cifras en un minuto. Mira también en correo no deseado.`,
   code: 'Código', enter: 'Entrar', again: 'Enviar otro código', other: 'Usar otro correo', resent: 'Te hemos enviado otro código. Vale el último.', github: 'Entrar con GitHub',
-  denied: 'Esa cuenta de Google no tiene acceso a este panel. Prueba con otra o pide que la añadan.', cancelled: 'No has terminado de entrar con Google.',
+  denied: 'Esa cuenta de Google no tiene acceso a este panel. Prueba con otra o pide que la añadan.', external: 'Esa dirección no la gestiona Google. Escríbela aquí y entra con el código que te enviamos.', cancelled: 'No has terminado de entrar con Google.',
   expired: 'Ha pasado demasiado tiempo. Vuelve a intentarlo.', failed: 'Google no ha respondido. Vuelve a intentarlo.', none: 'Ahora mismo solo se puede entrar con GitHub.',
   errors: { invalid_email: 'Ese correo no está bien escrito.', code_invalid: 'El código no es correcto o ha caducado.', rate_limited: 'Demasiados intentos. Prueba dentro de una hora o entra con Google.', mail_unconfigured: 'Esta web no puede enviar códigos ahora. Entra con Google.', session_expired: 'Ha pasado demasiado tiempo. Vuelve a intentarlo.' },
   error: 'No se ha podido conectar. Vuelve a intentarlo.'
@@ -14,7 +14,7 @@ const EN = {
   title: 'Sign in to the panel', google: 'Continue with Google', or: 'or', email: 'Your email', send: 'Send me a code', sending: 'One moment…',
   codeTitle: 'Type the code', sent: email => `If ${email} has access, an 8-digit code will arrive in a minute. Check the spam folder too.`,
   code: 'Code', enter: 'Sign in', again: 'Send another code', other: 'Use another email', resent: 'We have sent you another code. Use the last one.', github: 'Sign in with GitHub',
-  denied: 'That Google account has no access to this panel. Try another one or ask to be added.', cancelled: 'You did not finish signing in with Google.',
+  denied: 'That Google account has no access to this panel. Try another one or ask to be added.', external: 'Google does not manage that address. Type it here and enter with the code we send you.', cancelled: 'You did not finish signing in with Google.',
   expired: 'It took too long. Please try again.', failed: 'Google did not answer. Please try again.', none: 'Right now you can only sign in with GitHub.',
   errors: { invalid_email: 'That email is not valid.', code_invalid: 'The code is wrong or has expired.', rate_limited: 'Too many attempts. Try again in an hour or sign in with Google.', mail_unconfigured: 'This site cannot send codes right now. Sign in with Google.', session_expired: 'It took too long. Please try again.' },
   error: 'Could not connect. Please try again.'
@@ -139,7 +139,7 @@ async function start () {
   if (result) history.replaceState(null, '', location.pathname)
   if (result === 'google') {
     try { return enter(await post('session')) } catch (error) { state.error = T.errors[error.code] || T.error }
-  } else if (typeof T[result] === 'string' && ['denied', 'cancelled', 'expired', 'failed'].includes(result)) state.error = T[result]
+  } else if (typeof T[result] === 'string' && ['denied', 'external', 'cancelled', 'expired', 'failed'].includes(result)) state.error = T[result]
   let user = null
   try { user = JSON.parse(localStorage.getItem(KEY) || 'null') } catch {}
   if (user?.token && !result) return go(user.soleaRole)
