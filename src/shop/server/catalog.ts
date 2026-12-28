@@ -20,6 +20,7 @@ export function assertCatalog (catalog: Catalog): Catalog {
   assertTotalsPolicy(catalog.checkout.totalsPolicy)
   if (catalog.checkout.totalsPolicy.currency !== catalog.currency || catalog.checkout.totalsPolicy.minorUnit !== catalog.minorUnit) invalid('totals_currency_mismatch')
   if (!object(catalog.notices) || !object(catalog.notices.buyer) || typeof catalog.documents !== 'boolean') invalid()
+  if (catalog.invoices && (!object(catalog.seller) || !object(catalog.invoices.series) || new Set(Object.values(catalog.invoices.series)).size !== 4)) invalid('invalid_catalog_invoices')
   if (!Array.isArray(catalog.products)) invalid()
   const ids = new Set<string>()
   const skus = new Set<string>()

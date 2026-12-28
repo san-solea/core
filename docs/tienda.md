@@ -2,7 +2,7 @@
 
 Catálogo en archivos, carrito, envío e impuestos calculados en el servidor y pago con Stripe. Es opcional: sin la opción `shop`, la web no carga nada de esto.
 
-Estado: segunda fase. Hay catálogo, pago, panel de pedidos, avisos por correo y reembolsos. Todavía no hay facturas.
+Estado: tercera fase. Hay catálogo, pago, panel de pedidos, avisos por correo, reembolsos y facturas. Todavía no hay presupuestos ni descuentos.
 
 ## Montarla
 
@@ -205,6 +205,46 @@ notices: {
 - Si se corta cuando el correo podía haber salido, no se repite solo: el panel pide comprobarlo.
 - El plan gratuito da 10 ms de CPU por petición y cifrar un correo gasta casi todo. Por eso cada correo sale en su propia petición: el Worker se llama a sí mismo en `/api/commerce/notices` con una firma. Si su dirección no le responde (un dominio que aún apunta a otro sitio), envía uno y el cron sigue con el resto cada media hora.
 
+## Facturas
+
+Por defecto la tienda no emite ninguna (`issuer: 'none'`): quien usa otro programa exporta los pedidos. Con `issuer: 'own'` las numera, las guarda y las envía ella:
+
+```ts
+seller: { name: 'Titular', taxId: '00000000T', address: ['Calle 1', '28001 Madrid'], email: 'hola@ejemplo.com' },
+invoices: {
+  issuer: 'own',
+  // Sin valor por defecto: las decide la gestoría. Las cuatro distintas.
+  series: { simplified: 'T', simplifiedCredit: 'RT', full: 'F', fullCredit: 'RF' },
+  itemLabel: '{name} ({sku})', // también {code}
+  logo: 'src/logo.svg',
+  qr: true, // la dirección de la web; no es el QR de VERI*FACTU
+  drive: 'Facturas de la web'
+}
+```
+
+| Campo | Qué es |
+| --- | --- |
+| `yearly` | El año va en la serie (`T-2026-0001`) y el número vuelve a empezar cada enero. `false` lo quita |
+| `digits`, `start` | Cifras del número (4) y primer número de cada serie (1), si ya se habían emitido otras |
+| `language`, `timezone` | `es` o `en`, y la zona que decide el día (`Europe/Madrid`) |
+| `shippingLabel`, `paymentText`, `exemptNote`, `footer` | Textos. `exemptNote` sale si algo va exento y lo escribe la gestoría; `paymentText: false` no imprime ninguno |
+| `buyer` | Cuáles recibe el comprador por correo: `always`, `full` (solo con NIF) o `never` |
+| `drive`, `advisor` | Dos carpetas de Drive, la de la tienda y la de la gestoría |
+
+El logo es un SVG de formas y colores planos: se convierte al publicar, y uno que no se puede imprimir detiene la publicación.
+
+**Qué se emite.** Al cobrar, una simplificada, o una completa si el comprador dio su NIF al pagar. Un pedido por revisar espera a que la tienda lo acepte. Cada reembolso emite su rectificativa: con las líneas y el IVA de cada una si se hizo desde el panel, y repartida entre los tipos si se hizo en Stripe. La fecha es la del día en que se emite; si la venta o el reembolso fueron otro día, también sale ese.
+
+**No se cambian ni se borran**: lo impide la base. El número lo pone la misma orden que guarda la factura, así que dos a la vez no lo repiten ni lo saltan. Todas salen de una sola función, `issueInvoice` (`src/shop/server/invoices.ts`).
+
+**Añadir un NIF después.** En el pedido, «Añadir el NIF» enseña un borrador y emite una completa que sustituye a la simplificada, por el mismo importe. Las dos quedan guardadas y el panel dice cuál está vigente. Si después hay un reembolso, sale la rectificativa de la primera y una completa en negativo que la sustituye. Con un reembolso anterior no se puede, y corregir una completa ya emitida, tampoco.
+
+**Ventas anteriores.** Solo se facturan solas las compradas con `issuer: 'own'` ya publicado. Las demás tienen en su pedido el botón «Emitir la factura».
+
+**Drive.** Usa la cuenta de Google elegida para Drive en `/admin/mail/`. Con un nombre, la web crea la carpeta en esa cuenta, y ahí se comparte con quien haga falta; dentro va una por año. Con `{ id: '…' }` usa una que ya existe, pero el permiso de la web (`drive.file`) solo abre las que creó ella misma u otra web con la misma credencial: si no puede, la copia queda retenida en Avisos con el motivo. En una tienda de prueba, la copia va a la subcarpeta `Pruebas` y la de la gestoría no se envía.
+
+Las facturas no llevan VERI*FACTU.
+
 ## Rutas
 
 | Ruta | Para qué |
@@ -217,7 +257,8 @@ notices: {
 | `POST /api/commerce/notices` | Solo la propia web, con su firma: envía un correo |
 | `GET /api/commerce/admin/orders` | Lista: `view`, `q`, `cursor`, `limit` |
 | `GET /api/commerce/admin/orders/<pedido>` | Detalle |
-| `POST /api/commerce/admin/orders/<pedido>/<acción>` | `manufacture`, `ship`, `tracking`, `review`, `cancel`, `sync`, `refund`, `documents`, `notice` |
+| `POST /api/commerce/admin/orders/<pedido>/<acción>` | `manufacture`, `ship`, `tracking`, `review`, `cancel`, `sync`, `refund`, `documents`, `notice`, `invoice`, `taxid` (con `draft: true` devuelve el borrador en PDF), `resend` |
+| `GET /api/commerce/admin/orders/<pedido>/invoices/<id>` | PDF de una factura |
 | `GET /api/commerce/admin/export` | Filas para el CSV, de 100 en 100 |
 | `GET` y `POST /api/commerce/admin/inventory` | Existencias |
 | `POST /api/commerce/admin/reconcile` | Pregunta a Stripe por lo pendiente |
@@ -229,11 +270,14 @@ El cron de la web cierra pagos abandonados (tres por turno, los que Stripe no av
 
 ## Datos guardados
 
-Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicada. El esquema es el de SanSoul 14.52, para poder traspasar una tienda con sus pedidos, más `0002`:
+Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicada. El esquema es el de SanSoul 14.52, para poder traspasar una tienda con sus pedidos, más lo que añade el motor:
 
 - `refunds`: un reembolso pedido desde el panel (`requested`, `done`, `failed`), como mucho uno abierto por pedido.
 - `refund_items`: qué se devolvió. `item` es el producto, `shipping`, o `unassigned` cuando antes hubo un reembolso desde Stripe.
 - `order_shipments`: transportista, seguimiento y fecha.
+- `invoice_deliveries`: a dónde llegó cada factura (`buyer`, `drive`, `advisor`). Lo que falta por llegar está en `outbox`.
+
+`invoices` es de SanSoul. `reference` dice qué es cada documento dentro de su pedido: `order` (la factura de la venta), `replacement` (la completa que la sustituye), `refund-<céntimos devueltos hasta entonces>` (rectificativa) y `replacement-refund-<…>` (la completa en negativo que sustituye a esa rectificativa).
 
 `orders.snapshot_json` es lo comprado y no cambia nunca (lo impide la base). Importes en céntimos:
 
@@ -243,6 +287,7 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
   "currency": "eur", "minorUnit": 2, "createdAt": 0, "sessionExpiresAt": 0,
   "stockMode": "made_to_order", // o "finite" (todas las líneas reservan) o "mixed" (solo las de `tracked`)
   "locale": "es", // si el motor tiene textos en ese idioma
+  "invoicing": "own", // si la tienda emitía facturas al comprarlo
   "terms": { "version": "v1", "acceptedAt": 0 }, // si se piden
   "subtotalMinor": 0, "totalMinor": 0,
   "items": [{ "productId": "…", "sku": "…", "code": "…", "name": "…", "quantity": 1, "unitAmountMinor": 0, "lineTotalMinor": 0, "weightGrams": 0, "catalogUnitAmountMinor": 0, "tracked": true }],

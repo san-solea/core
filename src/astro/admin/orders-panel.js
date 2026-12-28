@@ -42,8 +42,12 @@ const T = {
     refundUnits: 'Las unidades vuelven a estar a la venta.', refundUnitsShipped: 'Ya se envió: si los artículos vuelven, súmalos en Existencias.', refundCancels: 'El pedido quedará cancelado.', refundLoose: 'Ya se devolvió una parte desde Stripe, así que el resto solo se puede devolver entero.',
     refundButton: amount => `Devolver ${amount}`, refundConfirm: amount => `¿Devolver ${amount} al comprador? No se puede deshacer.`, refundDone: amount => `Se han devuelto ${amount}.`,
     refunds: 'Reembolsos', refundStates: { requested: 'Sin confirmar', done: 'Hecho', failed: 'No se hizo' }, refundCheck: 'Comprobar', unassigned: 'Resto del pedido', refundPending: 'Stripe no ha confirmado el reembolso. Pulsa «Comprobar»: no se repetirá.',
-    notices: 'Avisos', noticeNames: { 'payment.paid': 'A la tienda: pedido nuevo', 'payment.awaiting_address': 'A la tienda: falta la dirección', 'payment.destination_review': 'A la tienda: revisar el destino', 'payment.inventory_exception': 'A la tienda: revisar el pedido', 'payment.partially_refunded': 'A la tienda: reembolso parcial', 'payment.refunded': 'A la tienda: reembolso', 'buyer.confirmation': 'Al comprador: pedido recibido', 'buyer.shipped': 'Al comprador: pedido enviado', 'buyer.refund': 'Al comprador: reembolso' },
+    notices: 'Avisos', noticeNames: { 'payment.paid': 'A la tienda: pedido nuevo', 'payment.awaiting_address': 'A la tienda: falta la dirección', 'payment.destination_review': 'A la tienda: revisar el destino', 'payment.inventory_exception': 'A la tienda: revisar el pedido', 'payment.partially_refunded': 'A la tienda: reembolso parcial', 'payment.refunded': 'A la tienda: reembolso', 'buyer.confirmation': 'Al comprador: pedido recibido', 'buyer.shipped': 'Al comprador: pedido enviado', 'buyer.refund': 'Al comprador: reembolso', 'invoice.issue': 'Emitir la factura', 'invoice.credit': 'Emitir la factura del reembolso', 'invoice.buyer': 'Al comprador: factura', 'invoice.drive': 'Factura a Drive', 'invoice.advisor': 'Factura a la gestoría' },
     noticeSent: 'Enviado', noticeQueued: 'En cola', noticeHeld: 'Sin enviar', noticeDoubt: 'Pudo llegar', noticeSkipped: 'No hacía falta', noticeSend: 'Enviar', noticeAgain: 'Enviar otra vez', noticeAgainConfirm: 'Este correo pudo llegar. ¿Enviarlo otra vez?',
+    invoices: 'Facturas', invoiceIssue: 'Emitir la factura', invoiceMissing: 'Este pedido no tiene factura.', invoiceCurrent: 'Vigente', invoiceReplaced: number => `Sustituida por ${number}`, invoiceRefund: 'De un reembolso',
+    invoiceDownload: 'Descargar', copyTo: { buyer: 'Enviar al comprador', drive: 'Guardar en Drive', advisor: 'Pasar a la gestoría' }, copyDone: { buyer: 'Al comprador', drive: 'En Drive', advisor: 'En la gestoría' }, copyAsked: 'En marcha. En unos segundos lo verás aquí.',
+    addTaxId: 'Añadir el NIF', addTaxIdForm: 'Factura con NIF', addTaxIdNote: 'Se emite una factura completa que sustituye a la simplificada. El importe es el mismo. Una vez emitida no se puede cambiar: revisa antes el borrador.', fiscalName: 'Nombre o razón social', fiscalAddress: 'Dirección fiscal', oneLineEach: 'una línea para cada parte', draft: 'Ver borrador', issue: 'Emitir', issueConfirm: 'Una factura emitida no se puede cambiar ni borrar. ¿Los datos son correctos?', issued: 'Factura emitida.',
+    correct: 'Corregir', correctNote: 'Corregir una factura con NIF ya emitida todavía no se puede hacer desde aquí.',
     documents: 'Documentos', documentsMark: 'Marcar como enviados', documentsUnmark: 'Quitar la marca', documentsSent: 'Enviados', documentsPending: 'Sin enviar',
     stripe: 'Pago en Stripe', stockIntro: 'Unidades que se pueden vender ahora. Las de pedidos pagados o con el pago abierto ya están descontadas.', available: 'A la venta', reserved: 'Pagándose ahora', product: 'Producto', save: 'Guardar', saved: 'Guardado.', inactive: 'retirado',
     preparing: n => `Preparando el archivo… ${n} pedidos`, truncated: n => `El archivo lleva los ${n} pedidos más recientes.`,
@@ -77,8 +81,12 @@ const T = {
     refundUnits: 'The units go back on sale.', refundUnitsShipped: 'Already shipped: if the items come back, add them in Stock.', refundCancels: 'The order will be cancelled.', refundLoose: 'Part was already returned from Stripe, so the rest can only be returned whole.',
     refundButton: amount => `Return ${amount}`, refundConfirm: amount => `Return ${amount} to the buyer? This cannot be undone.`, refundDone: amount => `${amount} returned.`,
     refunds: 'Refunds', refundStates: { requested: 'Not confirmed', done: 'Done', failed: 'Not made' }, refundCheck: 'Check', unassigned: 'Rest of the order', refundPending: 'Stripe has not confirmed the refund. Press “Check”: it will not be repeated.',
-    notices: 'Notices', noticeNames: { 'payment.paid': 'To the shop: new order', 'payment.awaiting_address': 'To the shop: address missing', 'payment.destination_review': 'To the shop: check the destination', 'payment.inventory_exception': 'To the shop: check the order', 'payment.partially_refunded': 'To the shop: partial refund', 'payment.refunded': 'To the shop: refund', 'buyer.confirmation': 'To the buyer: order received', 'buyer.shipped': 'To the buyer: order shipped', 'buyer.refund': 'To the buyer: refund' },
+    notices: 'Notices', noticeNames: { 'payment.paid': 'To the shop: new order', 'payment.awaiting_address': 'To the shop: address missing', 'payment.destination_review': 'To the shop: check the destination', 'payment.inventory_exception': 'To the shop: check the order', 'payment.partially_refunded': 'To the shop: partial refund', 'payment.refunded': 'To the shop: refund', 'buyer.confirmation': 'To the buyer: order received', 'buyer.shipped': 'To the buyer: order shipped', 'buyer.refund': 'To the buyer: refund', 'invoice.issue': 'Issue the invoice', 'invoice.credit': 'Issue the refund invoice', 'invoice.buyer': 'To the buyer: invoice', 'invoice.drive': 'Invoice to Drive', 'invoice.advisor': 'Invoice to the accountant' },
     noticeSent: 'Sent', noticeQueued: 'Queued', noticeHeld: 'Not sent', noticeDoubt: 'May have arrived', noticeSkipped: 'Not needed', noticeSend: 'Send', noticeAgain: 'Send again', noticeAgainConfirm: 'This mail may have arrived. Send it again?',
+    invoices: 'Invoices', invoiceIssue: 'Issue the invoice', invoiceMissing: 'This order has no invoice.', invoiceCurrent: 'In force', invoiceReplaced: number => `Replaced by ${number}`, invoiceRefund: 'For a refund',
+    invoiceDownload: 'Download', copyTo: { buyer: 'Send to the buyer', drive: 'Save in Drive', advisor: 'Pass to the accountant' }, copyDone: { buyer: 'To the buyer', drive: 'In Drive', advisor: 'With the accountant' }, copyAsked: 'On its way. You will see it here in a few seconds.',
+    addTaxId: 'Add the tax ID', addTaxIdForm: 'Invoice with a tax ID', addTaxIdNote: 'A full invoice is issued that replaces the simplified one, for the same amount. Once issued it cannot be changed: check the draft first.', fiscalName: 'Name or company', fiscalAddress: 'Tax address', oneLineEach: 'one line for each part', draft: 'See a draft', issue: 'Issue', issueConfirm: 'An issued invoice cannot be changed or deleted. Are the details right?', issued: 'Invoice issued.',
+    correct: 'Correct', correctNote: 'An invoice with a tax ID already issued cannot be corrected from here yet.',
     documents: 'Documents', documentsMark: 'Mark as sent', documentsUnmark: 'Remove the mark', documentsSent: 'Sent', documentsPending: 'Not sent',
     stripe: 'Payment in Stripe', stockIntro: 'Units that can be sold now. The ones of paid orders or open payments are already taken out.', available: 'On sale', reserved: 'Being paid now', product: 'Product', save: 'Save', saved: 'Saved.', inactive: 'withdrawn',
     preparing: n => `Preparing the file… ${n} orders`, truncated: n => `The file has the ${n} newest orders.`,
@@ -92,14 +100,22 @@ const ERRORS = {
     refund_permission_missing: 'La clave de Stripe no tiene permiso para devolver dinero (permiso «Refunds: Write»).', charge_already_refunded: 'Stripe dice que ya estaba devuelto.', balance_insufficient: 'No hay saldo suficiente en Stripe para devolverlo.', refund_rejected: 'Stripe ha rechazado el reembolso.', refund_failed: 'El banco ha rechazado el reembolso.', refund_not_made: 'Stripe no llegó a hacerlo. Puedes pedirlo otra vez.',
     refund_first: 'Está pagado: primero devuelve el dinero.', out_of_stock: 'No quedan unidades para este pedido. Súmalas en Existencias o devuelve el dinero.', address_missing: 'Falta la dirección de envío.', payment_in_progress: 'El pago está en marcha en el banco: hay que esperar.', checkout_in_progress: 'El comprador acaba de abrir el pago. Prueba en unos minutos.',
     inventory_changed: 'Se ha vendido alguna unidad mientras lo mirabas. Ya ves el número al día.', invalid_quantity: 'Escribe un número entero, de cero en adelante.', invalid_shipment: 'El transportista o el seguimiento son demasiado largos o tienen caracteres raros.', notice_not_pending: 'Ese aviso ya no está pendiente.',
-    payment_provider_unavailable: 'Stripe no responde. Prueba en un momento.', network: 'No hay conexión. Prueba en un momento.', mail_unconfigured: 'no hay una cuenta de correo', mail_account_missing: 'la cuenta de correo elegida ya no existe', notify_to_missing: 'falta la dirección de la tienda (COMMERCE_NOTIFY_TO)', delivery_disabled: 'el envío está desactivado', disabled: 'desactivado en la tienda', own_refund: 'lo hiciste desde aquí', no_address: 'no dejó correo', outdated: 'el pedido ya estaba cerrado'
+    payment_provider_unavailable: 'Stripe no responde. Prueba en un momento.', network: 'No hay conexión. Prueba en un momento.', mail_unconfigured: 'no hay una cuenta de correo', mail_account_missing: 'la cuenta de correo elegida ya no existe', notify_to_missing: 'falta la dirección de la tienda (COMMERCE_NOTIFY_TO)', delivery_disabled: 'el envío está desactivado', disabled: 'desactivado en la tienda', own_refund: 'lo hiciste desde aquí', no_address: 'no dejó correo', outdated: 'el pedido ya estaba cerrado',
+    invalid_tax_id: 'Ese NIF no es válido. Revisa las cifras y la letra.', invalid_name: 'Falta el nombre o la razón social.', invalid_address: 'Falta la dirección fiscal, o tiene más de seis líneas.',
+    replacement_exists: 'Esta venta ya tiene una factura con NIF.', replacement_after_refund: 'Este pedido ya tiene un reembolso: la factura con NIF se tiene que hacer a mano. Consúltalo con la gestoría.', replacement_customer_incomplete: 'Faltan el nombre o la dirección para la factura.', replacement_not_simplified: 'Esta factura ya lleva NIF.',
+    invoice_not_issued: 'Todavía no hay factura de este pedido.', invoice_not_found: 'Esa factura no es de este pedido.', invoice_order_not_paid: 'El pedido no está pagado.', invoice_totals_missing: 'el pedido no guarda el desglose que necesita la factura', invoice_total_mismatch: 'los importes del pedido no cuadran con la factura', invoices_not_issued: 'Esta tienda no emite facturas.', credit_note_amount_invalid: 'el importe devuelto no cuadra con la factura', invoice_missing: 'la factura no existe',
+    buyer_without_email: 'El comprador no dejó correo.', drive_not_configured: 'Esa carpeta no está configurada en la tienda.', drive_unconfigured: 'no hay una cuenta de Google elegida para Drive', drive_root_missing: 'la cuenta de Google no puede abrir esa carpeta', drive_scope_missing: 'la cuenta de Google no dio permiso para Drive', drive_storage_full: 'no queda sitio en Drive', test_shop: 'es una tienda de prueba'
   },
   en: {
     order_state_changed: 'The order changed while you were looking. You see it up to date now.', refund_state_changed: 'The order changed while you were looking. Check the amount and try again.', refund_in_progress: 'Another refund of this order is not confirmed yet.', order_not_refundable: 'This order cannot be refunded.',
     refund_permission_missing: 'The Stripe key may not return money (permission “Refunds: Write”).', charge_already_refunded: 'Stripe says it was already refunded.', balance_insufficient: 'There is not enough balance in Stripe to return it.', refund_rejected: 'Stripe refused the refund.', refund_failed: 'The bank refused the refund.', refund_not_made: 'Stripe did not make it. You can ask for it again.',
     refund_first: 'It is paid: return the money first.', out_of_stock: 'There are no units left for this order. Add them in Stock or return the money.', address_missing: 'The shipping address is missing.', payment_in_progress: 'The payment is on its way at the bank: it has to wait.', checkout_in_progress: 'The buyer has just opened the payment. Try in a few minutes.',
     inventory_changed: 'A unit was sold while you were looking. You see the number up to date now.', invalid_quantity: 'Write a whole number, zero or more.', invalid_shipment: 'The carrier or the tracking are too long or have strange characters.', notice_not_pending: 'That notice is no longer pending.',
-    payment_provider_unavailable: 'Stripe is not answering. Try in a moment.', network: 'No connection. Try in a moment.', mail_unconfigured: 'there is no mail account', mail_account_missing: 'the chosen mail account no longer exists', notify_to_missing: 'the address of the shop is missing (COMMERCE_NOTIFY_TO)', delivery_disabled: 'delivery is disabled', disabled: 'turned off in the shop', own_refund: 'you did it from here', no_address: 'left no email', outdated: 'the order was already closed'
+    payment_provider_unavailable: 'Stripe is not answering. Try in a moment.', network: 'No connection. Try in a moment.', mail_unconfigured: 'there is no mail account', mail_account_missing: 'the chosen mail account no longer exists', notify_to_missing: 'the address of the shop is missing (COMMERCE_NOTIFY_TO)', delivery_disabled: 'delivery is disabled', disabled: 'turned off in the shop', own_refund: 'you did it from here', no_address: 'left no email', outdated: 'the order was already closed',
+    invalid_tax_id: 'That tax ID is not valid. Check its digits and letter.', invalid_name: 'The name or company is missing.', invalid_address: 'The tax address is missing, or has more than six lines.',
+    replacement_exists: 'This sale already has an invoice with a tax ID.', replacement_after_refund: 'This order already has a refund: the invoice with a tax ID has to be made by hand. Ask your accountant.', replacement_customer_incomplete: 'The name or the address for the invoice is missing.', replacement_not_simplified: 'This invoice already has a tax ID.',
+    invoice_not_issued: 'This order has no invoice yet.', invoice_not_found: 'That invoice is not of this order.', invoice_order_not_paid: 'The order is not paid.', invoice_totals_missing: 'the order does not keep the breakdown the invoice needs', invoice_total_mismatch: 'the amounts of the order do not add up', invoices_not_issued: 'This shop does not issue invoices.', credit_note_amount_invalid: 'the amount returned does not match the invoice', invoice_missing: 'the invoice does not exist',
+    buyer_without_email: 'The buyer left no email.', drive_not_configured: 'That folder is not set up in the shop.', drive_unconfigured: 'no Google account is chosen for Drive', drive_root_missing: 'the Google account cannot open that folder', drive_scope_missing: 'the Google account gave no permission for Drive', drive_storage_full: 'there is no room left in Drive', test_shop: 'it is a test shop'
   }
 }[lang]
 const errorText = code => ERRORS[code] ?? `${T.error} (${code}).`
@@ -183,7 +199,7 @@ class ApiError extends Error {
   }
 }
 
-async function api (path, body) {
+async function api (path, body, asFile = false) {
   const token = sessionToken()
   if (!token) throw new ApiError(401, 'signin')
   let response
@@ -198,6 +214,7 @@ async function api (path, body) {
   } catch {
     throw new ApiError(0, 'network')
   }
+  if (response.ok && asFile) return { file: await response.blob(), name: /filename="([^"]+)"/.exec(response.headers.get('content-disposition'))?.[1] }
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) throw new ApiError(response.status, data?.error ?? 'not_enabled')
   return data
@@ -221,6 +238,15 @@ function fail (error) {
   if (!state.meta) return fullScreen(T.unavailable, h('button', { type: 'button', class: 'button', onclick: () => location.reload() }, T.refresh))
   state.message = errorText(code)
   render()
+}
+
+function download (file, name) {
+  const url = URL.createObjectURL(file)
+  const link = h('a', { href: url, download: name })
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
 // --- Reading ---
@@ -572,7 +598,7 @@ function nextStep (order) {
   } else if (['failed', 'expired'].includes(order.payment_status)) text = T.unpaidOrder
   if (!text && !actions.length) return null
   return h('section', { class: 'next-step' }, text ? h('p', {}, text) : null,
-    state.form ? (state.form.kind === 'refund' ? refundForm(order) : shipmentForm(order)) : h('div', { class: 'actions' }, actions))
+    state.form?.kind === 'refund' ? refundForm(order) : state.form?.kind === 'ship' ? shipmentForm(order) : h('div', { class: 'actions' }, actions))
 }
 
 function refundsPane (order) {
@@ -591,6 +617,84 @@ function refundsPane (order) {
     }) : null)))]
 }
 
+// A PDF of the order: the Worker makes it each time.
+async function openPdf (path, body) {
+  const id = state.selected
+  state.busy = true
+  clearMessages()
+  render()
+  let problem = null
+  try {
+    const { file, name } = await api(`orders/${id}/${path}`, body, true)
+    download(file, name)
+  } catch (error) {
+    problem = error
+  }
+  state.busy = false
+  if (problem) fail(problem)
+  else render()
+}
+
+// What is asked to the outbox arrives a little later.
+const later = () => setTimeout(load, 2500)
+
+function taxIdForm (order) {
+  const { form } = state
+  const buyer = () => ({ tax_id: form.tax_id, name: form.name, address: form.address.split('\n').map(line => line.trim()).filter(Boolean) })
+  return h('form', {
+    class: 'boxed',
+    onsubmit: async event => {
+      event.preventDefault()
+      if (state.busy || !confirm(T.issueConfirm) || !await act('taxid', buyer())) return
+      state.notice = T.issued
+      render()
+      later()
+    }
+  },
+  h('strong', {}, T.addTaxIdForm),
+  h('p', { class: 'muted small' }, T.addTaxIdNote),
+  h('div', { class: 'editor-grid' },
+    input(T.taxId, 'tax_id', { max: 20 }),
+    input(T.fiscalName, 'name', { max: 120 }),
+    h('label', { class: 'editor-field wide' }, h('span', {}, T.fiscalAddress, h('span', { class: 'muted' }, ` (${T.oneLineEach})`)), h('textarea', { class: 'input', rows: 4, maxlength: 730, 'data-focus': 'form-address', oninput: event => { form.address = event.target.value } }, form.address))),
+  h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'button primary', disabled: state.busy }, T.issue), button(T.draft, () => openPdf('taxid', { ...buyer(), draft: true })), button(T.cancelForm, closeForm)))
+}
+
+function invoicesPane (order) {
+  if (!order.invoices.length && !order.can_invoice) return null
+  const places = ['buyer', ...(state.meta.drive ? ['drive'] : []), ...(state.meta.advisor ? ['advisor'] : [])]
+  const dayText = date => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date))
+  // The last copy in each place.
+  const copies = invoice => ['buyer', 'drive', 'advisor'].map(place => invoice.deliveries.findLast(({ destination }) => destination === place)).filter(Boolean).flatMap(({ destination, link, delivered_at: at }) => {
+    const text = `${T.copyDone[destination]}: ${shortDate(at)}`
+    return [' · ', isUrl(link) ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, text) : text]
+  })
+  const openForm = () => {
+    clearMessages()
+    state.form = { kind: 'taxid', tax_id: '', name: order.can_add_tax_id.name, address: order.can_add_tax_id.address.join('\n') }
+    render()
+    app.querySelector('[data-focus="form-tax_id"]')?.focus()
+  }
+  const ask = async (invoice, to) => {
+    if (!await act('resend', { id: crypto.randomUUID(), invoice_id: invoice.id, to })) return
+    state.notice = T.copyAsked
+    render()
+    later()
+  }
+  return [h('h3', {}, T.invoices),
+    order.can_invoice ? h('div', { class: 'actions' }, h('span', { class: 'muted' }, T.invoiceMissing), button(T.invoiceIssue, () => act('invoice').then(answer => answer && later()))) : null,
+    h('ul', { class: 'history invoices' }, order.invoices.map(invoice => h('li', {},
+      h('span', {}, h('strong', {}, invoice.number), ` · ${money(invoice.total_minor, order.currency)}`,
+        h('span', { class: 'muted small' }, [dayText(invoice.date), invoice.tax_id ? `${invoice.name} (${invoice.tax_id})` : null].filter(Boolean).join(' · '), copies(invoice))),
+      h('span', { class: `chip ${invoice.replaced_by ? 'chip-discarded' : invoice.refund ? 'chip-held' : 'chip-sent'}` }, invoice.replaced_by ? T.invoiceReplaced(invoice.replaced_by) : invoice.refund ? T.invoiceRefund : T.invoiceCurrent),
+      h('div', { class: 'actions' },
+        button(T.invoiceDownload, () => openPdf(`invoices/${invoice.id}`), '', { 'aria-label': `${T.invoiceDownload} ${invoice.number}` }),
+        places.map(place => button(T.copyTo[place], () => ask(invoice, place), '', { 'aria-label': `${T.copyTo[place]}: ${invoice.number}` })),
+        invoice.tax_id && !invoice.refund ? button(T.correct, null, '', { disabled: true, title: T.correctNote, 'aria-describedby': 'correct-note' }) : null)))),
+    order.invoices.some(invoice => invoice.tax_id && !invoice.refund) ? h('p', { class: 'muted small', id: 'correct-note' }, T.correctNote) : null,
+    order.can_add_tax_id ? (state.form?.kind === 'taxid' ? taxIdForm(order) : h('div', { class: 'actions' }, button(T.addTaxId, openForm))) : null]
+}
+
 function noticesPane (order) {
   if (!order.notices.length) return null
   return [h('h3', {}, T.notices), h('ul', { class: 'history' }, order.notices.map(notice => {
@@ -601,7 +705,7 @@ function noticesPane (order) {
     return h('li', {},
       h('span', {}, T.noticeNames[notice.event_type] ?? notice.event_type, h('span', { class: 'muted small' }, [dateText(notice.updated_at), error && error !== 'sending' ? reason(error.replace(/^(skipped|maybe_sent):/, '')) : null].filter(Boolean).join(' · '))),
       h('span', { class: `chip ${tone}` }, label),
-      notice.held ? button(doubt ? T.noticeAgain : T.noticeSend, () => (!doubt || confirm(T.noticeAgainConfirm)) && act('notice', { event_key: notice.event_key }).then(answer => answer && setTimeout(load, 2500))) : null)
+      notice.held ? button(doubt ? T.noticeAgain : T.noticeSend, () => (!doubt || confirm(T.noticeAgainConfirm)) && act('notice', { event_key: notice.event_key }).then(answer => answer && later())) : null)
   }))]
 }
 
@@ -624,6 +728,7 @@ function detailPane () {
     deliveryPane(order),
     shipment ? [h('h3', {}, T.shipment), h('dl', { class: 'fields' }, field(T.shippedOn, dateText(shipment.shipped_at)), field(T.carrier, shipment.carrier), field(T.shipment, shipment.tracking, isUrl(shipment.tracking) ? shipment.tracking : null))] : null,
     refundsPane(order),
+    invoicesPane(order),
     order.documents_sent_at !== undefined && order.payment_status !== 'pending'
       ? [h('h3', {}, T.documents), h('ul', { class: 'history' }, h('li', {}, h('span', {}, order.documents_sent_at ? `${T.documentsSent}: ${dateText(order.documents_sent_at)}` : T.documentsPending), button(order.documents_sent_at ? T.documentsUnmark : T.documentsMark, () => act('documents', { sent: !order.documents_sent_at }))))]
       : null,
@@ -722,12 +827,7 @@ async function exportCsv () {
       orders.push(...page.orders)
       cursor = page.cursor
     } while (cursor && orders.length < EXPORT_MAX)
-    const url = URL.createObjectURL(new Blob([globalThis.soleaOrdersCsv(orders, { lang, states: T.states })], { type: 'text/csv;charset=utf-8' }))
-    const link = h('a', { href: url, download: `${T.title.toLowerCase()}-${state.view}-${new Date().toLocaleDateString('sv-SE')}.csv` })
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    download(new Blob([globalThis.soleaOrdersCsv(orders, { lang, states: T.states })], { type: 'text/csv;charset=utf-8' }), `${T.title.toLowerCase()}-${state.view}-${new Date().toLocaleDateString('sv-SE')}.csv`)
   } catch (error) {
     state.busy = false
     state.notice = null

@@ -1,5 +1,7 @@
 import { escapeHtml } from '../../server/forms/render.ts'
 import type { Catalog, NoticeKind, OrderSnapshot } from '../types.ts'
+import { invoiceNumber } from './invoice-pdf.ts'
+import type { InvoiceData, InvoiceRow } from './invoice-pdf.ts'
 import { formatMoney } from './money.ts'
 import { regionName } from './regions.ts'
 import { buyerText, merchantText } from './notice-texts.ts'
@@ -117,6 +119,22 @@ export function buyerNotice (kind: NoticeKind, order: NoticeOrder, catalog: Cata
         : { rows: [[t.order, shortId(order.id)], ...amounts({ ...order, refund_amount_minor: 0 }, snapshot, language, t)] },
     ...(kind === 'refunded' ? [] : [{ rows: [[t.shipTo, order.address_line1 ? address(order) : null]] as Row[] }]),
     part('outro') ?? { text: t.reply }
+  ])
+}
+
+// Short: what matters is the document it carries.
+export function documentNotice (invoice: InvoiceRow, order: NoticeOrder, catalog: Catalog, site: string): RenderedNotice {
+  const data = JSON.parse(invoice.data_json) as InvoiceData
+  const language = snapshotOf(order).locale ?? catalog.defaultLocale
+  const t = buyerText(language)
+  // Also the negative full invoice, which for the buyer is a refund.
+  const [subject, intro] = t.document[data.totalMinor < 0 ? 'credit' : 'invoice']
+  const number = invoiceNumber(invoice, data)
+  return compose(`${subject} ${number} · ${site}`, [
+    { text: t.greeting(order.buyer_name ?? '') },
+    { text: intro },
+    { rows: [[t.number, number], [t.order, shortId(order.id)], [t.total, formatMoney(data.totalMinor, data.currency, data.minorUnit, language)]] },
+    { text: t.reply }
   ])
 }
 

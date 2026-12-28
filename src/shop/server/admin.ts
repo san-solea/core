@@ -3,11 +3,18 @@ import { authorize, isEditor } from '../../server/forms/admin.ts'
 import type { Manifest, WaitContext } from '../../server/types.ts'
 import type { Catalog, OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
 import { trackedItems } from './catalog.ts'
+import { readFiscalBuyer } from './fiscal-buyer.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase } from './http.ts'
+import { InvoiceError } from './invoice-data.ts'
+import { invoiceFilename, numberText, renderInvoicePdf } from './invoice-pdf.ts'
+import type { InvoiceRow } from './invoice-pdf.ts'
+import { deliveriesStatement, issueOrderInvoice, issuesInvoices, loadInvoice, replaceInvoice, replacedBy, requireInvoices, summaryStatement } from './invoices.ts'
+import type { InvoiceSummary } from './invoices.ts'
 import { PRODUCT_ID as UUID } from './limits.ts'
 import { reconcile } from './maintenance.ts'
 import { HELD, countDue, dispatchNotices, releaseHeld, releaseNotice, wakeNotices } from './notices.ts'
 import type { NoticeContext } from './notices.ts'
+import { invoiceNotice, noticeStatement } from './orders.ts'
 import { refundOrder, refundableLines } from './refunds.ts'
 import type { RefundItemRow, RefundRow } from './refunds.ts'
 import { regionName } from './regions.ts'
@@ -110,6 +117,8 @@ async function listOrders (db: D1Database, catalog: Catalog, env: ShopEnv, url: 
     held: { total: held.results[0].n, doubtful: held.results[0].doubtful ?? 0 },
     test: env.COMMERCE_ENV !== 'live',
     documents: catalog.documents,
+    drive: Boolean(catalog.invoices?.drive),
+    advisor: Boolean(catalog.invoices?.advisor),
     stock: catalog.products.some(product => product.stock !== undefined),
     minor_unit: catalog.minorUnit
   }
@@ -129,9 +138,39 @@ async function exportOrders (db: D1Database, url: URL) {
   return page(results.map(row => ({ ...row, administrative_area: regionName(row.country_code, row.administrative_area) })), limit)
 }
 
+const PAID_ONCE = ['paid', 'partially_refunded', 'refunded']
+
+// The documents of an order, which one is in force and what can still be done.
+function invoicing (catalog: Catalog, order: OrderRow, rows: InvoiceSummary[], deliveries: any[]) {
+  const text = (row: InvoiceSummary) => numberText(row.series, row.number, row.digits ?? undefined)
+  const invoice = rows.find(row => row.reference === 'order')
+  const own = issuesInvoices(catalog)
+  const credited = order.refund_amount_minor > 0 || rows.some(row => row.kind === 'credit_note')
+  return {
+    invoices: rows.map(row => {
+      const other = replacedBy(row, rows)
+      return {
+        id: row.id,
+        number: text(row),
+        // A negative full invoice is, for whoever looks, the document of a refund.
+        refund: row.total_minor < 0,
+        date: row.date,
+        total_minor: row.total_minor,
+        tax_id: row.tax_id,
+        name: row.name,
+        replaced_by: other ? text(other) : null,
+        deliveries: deliveries.filter(({ invoice_id: id }) => id === row.id).map(({ destination, link, delivered_at }) => ({ destination, link, delivered_at }))
+      }
+    }),
+    can_invoice: own && !invoice && PAID_ONCE.includes(order.payment_status),
+    // With the data already printed, to start the form with them.
+    can_add_tax_id: own && invoice && !invoice.tax_id && !replacedBy(invoice, rows) && !credited ? { name: invoice.name ?? '', address: JSON.parse(invoice.address ?? '[]') as string[] } : null
+  }
+}
+
 async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
   const one = (sql: string) => db.prepare(sql).bind(orderId)
-  const [orders, details, shipments, refunds, refundItems, outbox, documents] = await db.batch<any>([
+  const [orders, details, shipments, refunds, refundItems, outbox, documents, invoices, deliveries] = await db.batch<any>([
     one('SELECT * FROM orders WHERE id = ?'),
     one('SELECT * FROM order_delivery_details WHERE order_id = ?'),
     one('SELECT carrier, tracking, shipped_at FROM order_shipments WHERE order_id = ?'),
@@ -139,7 +178,9 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
     one('SELECT i.* FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = ?'),
     // By the range of its key, which starts with the order: the table has no index by order.
     db.prepare("SELECT event_key, event_type, status, attempts, next_attempt_at, last_error, updated_at FROM outbox WHERE event_key >= ?1 || ':' AND event_key < ?1 || ';' ORDER BY created_at, event_key").bind(orderId),
-    one('SELECT sent_at FROM order_documents WHERE order_id = ?')
+    one('SELECT sent_at FROM order_documents WHERE order_id = ?'),
+    summaryStatement(db, orderId),
+    deliveriesStatement(db, orderId)
   ])
   const order: OrderRow | undefined = orders.results[0]
   if (!order) throw new ShopError('order_not_found', 404)
@@ -170,6 +211,7 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
       refundable: refundableLines(snapshot, done),
       refunds: refundRows.map(refund => ({ ...refund, items: itemRows.filter(row => row.refund_id === refund.id).map(({ item, quantity, amount_minor }) => ({ item, quantity, amount_minor })) })),
       notices: outbox.results.map(({ next_attempt_at: next, ...row }: any) => ({ ...row, next_attempt_at: next === HELD ? null : next, held: row.status === 'pending' && next === HELD })),
+      ...invoicing(catalog, order, invoices.results, deliveries.results),
       documents_sent_at: catalog.documents ? documents.results[0]?.sent_at ?? null : undefined
     }
   }
@@ -257,7 +299,8 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
         INSERT INTO stock_reservations (order_id, product_id, quantity, status, expires_at, created_at, updated_at)
         SELECT ?1, value ->> 'id', value ->> 'quantity', 'committed', ?2, ?2, ?2 FROM json_each(?3) WHERE changes() > 0
         ON CONFLICT(order_id, product_id) DO UPDATE SET status = 'committed', quantity = excluded.quantity, updated_at = excluded.updated_at
-      `).bind(order.id, now, JSON.stringify(needed))
+      `).bind(order.id, now, JSON.stringify(needed)),
+      noticeStatement(db, order.id, invoiceNotice(order.id), now)
     ])
     if (moved.meta.changes) return
     const current = await db.prepare(`SELECT fulfillment_status = 'inventory_exception' AND payment_status IN ('paid', 'partially_refunded') AND ${NO_OPEN_REFUND} AS open, EXISTS (SELECT 1 FROM order_delivery_details WHERE order_id = orders.id AND address_line1 IS NOT NULL) AS addressed FROM orders WHERE id = ?`).bind(order.id).first<{ open: number, addressed: number }>()
@@ -300,9 +343,57 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
       : db.prepare('DELETE FROM order_documents WHERE order_id = ?').bind(order.id)).run()
   },
 
+  // The invoice of a sale that did not get one by itself: from before the shop issued them, or cancelled
+  // without being reviewed.
+  async invoice ({ db, catalog, order, now }) {
+    await issueOrderInvoice(db, requireInvoices(catalog), order.id, now)
+  },
+
+  // The buyer gives a tax ID after the purchase.
+  async taxid ({ db, catalog, order, body, now }) {
+    await replaceInvoice(db, requireInvoices(catalog), order.id, readFiscalBuyer(body), now)
+  },
+
+  // One more copy of a document already issued. `id` is of this request: two clicks are one copy.
+  async resend ({ db, catalog, order, body, now }) {
+    if (typeof body.id !== 'string' || !UUID.test(body.id) || !Number.isInteger(body.invoice_id) || !['buyer', 'drive', 'advisor'].includes(body.to)) throw new ShopError('invalid_body')
+    if (body.to !== 'buyer' && !catalog.invoices?.[body.to as 'drive' | 'advisor']) throw new ShopError('drive_not_configured', 409)
+    const [invoices, buyers] = await db.batch<any>([
+      db.prepare('SELECT 1 FROM invoices WHERE id = ? AND order_id = ?').bind(body.invoice_id, order.id),
+      db.prepare('SELECT 1 FROM order_delivery_details WHERE order_id = ? AND buyer_email IS NOT NULL').bind(order.id)
+    ])
+    if (!invoices.results.length) throw new ShopError('invoice_not_found', 404)
+    if (body.to === 'buyer' && !buyers.results.length) throw new ShopError('buyer_without_email', 409)
+    await db.prepare(`
+      INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
+      VALUES (?1, ?2, ?3, ?4, 'pending', 0, ?5, ?5, ?5)
+    `).bind(`${order.id}:invoice.${body.to}:${body.invoice_id}:${body.id.toLowerCase()}`, order.id, `invoice.${body.to}`, JSON.stringify({ invoiceId: body.invoice_id }), now).run()
+  },
+
   // One notice again: held, or one that may have arrived and somebody has checked that it did not.
   async notice ({ db, order, body, now }) {
     if (typeof body.event_key !== 'string' || !await releaseNotice(db, order.id, body.event_key, now)) throw new ShopError('notice_not_pending', 409)
+  }
+}
+
+// --- Documents ---
+
+const pdf = (row: InvoiceRow, catalog: Catalog) => new Response(renderInvoicePdf(row, catalog.invoices), {
+  headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${invoiceFilename(row)}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+})
+
+async function readInvoice (db: D1Database, catalog: Catalog, orderId: string, id: number): Promise<Response> {
+  const row = await loadInvoice(db, orderId, id)
+  if (!row) throw new ShopError('invoice_not_found', 404)
+  return pdf(row, catalog)
+}
+
+// What the document does not allow is an answer for whoever asks, not a failure.
+async function explained <T> (work: Promise<T>): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    throw error instanceof InvoiceError ? new ShopError(error.code, 409) : error
   }
 }
 
@@ -360,6 +451,8 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
     if (path === 'orders') return jsonResponse(await listOrders(db, catalog, env, url))
     if (path === 'export') return jsonResponse(await exportOrders(db, url))
     if (path === 'inventory') return jsonResponse(await listInventory(db, catalog))
+    const [, invoiced, invoiceId] = path.match(/^orders\/([0-9a-f-]{36})\/invoices\/(\d{1,12})$/) ?? []
+    if (invoiced) return readInvoice(db, catalog, invoiced, Number(invoiceId))
     if (orderId && !action) return jsonResponse(await orderDetail(db, catalog, orderId))
     throw new ShopError('not_found', 404)
   }
@@ -386,7 +479,9 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   else {
     const order = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<OrderRow>()
     if (!order) throw new ShopError('order_not_found', 404)
-    await ACTIONS[action]({ db, env, catalog, order, body, now })
+    // Seen before issuing it, without number.
+    if (action === 'taxid' && body.draft === true) return pdf(await explained(replaceInvoice(db, requireInvoices(catalog), orderId, readFiscalBuyer(body), now, true)), catalog)
+    await explained(ACTIONS[action]({ db, env, catalog, order, body, now }))
   }
   // The mail does not make whoever pressed wait; if this is cut, the cron sends it.
   site.ctx?.waitUntil(wakeNotices(notices, url.origin))

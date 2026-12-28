@@ -4,8 +4,10 @@ import { timingSafeEqual } from '../../server/forms/http.ts'
 import type { MailMessage, WaitContext } from '../../server/types.ts'
 import type { Catalog, NoticeKind, ShopEnv } from '../types.ts'
 import { ShopError, jsonResponse, methodNotAllowed } from './http.ts'
-import { buyerNotice, merchantNotice } from './notice-mail.ts'
+import { attachmentOf, deliveryStatement, documentOf, fileDocument, isFiling, isIssue, issueDocuments } from './invoice-copies.ts'
+import { buyerNotice, documentNotice, merchantNotice } from './notice-mail.ts'
 import type { NoticeOrder } from './notice-mail.ts'
+import { Hold, Skip } from './outcomes.ts'
 import { hmacSha256Hex } from './signature.ts'
 
 // The outbox: each notice is a row written together with what it tells, so it is never lost nor repeated.
@@ -25,9 +27,10 @@ interface OutboxRow {
   payload_json: string
   attempts: number
   claimed_at: number
+  created_at: number
 }
 
-export type Mailer = Pick<ReturnType<typeof createMailer>, 'resolve' | 'send'>
+export type Mailer = Pick<ReturnType<typeof createMailer>, 'resolve' | 'send' | 'driveAuthority' | 'gmail'>
 
 export interface NoticeContext {
   env: ShopEnv
@@ -39,11 +42,6 @@ export interface NoticeContext {
 
 const seconds = () => Math.floor(Date.now() / 1000)
 export const notifyTo = (env: ShopEnv): string[] => (env.COMMERCE_NOTIFY_TO ?? '').split(',').map(address => address.trim()).filter(validAddress)
-
-// Not to be sent: it ends here, with its reason.
-class Skip extends Error {}
-// Waits for a person: retrying alone would change nothing.
-class Hold extends Error {}
 
 const loadOrder = (db: D1Database, orderId: string) => db.prepare(`
   SELECT o.id, o.fulfillment_status, o.currency, o.amount_total_minor, o.refund_amount_minor, o.payment_intent_id, o.snapshot_json,
@@ -60,9 +58,11 @@ const ownRefund = async (db: D1Database, orderId: string, total: number) => (awa
 const externalRefund = async (db: D1Database, orderId: string, total: number) => total - ((await db.prepare("SELECT MAX(payload_json ->> 'refundAmountMinor') AS before FROM outbox WHERE event_key >= ?1 || ':payment.refund:' AND event_key < ?1 || ':payment.refund;' AND (payload_json ->> 'refundAmountMinor') < ?2").bind(orderId, total).first<{ before: number | null }>())?.before ?? 0)
 
 async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow): Promise<{ kind: string, message: MailMessage }> {
-  const buyer = Object.hasOwn(BUYER_EVENTS, row.event_type) ? BUYER_EVENTS[row.event_type] : null
+  const document = row.event_type === 'invoice.buyer' ? await documentOf(db, row) : null
+  const kind = Object.hasOwn(BUYER_EVENTS, row.event_type) ? BUYER_EVENTS[row.event_type] : null
+  const buyer = Boolean(kind || document)
   if (!buyer && !MERCHANT_EVENTS.includes(row.event_type)) throw new Hold('unsupported_event')
-  if (buyer ? !catalog.notices.buyer[buyer] : catalog.notices.merchant === 'none') throw new Skip('disabled')
+  if (!document && (kind ? !catalog.notices.buyer[kind] : catalog.notices.merchant === 'none')) throw new Skip('disabled')
   const order = await loadOrder(db, row.order_id)
   if (!order) throw new Skip('order_missing')
   const refundTotal: unknown = JSON.parse(row.payload_json).refundAmountMinor
@@ -79,7 +79,7 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
   const to = buyer && !test ? [order.buyer_email!] : shop
   if (!to.length) throw new Hold('notify_to_missing')
   const site = new URL(catalog.origin).hostname
-  const { subject, text, html } = buyer ? buyerNotice(buyer, order, catalog, site, refunded) : merchantNotice(row.event_type, order, catalog, site)
+  const { subject, text, html } = document ? documentNotice(document, order, catalog, site) : kind ? buyerNotice(kind, order, catalog, site, refunded) : merchantNotice(row.event_type, order, catalog, site)
   const replyTo = buyer ? shop[0] : catalog.notices.merchant === 'full' ? order.buyer_email : null
   return {
     kind: buyer ? 'commerce.buyer' : 'commerce.merchant',
@@ -91,15 +91,16 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
       ...(replyTo && validAddress(replyTo) ? { replyTo } : {}),
       subject: `${test ? '[Prueba] ' : ''}${subject}`.replace(/[\r\n]+/g, ' ').slice(0, 200),
       text,
-      html
+      html,
+      ...(document ? { attachments: [attachmentOf(document, catalog)] } : {})
     }
   }
 }
 
-const finish = (db: D1Database, row: OutboxRow, status: 'pending' | 'delivered', next: number, error: string | null, now: number) => db.prepare(`
+const finish = (db: D1Database, row: OutboxRow, status: 'pending' | 'delivered', next: number, error: string | null, now: number, extra: D1PreparedStatement[] = []) => db.batch([db.prepare(`
   UPDATE outbox SET status = ?, next_attempt_at = ?, last_error = ?, claimed_at = NULL, updated_at = ?
   WHERE event_key = ? AND status = 'processing' AND claimed_at = ? AND attempts = ?
-`).bind(status, next, error?.slice(0, 200) ?? null, now, row.event_key, row.claimed_at, row.attempts).run()
+`).bind(status, next, error?.slice(0, 200) ?? null, now, row.event_key, row.claimed_at, row.attempts), ...extra])
 
 const HOLD_CODES = ['mail_account_missing', 'delivery_disabled']
 const codeOf = (error: unknown) => String((error as { code?: unknown })?.code ?? (error as Error)?.message ?? 'unknown')
@@ -108,6 +109,16 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
   const { env, db } = context
   let sending = false
   try {
+    if (isIssue(row.event_type)) {
+      await issueDocuments(db, context.catalog, row, now())
+      await finish(db, row, 'delivered', now(), null, now())
+      return 'issued'
+    }
+    if (isFiling(row.event_type)) {
+      const link = await fileDocument(env, db, context.catalog, row, mailer)
+      await finish(db, row, 'delivered', now(), null, now(), [deliveryStatement(db, row, link, now())])
+      return 'filed'
+    }
     const { kind, message } = await buildMessage(context, row)
     const authority = await mailer.resolve(env, kind, { fallback: env.COMMERCE_NOTIFY_ACCOUNT })
     if (!authority) throw new Hold('mail_unconfigured')
@@ -123,7 +134,7 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
         sending = true
       }
     })
-    await finish(db, row, 'delivered', now(), null, now())
+    await finish(db, row, 'delivered', now(), null, now(), row.event_type === 'invoice.buyer' ? [deliveryStatement(db, row, null, now())] : [])
     return 'sent'
   } catch (error) {
     const code = codeOf(error)
@@ -164,7 +175,7 @@ export async function dispatchNotices (context: NoticeContext, { limit }: { limi
         SELECT event_key FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?1
         ORDER BY next_attempt_at, event_key LIMIT 1
       )
-      RETURNING event_key, order_id, event_type, payload_json, attempts, claimed_at
+      RETURNING event_key, order_id, event_type, payload_json, attempts, claimed_at, created_at
     `).bind(at).first<OutboxRow>()
     if (!row) break
     const result = await deliver(context, row, mailer, now)

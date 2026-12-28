@@ -52,6 +52,8 @@ export interface StoreRequest extends DriveContext {
 export interface ArchiveRequest extends DriveContext {
   account?: string
   path: string[]
+  // Folder where the path starts, by its ID. Without it, the top of the account's Drive.
+  root?: string
   name: string
   type: string
   bytes: Uint8Array
@@ -202,13 +204,13 @@ export function createDrive ({ fetch }: { fetch: Fetch }) {
 
   // Files one small document (an invoice PDF) under a folder path of the account's
   // own tree. Idempotent by name: an existing, untrashed file is reused.
-  async function archive ({ db, token, account, path, name, type, bytes, signal }: ArchiveRequest) {
+  async function archive ({ db, token, account, path, root, name, type, bytes, signal }: ArchiveRequest) {
     const headers = { authorization: `Bearer ${token}` }
-    let parent = 'root'
-    let key = 'Archive'
+    let parent = root || 'root'
+    let key = root ? `Archive/id:${root}` : 'Archive'
     for (const part of path) {
       key += `/${part}`
-      parent = await folder({ db, token, account, parent, name: part, path: key, signal })
+      parent = await folder({ db, token, account, parent, name: part, path: key, signal, root })
     }
     const q = `name = ${quote(name)} and ${quote(parent)} in parents and trashed = false`
     const found = await call(fetch, `${API}?${new URLSearchParams({ q, fields: 'files(id,webViewLink)', pageSize: '1', spaces: 'drive' })}`, { headers, signal }, 'drive_find')

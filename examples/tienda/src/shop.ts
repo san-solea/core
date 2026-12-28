@@ -6,7 +6,7 @@ const IVA = { mode: 'inclusive', ratePercent: 21 } as const
 
 export default defineShop({
   currency: 'eur',
-  version: '2026-12-27',
+  version: '2026-12-28',
   legalVersion: 'demo-1',
   returnPath: '/pedido/',
   // El mínimo de Stripe: en una demo interesa ver caducar los pagos.
@@ -21,6 +21,18 @@ export default defineShop({
     }
   },
   documents: true,
+  // Quien vende, sus series y sus textos son inventados: en una tienda real los decide su gestoría.
+  seller: { name: 'Cordel, tienda inventada', taxId: '00000000T', address: ['Calle Inventada 4', '30000 Ciudad (Provincia)'], email: 'hola@cordel.example' },
+  invoices: {
+    issuer: 'own',
+    series: { simplified: 'T', simplifiedCredit: 'RT', full: 'F', fullCredit: 'RF' },
+    itemLabel: '{name} ({sku})',
+    exemptNote: 'Operación exenta: texto de ejemplo, lo escribe la gestoría.',
+    footer: 'Factura de ejemplo, sin ningún valor. Los datos son inventados y no se ha vendido nada.',
+    logo: 'public/icon.svg',
+    qr: true,
+    drive: 'Facturas de Cordel (demo)'
+  },
   destinations: {
     ES: {
       tax: IVA,

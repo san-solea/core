@@ -56,6 +56,41 @@ export interface NoticesConfig {
   texts?: Partial<Record<NoticeKind, { subject?: Record<string, string>, intro?: Record<string, NoticeText>, outro?: Record<string, NoticeText> }>>
 }
 
+export interface Seller { name: string, taxId: string, address: string[], email?: string, phone?: string }
+
+// Vectors made by the build; the Worker only places them.
+export interface InvoiceBranding {
+  logo?: { width: number, height: number, ops: string }
+  qr?: { text: string, modules: string[] }
+}
+
+// A folder of Drive by its name, which the shop creates, or by its ID.
+export type DriveFolder = { name: string } | { id: string }
+export type InvoiceSeries = Record<'simplified' | 'simplifiedCredit' | 'full' | 'fullCredit', string>
+
+// Only in the shops whose invoices are issued by the engine (`issuer: 'own'`).
+export interface InvoicesConfig extends InvoiceBranding {
+  language: string
+  timezone: string
+  series: InvoiceSeries
+  // The number starts again each year, and the year is part of the series.
+  yearly: boolean
+  digits: number
+  start: number
+  itemLabel: string
+  shippingLabel?: string
+  // Absent, the engine's own text; null, none.
+  paymentText?: string | null
+  exemptNote?: string
+  footer?: string
+  // Names of the countries it sells to, in the language of the invoices.
+  countries: Record<string, string>
+  // Which ones the buyer receives by mail: all, only the ones with a tax ID, or none.
+  buyer: 'always' | 'full' | 'never'
+  drive?: DriveFolder
+  advisor?: DriveFolder
+}
+
 export interface CatalogProduct {
   id: string
   sku: string
@@ -96,6 +131,8 @@ export interface Catalog {
   notices: NoticesConfig
   // The panel lets mark the orders whose documents were sent by hand.
   documents: boolean
+  seller?: Seller
+  invoices?: InvoicesConfig
   products: CatalogProduct[]
 }
 
@@ -180,6 +217,9 @@ export interface OrderSnapshot extends PricedSnapshot {
   idempotencyKey: string
   locale?: string
   terms?: { version: string, acceptedAt: number }
+  // Sold while the engine issues the invoices. One sold before never gets an invoice by itself: it may have
+  // one from another program.
+  invoicing?: 'own'
   sessionExpiresAt: number
   totals: Totals
 }

@@ -54,6 +54,51 @@ export interface NoticesDefinition {
   texts?: { [kind in 'paid' | 'shipped' | 'refunded']?: { subject?: NoticeTextDefinition, intro?: NoticeTextDefinition, outro?: NoticeTextDefinition } }
 }
 
+// Who sells, as it is printed on the documents.
+export interface SellerDefinition {
+  name: string
+  taxId: string
+  // From one to four lines.
+  address: string[]
+  email?: string
+  phone?: string
+}
+
+// By its name, and the shop creates it in the Drive of the account of /admin/mail/; or by its ID, if that
+// account already lets the shop in.
+export type DriveFolderDefinition = string | { id: string }
+
+export interface InvoicesDefinition {
+  // `own`: the engine issues them. `none` (by default): the shop has another program and exports the orders.
+  issuer?: 'own' | 'none'
+  // Beginning of the number of each kind. All of them different; the accountant of the shop decides them.
+  // `full`: with the tax ID of the buyer. `…Credit`: the ones that correct them after a refund.
+  series?: { simplified: string, simplifiedCredit: string, full: string, fullCredit: string }
+  // With the year in the series, from 1 each January. On unless `false`.
+  yearly?: boolean
+  digits?: number
+  // First number of each series, for a shop that already had some issued.
+  start?: number
+  language?: 'es' | 'en'
+  timezone?: string
+  // Text of each line: {name}, {sku} and {code}.
+  itemLabel?: string
+  shippingLabel?: string
+  // `false` to print none.
+  paymentText?: string | false
+  // Printed when something in it is exempt. The accountant writes it.
+  exemptNote?: string
+  footer?: string
+  // Path of an SVG of the project, and `true` for a QR of the shop's address, or an https one.
+  logo?: string
+  qr?: boolean | string
+  // Which ones the buyer receives by mail: `always`, `full` (only with a tax ID) or `never`.
+  buyer?: 'always' | 'full' | 'never'
+  // Copies in Drive: the shop's folder and another one, for whoever keeps the books.
+  drive?: DriveFolderDefinition
+  advisor?: DriveFolderDefinition
+}
+
 export interface ShopDefinition {
   currency: string
   // Changes with every change of rates or taxes: whoever is buying sees the new total before paying.
@@ -76,6 +121,8 @@ export interface ShopDefinition {
   notices?: NoticesDefinition
   // A mark in the panel for the orders whose invoice or papers are sent by hand.
   documents?: boolean
+  seller?: SellerDefinition
+  invoices?: InvoicesDefinition
   // Folder of the product files.
   products?: string
 }

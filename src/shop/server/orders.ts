@@ -22,7 +22,7 @@ const STARTS_WITH_ANY = 'EXISTS (SELECT 1 FROM json_each(?) AS prefix WHERE subs
 const OWN_REFUND = "EXISTS (SELECT 1 FROM refunds WHERE refunds.order_id = orders.id AND refunds.status <> 'failed' AND refunds.refunded_before_minor + refunds.amount_minor = ?3)"
 const HAS_BUYER_EMAIL = 'EXISTS (SELECT 1 FROM order_delivery_details AS details WHERE details.order_id = orders.id AND details.buyer_email IS NOT NULL)'
 
-interface Notice {
+export interface Notice {
   key: string
   type: string
   // Condition over `orders` for the notice to exist, and its parameters.
@@ -31,13 +31,20 @@ interface Notice {
 }
 
 // A pending notice for the shop or the buyer. Its key is unique, so repeating an event never repeats it.
-function noticeStatement (db: D1Database, orderId: string, notice: Notice, now: number, guard: string, guardArgs: unknown[]): D1PreparedStatement {
+export function noticeStatement (db: D1Database, orderId: string, notice: Notice, now: number, guard = '', guardArgs: unknown[] = []): D1PreparedStatement {
   return db.prepare(`
     INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
     SELECT ?, id, ?, ?, 'pending', 0, ?, ?, ?
     FROM orders WHERE id = ? AND ${notice.when}${guard}
   `).bind(notice.key, notice.type, JSON.stringify({ eventKey: notice.key, orderId, eventType: notice.type }), now, now, now, orderId, ...(notice.args ?? []), ...guardArgs)
 }
+
+// The invoice of a sale the engine invoices, once nothing is left to review in it.
+export const invoiceNotice = (orderId: string): Notice => ({
+  key: `${orderId}:invoice.issue`,
+  type: 'invoice.issue',
+  when: "payment_status IN ('paid', 'partially_refunded') AND fulfillment_status = 'ready' AND snapshot_json ->> '$.invoicing' = 'own'"
+})
 
 const inventoryNotice = (orderId: string): Notice => ({
   key: `${orderId}:payment.inventory_exception`,
@@ -176,6 +183,7 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
         AND EXISTS (SELECT 1 FROM orders WHERE id = stock_reservations.order_id AND payment_status = 'paid' AND fulfillment_status = 'ready')${guard}
     `).bind(now, order.id, ...guardArgs))
     notice({ key: `${order.id}:payment.paid`, type: 'payment.paid', when: "payment_status = 'paid' AND fulfillment_status = 'ready'" })
+    if (snapshot.invoicing === 'own') notice(invoiceNotice(order.id))
     // Once their address is known, which may come in a later event.
     notice({ key: `${order.id}:buyer.confirmation`, type: 'buyer.confirmation', when: `payment_status = 'paid' AND ${HAS_BUYER_EMAIL}` })
   } else if (target.state === 'pending' && sessionId) {
@@ -211,6 +219,13 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
       SELECT ?1, id, 'buyer.refund', json_object('eventKey', ?1, 'orderId', id, 'eventType', 'buyer.refund', 'refundAmountMinor', refund_amount_minor), 'pending', 0, ?2, ?2, ?2
       FROM orders WHERE id = ?3 AND refund_amount_minor = ?4 AND ${HAS_BUYER_EMAIL}${guard.replace('?', '?5')}
     `).bind(`${order.id}:buyer.refund:${refundAmount}`, now, order.id, refundAmount, ...guardArgs))
+    // The credit note, if the engine invoices this sale or already did.
+    statements.push(db.prepare(`
+      INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
+      SELECT ?1, id, 'invoice.credit', json_object('refundAmountMinor', refund_amount_minor), 'pending', 0, ?2, ?2, ?2
+      FROM orders WHERE id = ?3 AND refund_amount_minor = ?4
+        AND (snapshot_json ->> '$.invoicing' = 'own' OR EXISTS (SELECT 1 FROM invoices WHERE order_id = orders.id AND reference = 'order'))${guard.replace('?', '?5')}
+    `).bind(`${order.id}:invoice.credit:${refundAmount}`, now, order.id, refundAmount, ...guardArgs))
     // A full refund cancels an order not shipped yet and gives its units back; a shipped one keeps them.
     statements.push(db.prepare(`
       UPDATE stock_reservations SET status = 'released', updated_at = ?

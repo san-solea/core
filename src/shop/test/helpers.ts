@@ -63,7 +63,7 @@ export async function resetDatabase (): Promise<D1Database> {
   const db = bindings.COMMERCE_DB
   const { results } = await db.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND type IN ('table', 'trigger')").all<{ type: string, name: string }>()
   // Children first: the tables reference `orders`.
-  const order = (name: string) => ['refunds', 'orders', 'commerce_idempotency', 'inventory'].indexOf(name)
+  const order = (name: string) => ['invoices', 'outbox', 'refunds', 'orders', 'commerce_idempotency', 'inventory'].indexOf(name)
   for (const { name } of results.filter(row => row.type === 'trigger')) await db.exec(`DROP TRIGGER IF EXISTS "${name}"`)
   for (const { name } of results.filter(row => row.type === 'table').sort((a, b) => order(a.name) - order(b.name))) await db.exec(`DROP TABLE IF EXISTS "${name}"`)
   await applyD1Migrations(db, bindings.SHOP_MIGRATIONS, 'sansolea_shop_migrations')

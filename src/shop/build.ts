@@ -3,14 +3,17 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
-import type { NoticeTextDefinition, NoticesDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition } from './index.ts'
+import type { DriveFolderDefinition, InvoicesDefinition, NoticeTextDefinition, NoticesDefinition, SellerDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition } from './index.ts'
 import { assertCatalog } from './server/catalog.ts'
 import { escapeHtml } from '../server/forms/render.ts'
 import { LOCALES } from './server/messages.ts'
+import { encodeQr } from './qr.ts'
+import { svgToPdf } from './svg-pdf.ts'
 import { MAX_ORDER_MINOR, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './server/limits.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './server/stripe.ts'
+import { TIME_ZONES } from './server/time-zones.ts'
 import { POSTAL_CODE_FORMATS, assertTotalsPolicy } from './server/totals.ts'
-import type { Catalog, CatalogProduct, CheckoutField, DestinationRule, NoticeKind, NoticeText, NoticesConfig, PostalZone, ShippingRule, TaxRule } from './types.ts'
+import type { Catalog, CatalogProduct, CheckoutField, DestinationRule, DriveFolder, InvoiceBranding, InvoiceSeries, InvoicesConfig, NoticeKind, NoticeText, NoticesConfig, PostalZone, Seller, ShippingRule, TaxRule } from './types.ts'
 
 // Turns `src/shop.ts` and the product files into the catalog the Worker carries. It runs in the build, so a
 // mistake stops the publication and says where it is; the Worker receives only checked data.
@@ -20,6 +23,8 @@ export interface ShopSource {
   products: Array<{ file: string, data: unknown }>
   origin: string
   defaultLocale: string
+  // Folder of the project, for the logo of the invoices.
+  root?: string
 }
 
 const FIELDS = ['id', 'sku', 'code', 'name', 'price', 'weightGrams', 'dimensionsCm', 'active', 'quoteOnly', 'stock', 'tax']
@@ -183,9 +188,91 @@ function notices (value: NoticesDefinition | undefined, where: string): NoticesC
   }
 }
 
-const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'destinations', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'products']
+const text = (value: unknown, max: number, where: string): string => typeof value === 'string' && value.trim() && value.length <= max && !/[\p{Cc}]/u.test(value) ? value.trim() : fail(where, `es un texto de hasta ${max} letras, en una línea`)
 
-export function compileShop ({ shop, products: files, origin, defaultLocale }: ShopSource): Catalog {
+function sellerOf (value: SellerDefinition | undefined, where: string): Seller | undefined {
+  if (value === undefined) return undefined
+  keys(value, ['name', 'taxId', 'address', 'email', 'phone'], where)
+  if (!Array.isArray(value.address) || !value.address.length || value.address.length > 4) fail(`${where}.address`, 'es una lista de una a cuatro líneas')
+  return {
+    name: text(value.name, 120, `${where}.name`),
+    taxId: text(value.taxId, 40, `${where}.taxId`),
+    address: value.address.map((line, index) => text(line, 120, `${where}.address[${index}]`)),
+    ...(value.email === undefined ? {} : { email: text(value.email, 120, `${where}.email`) }),
+    ...(value.phone === undefined ? {} : { phone: text(value.phone, 40, `${where}.phone`) })
+  }
+}
+
+const SERIES: Array<keyof InvoiceSeries> = ['simplified', 'simplifiedCredit', 'full', 'fullCredit']
+
+function folder (value: DriveFolderDefinition | undefined, where: string): DriveFolder | undefined {
+  if (value === undefined) return undefined
+  if (typeof value === 'string') return { name: text(value, 80, where) }
+  keys(value, ['id'], where)
+  return typeof value.id === 'string' && /^[\w-]{10,100}$/.test(value.id) ? { id: value.id } : fail(`${where}.id`, 'es el identificador que sale al final de la dirección de la carpeta')
+}
+
+function branding (value: InvoicesDefinition, origin: string, root: string, where: string): InvoiceBranding {
+  const result: InvoiceBranding = {}
+  if (value.logo !== undefined) {
+    const file = typeof value.logo === 'string' && /\.svg$/i.test(value.logo) ? resolve(root, value.logo) : fail(`${where}.logo`, 'es la ruta de un SVG del proyecto')
+    if (relative(root, file).startsWith('..') || !existsSync(file)) fail(`${where}.logo`, `no existe «${value.logo}»`)
+    try {
+      result.logo = svgToPdf(readFileSync(file, 'utf8'))
+    } catch (error) {
+      fail(`${where}.logo`, `ese SVG no se puede imprimir (${(error as Error).message}): solo formas y colores planos, sin texto, clases, degradados ni transparencias`)
+    }
+  }
+  if (value.qr) {
+    const address = value.qr === true ? origin : value.qr
+    if (typeof address !== 'string' || !/^https:\/\/[^\s]{1,200}$/.test(address)) return fail(`${where}.qr`, 'es true o una dirección https')
+    result.qr = { text: address, modules: encodeQr(address).map(row => row.map(dark => dark ? '1' : '0').join('')) }
+  }
+  return result
+}
+
+// Only what the project says: neither the series nor the notes about taxes have a value of the engine.
+function invoicesOf (value: InvoicesDefinition | undefined, { countries, origin, root }: { countries: string[], origin: string, root: string }, where: string): InvoicesConfig | undefined {
+  const source = keys(value ?? {}, ['issuer', 'series', 'yearly', 'digits', 'start', 'language', 'timezone', 'itemLabel', 'shippingLabel', 'paymentText', 'exemptNote', 'footer', 'logo', 'qr', 'buyer', 'drive', 'advisor'], where) as InvoicesDefinition
+  if (!['own', 'none', undefined].includes(source.issuer)) fail(`${where}.issuer`, 'es own (las emite la tienda) o none (se hacen con otro programa)')
+  if (source.issuer !== 'own') return undefined
+  const series = keys(source.series, SERIES, `${where}.series`) as InvoiceSeries
+  for (const kind of SERIES) if (typeof series[kind] !== 'string' || !/^[A-Za-z0-9]{1,12}$/.test(series[kind])) fail(`${where}.series.${kind}`, 'falta o no vale: de 1 a 12 letras y cifras')
+  if (new Set(SERIES.map(kind => series[kind].toUpperCase())).size !== SERIES.length) fail(`${where}.series`, 'cada clase lleva la suya: hay dos iguales')
+  if (source.yearly !== undefined && typeof source.yearly !== 'boolean') fail(`${where}.yearly`, 'es true o false')
+  const { digits = 4, start = 1, language = 'es', timezone = 'Europe/Madrid', buyer = 'always' } = source
+  if (!Number.isInteger(digits) || digits < 1 || digits > 8) fail(`${where}.digits`, 'entre 1 y 8')
+  if (!Number.isInteger(start) || start < 1 || start > 999_999_999) fail(`${where}.start`, 'es un número entero, de 1 en adelante')
+  if (!['es', 'en'].includes(language)) fail(`${where}.language`, 'es es o en')
+  if (!TIME_ZONES.includes(timezone)) fail(`${where}.timezone`, `admite ${TIME_ZONES.join(', ')}`)
+  if (!['always', 'full', 'never'].includes(buyer)) fail(`${where}.buyer`, 'es always, full o never')
+  const names = new Intl.DisplayNames([language], { type: 'region' })
+  const drive = folder(source.drive, `${where}.drive`)
+  const advisor = folder(source.advisor, `${where}.advisor`)
+  if (drive && JSON.stringify(drive) === JSON.stringify(advisor)) fail(`${where}.advisor`, 'es la misma carpeta que drive')
+  return {
+    language,
+    timezone,
+    series: Object.fromEntries(SERIES.map(kind => [kind, series[kind]])) as InvoiceSeries,
+    yearly: source.yearly !== false,
+    digits,
+    start,
+    itemLabel: source.itemLabel === undefined ? '{name}' : text(source.itemLabel, 120, `${where}.itemLabel`),
+    ...(source.shippingLabel === undefined ? {} : { shippingLabel: text(source.shippingLabel, 60, `${where}.shippingLabel`) }),
+    ...(source.paymentText === undefined ? {} : { paymentText: source.paymentText === false ? null : text(source.paymentText, 120, `${where}.paymentText`) }),
+    ...(source.exemptNote === undefined ? {} : { exemptNote: text(source.exemptNote, 300, `${where}.exemptNote`) }),
+    ...(source.footer === undefined ? {} : { footer: text(source.footer, 600, `${where}.footer`) }),
+    countries: Object.fromEntries(countries.map(country => [country, names.of(country)!])),
+    buyer,
+    ...(drive ? { drive } : {}),
+    ...(advisor ? { advisor } : {}),
+    ...branding(source, origin, root, where)
+  }
+}
+
+const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'destinations', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'seller', 'invoices', 'products']
+
+export function compileShop ({ shop, products: files, origin, defaultLocale, root = '.' }: ShopSource): Catalog {
   const at = (field: string) => `src/shop.ts: ${field}`
   keys(shop, SHOP_KEYS, 'src/shop.ts')
   if (typeof shop.currency !== 'string' || !/^[a-z]{3}$/.test(shop.currency)) fail(at('currency'), "es el código de la moneda en minúsculas ('eur')")
@@ -244,6 +331,10 @@ export function compileShop ({ shop, products: files, origin, defaultLocale }: S
   const totalsPolicy = { schemaVersion: 2 as const, version: shop.version, currency: shop.currency, minorUnit, destinations }
   try { assertTotalsPolicy(totalsPolicy) } catch { fail(at('destinations'), 'hay una regla que no se puede calcular') }
 
+  const seller = sellerOf(shop.seller, at('seller'))
+  const invoices = invoicesOf(shop.invoices, { countries: Object.keys(destinations), origin, root }, at('invoices'))
+  if (invoices && !seller) fail(at('seller'), 'falta: es quien firma las facturas')
+
   const products = compiled.map(entry => entry.product).sort((a, b) => a.id < b.id ? -1 : 1)
   const tracked = products.filter(product => product.active && product.stock !== undefined).length
   const content = {
@@ -266,6 +357,8 @@ export function compileShop ({ shop, products: files, origin, defaultLocale }: S
     },
     notices: notices(shop.notices, at('notices')),
     documents: shop.documents === true,
+    ...(seller ? { seller } : {}),
+    ...(invoices ? { invoices } : {}),
     products
   }
   return assertCatalog({ ...content, release: createHash('sha256').update(JSON.stringify(content)).digest('hex') })
@@ -313,5 +406,6 @@ export async function loadShop (root: string, file: string, options: { origin: s
   const dir = resolve(root, shop.products ?? 'src/content/products')
   const files = productFiles(dir)
   const products = files.map(path => ({ file: relative(root, path), data: frontMatter(path, relative(root, path)) }))
-  return { catalog: compileShop({ shop, products, ...options }), files: [source, dir, ...files] }
+  const logo = typeof shop.invoices?.logo === 'string' ? [resolve(root, shop.invoices.logo)] : []
+  return { catalog: compileShop({ shop, products, root, ...options }), files: [source, dir, ...files, ...logo] }
 }

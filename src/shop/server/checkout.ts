@@ -65,6 +65,7 @@ function newSnapshot (catalog: Catalog, body: CheckoutRequest, key: string, now:
     ...(body.locale ? { locale: body.locale } : {}),
     // Proof of acceptance: which conditions and when.
     ...(checkout.termsRequired ? { terms: { version: checkout.legalVersion, acceptedAt: now } } : {}),
+    ...(catalog.invoices ? { invoicing: 'own' as const } : {}),
     // Fixed here, so a retry sends Stripe the same request.
     sessionExpiresAt: now + Math.min(checkout.sessionSeconds + SESSION_GRACE_SECONDS, SESSION_MAX_SECONDS - 60)
   }

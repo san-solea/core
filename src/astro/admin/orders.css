@@ -9,12 +9,12 @@
 .detail-pane .actions + .fields { margin-top: 12px; }
 .num, .data-table td.num, .data-table th.num { text-align: end; font-variant-numeric: tabular-nums; }
 .data-table .col-items { min-width: 200px; max-width: 420px; }
-.next-step { margin-top: 12px; padding: 12px; border: 1px solid hsl(var(--sui-border-color-3-hsl)); border-radius: 6px; background: hsl(var(--sui-background-color-2-hsl)); }
+.next-step, .detail-pane .boxed { margin-top: 12px; padding: 12px; border: 1px solid hsl(var(--sui-border-color-3-hsl)); border-radius: 6px; background: hsl(var(--sui-background-color-2-hsl)); }
 .next-step .actions:first-child { margin-top: 0; }
 .next-step form { margin-top: 12px; }
-.next-step label { font-size: var(--sui-font-size-small); }
-.next-step form > :is(.editor-grid, p, .actions) { margin-top: 10px; }
-.next-step label > :is(.input, .select) { margin-top: 4px; }
+.detail-pane form label { font-size: var(--sui-font-size-small); }
+.detail-pane form > :is(.editor-grid, p, .actions) { margin-top: 10px; }
+.detail-pane form label > :is(.input, .select) { margin-top: 4px; }
 .lines { width: 100%; border-collapse: collapse; }
 .lines td, .lines th { padding: 6px 0; text-align: start; vertical-align: top; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); font-weight: 400; }
 .lines td + td, .lines th + td { padding-inline-start: 12px; }
@@ -31,6 +31,7 @@
 .stock-page .data-table tbody tr { cursor: default; }
 .stock-page .stock-edit { display: flex; gap: 8px; }
 .stock-page .stock-edit .input { width: 88px; }
+.invoices .actions { flex: 1 1 100%; margin-top: 4px; }
 .lines .button, .history .button { flex: none; }
 
 @media (max-width: 899px) {

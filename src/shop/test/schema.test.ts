@@ -14,7 +14,7 @@ describe('shop schema', () => {
     const own = Object.fromEntries((await rows("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'sansolea_shop_migrations'")).map(row => [`${row.type} ${row.name}`, normal(row.sql)]))
     const expected = Object.fromEntries(reference.schema.map(([type, name, , sql]) => [`${type} ${name}`, normal(sql)]))
     const added = Object.keys(own).filter(name => !(name in expected))
-    assert.deepEqual(added.sort(), ['index orders_newest', 'index refunds_by_order', 'index refunds_one_open', 'table order_shipments', 'table refund_items', 'table refunds'])
+    assert.deepEqual(added.sort(), ['index invoice_deliveries_by_invoice', 'index orders_newest', 'index refunds_by_order', 'index refunds_one_open', 'table invoice_deliveries', 'table order_shipments', 'table refund_items', 'table refunds'])
     assert.deepEqual(Object.fromEntries(Object.entries(own).filter(([name]) => name in expected)), expected)
     assert.deepEqual((await rows('SELECT operation FROM commerce_operation_cursors ORDER BY operation')).map(row => row.operation), reference.cursors)
   })
