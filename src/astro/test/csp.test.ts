@@ -79,3 +79,13 @@ test('refuses what a <meta> cannot carry', () => {
   assert.throws(() => checkCsp({ 'script-src-elem': ['https://a.test'] }), /usa «script-src»/)
   assert.throws(() => checkCsp({ 'frame-src': 'https://a.test' as unknown as string[] }), /lista de orígenes/)
 })
+
+test('CSP allows the hosts used by message forms and by the WhatsApp redirect only where needed', () => {
+  const { read, warnings } = build({
+    'index.html': page('', '<form method="get" action="https://wa.me/12025550123" data-solea-message></form><form method="get" action="https://t.me/solea_ci" data-solea-message></form>'),
+    'fr/index.html': page('', '<form method="get" action="https://wa.me.example/12025550123" data-solea-message></form>')
+  })
+  assert.match(read('index.html'), /form-action 'self' https:\/\/wa.me https:\/\/api.whatsapp.com https:\/\/web.whatsapp.com https:\/\/www.whatsapp.com https:\/\/t.me"/)
+  assert.match(read('fr/index.html'), /form-action 'self'"/)
+  assert.match(warnings.join(' '), /wa.me.example \(form-action\)/)
+})

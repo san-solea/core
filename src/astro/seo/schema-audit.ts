@@ -177,6 +177,16 @@ function parseBlocks (page: PageInfo, issue: (issue: Issue) => void): Parsed {
   return { page, roots, nodes, hung, reviewed, variants }
 }
 
+// The homepage's organization profiles are also published in llms.txt.
+export function siteProfiles (page: PageInfo, origin: string): string[] {
+  const { roots } = parseBlocks(page, () => {})
+  const profiles = roots.filter(node => is(node, 'Organization')).flatMap(node => list(node.sameAs).flatMap(value => {
+    const url = typeof value === 'string' ? URL.parse(value) : null
+    return url && ['https:', 'http:'].includes(url.protocol) && url.origin !== origin ? [url.href] : []
+  }))
+  return [...new Set(profiles)]
+}
+
 function auditPage ({ page, roots, nodes, hung, reviewed, variants }: Parsed, site: Site, issue: (issue: Issue) => void): void {
   const text = plain(page.text)
   const prices = amounts(page.text)

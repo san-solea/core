@@ -3,6 +3,8 @@
   "name": "acceso",
   "main": "worker.ts",
   "compatibility_date": "2026-12-08",
+  // Dominio propio: Google solo verifica la marca si la dirección de vuelta es de un dominio de la agencia.
+  "routes": [{ "pattern": "acceso.seacomoseo.com", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false,
   // Sin el registro de cada petición: guardaría la dirección, con el código de un solo uso de Google.

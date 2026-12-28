@@ -1,7 +1,8 @@
 import { pageLookup } from './audit.ts'
-import { canonicalUrl } from './html.ts'
+import { canonicalUrl, decodePath } from './html.ts'
 import type { PageInfo } from './html.ts'
 import { isContent } from './links.ts'
+import { siteProfiles } from './schema-audit.ts'
 
 const escapeXml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
@@ -50,6 +51,8 @@ export interface LlmsOptions {
   // the rest go under `home`.
   sections?: Record<string, string>
   home?: string
+  // Additional paths for legal documents, including their language variants.
+  legalPaths?: string[]
 }
 
 // llms.txt: a Markdown map of the site for language models (llmstxt.org).
@@ -58,14 +61,37 @@ export function llms (pages: PageInfo[], origin: string, options: LlmsOptions = 
   const home = entries.find(entry => new URL(entry.url).pathname === '/')?.page
   const name = options.name ?? home?.siteName ?? new URL(origin).host
   const summary = options.summary ?? home?.description
+  const paths = new Set(['/aviso-legal', '/privacidad', '/cookies', ...(options.legalPaths ?? [])]
+    .map(path => decodePath(path).replace(/(?:\.html)?\/*$/, '')))
+  const isLegal = (page: PageInfo): boolean => paths.has(page.path.replace(/\/+$/, ''))
+  const isUtility = (page: PageInfo): boolean =>
+    /^\/(?:404|buscar|buscador|search|mapa|mapa-del-sitio|sitemap)(?:\.html)?\/?$/.test(page.path) ||
+    /^\/admin(?:\/|$)/.test(page.path)
+  const line = (url: string, page: PageInfo): string =>
+    `- [${(page.ogTitle ?? page.title ?? url).replaceAll(/[[\]]/g, '')}](${url})${page.description ? `: ${page.description.replaceAll('\n', ' ')}` : ''}`
   const groups = new Map<string, string[]>()
   for (const { url, page } of entries) {
+    if (isLegal(page) || isUtility(page)) continue
     const segment = new URL(url).pathname.split('/')[1] ?? ''
     const known = segment && options.sections && Object.hasOwn(options.sections, segment)
     const heading = known ? options.sections![segment]! : options.home ?? 'Páginas'
-    const line = `- [${(page.ogTitle ?? page.title ?? url).replaceAll(/[[\]]/g, '')}](${url})${page.description ? `: ${page.description.replaceAll('\n', ' ')}` : ''}`
-    groups.set(heading, [...(groups.get(heading) ?? []), line])
+    const lines = groups.get(heading) ?? []
+    lines.push(line(url, page))
+    groups.set(heading, lines)
+  }
+  const legal = new Map<string, PageInfo>()
+  const find = pageLookup(pages)
+  for (const page of pages) {
+    if (!isLegal(page) || isUtility(page)) continue
+    const url = canonicalUrl(page, origin) ?? new URL(page.path, origin)
+    if (url.origin === origin && find(decodePath(url.pathname)) === page) legal.set(url.href, page)
   }
   const sections = [...groups].map(([heading, lines]) => `## ${heading}\n\n${lines.join('\n')}`)
+  if (legal.size) {
+    const lines = [...legal].sort(([a], [b]) => a.localeCompare(b)).map(([url, page]) => line(url, page))
+    sections.push(`## Legales\n\n${lines.join('\n')}`)
+  }
+  const profiles = home ? siteProfiles(home, origin) : []
+  if (profiles.length) sections.push(`## Perfiles sociales\n\n${profiles.map(url => `- [${new URL(url).hostname}](${url})`).join('\n')}`)
   return `# ${name}\n\n${summary ? `> ${summary}\n\n` : ''}${sections.join('\n\n')}\n`
 }

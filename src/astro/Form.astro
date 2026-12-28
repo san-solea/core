@@ -93,6 +93,7 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
     <input type="checkbox" data-consent required />
     <span><slot name="consent">{labels.consent}</slot></span>
   </label>
+  <slot name="consentAfter" />
   <button type="submit" class="sform__submit"><slot>{labels.send}</slot></button>
   <div class="sform__status" data-status role="status" aria-live="polite" hidden></div>
 </form>

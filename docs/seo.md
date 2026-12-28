@@ -10,22 +10,27 @@ En `public/_redirects` escribe cada dirección antigua una vez, con o sin barra 
 
 No pongas en `public/` el archivo `google….html` de Search Console: Workers lo redirige y la verificación puede fallar. Usa el registro DNS o la etiqueta meta.
 
-Decide la indexación de legales por sitio. Conserva rutas existentes o redirígelas y comprueba destino, parámetros y ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
+Conserva las rutas existentes o redirígelas y comprueba el destino, los parámetros y la ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
 
 ## Qué se indexa y qué se enlaza
 
-- **Buscador interno:** no va de serie. Añádelo solo si el cliente lo pide o si hay mucho que buscar: a partir de unas 30 páginas de contenido, o un catálogo. Nunca en una landing o una web de pocas páginas.
-- **Mapa del sitio en HTML:** no, si el menú y el pie ya enlazan todo. Sí, cuando la paginación deja contenidos a más de 3 clics de la portada.
-- **`sitemap.xml`:** solo direcciones indexables. Quedan fuera las páginas con `noindex` (en su `<meta>` o en `X-Robots-Tag` de `public/_headers`) y las que tienen el canonical en otra. La compilación no ve las páginas de servidor: en `seo.sitemapExtra` pon solo las indexables, y comprueba en cada una que ni su HTML ni la cabecera de su respuesta llevan `noindex`.
-- **Categorías, etiquetas y archivos:** si solo listan artículos, `noindex`. Indéxalos si tienen contenido propio que alguien busque. En ambos casos los artículos deben alcanzarse por páginas indexables (listado paginado, relacionados): con el tiempo Google deja de seguir los enlaces de una página `noindex`.
+Una página con `noindex` no recibe enlaces HTML normales. Si merece un enlace normal, merece indexarse. Nunca uses `nofollow` para repartir autoridad.
 
-La auditoría avisa, en una línea por motivo y sin romper la compilación, de:
+- **Firma Sea Como SEO y políticas de tienda:** la firma y las páginas indexables de condiciones de venta, envíos y devoluciones se enlazan normalmente en la portada de cada idioma. En el interior se ofuscan.
+- **Legales con `noindex`, redes, Google Maps, reseñas y botones de compartir:** se ofuscan también en portada. La política de privacidad del formulario abre una pestaña nueva para conservar los datos. En el JSON-LD de portada, declara las redes en `sameAs` y la ficha en `hasMap` de un `LocalBusiness` o en `location: { hasMap: … }` de la organización. [LocalBusiness en Schema.org](https://schema.org/LocalBusiness)
+- **WhatsApp y Telegram:** se ofuscan en todas las páginas y llevan un botón que funciona sin JavaScript. **Teléfono y correo:** conserva los enlaces normales `tel:` y `mailto:`. `Email` protege del spam las direcciones públicas según la guía de correo.
+- **Categorías, etiquetas y archivos sin contenido propio:** `noindex` y enlaces ofuscados. En webs nuevas, usa filtros dentro del listado cuando sea posible. Los artículos deben poder alcanzarse desde páginas indexables.
+- **Buscador interno, mapa del sitio en HTML y otras páginas auxiliares `noindex`:** ofusca sus enlaces también en portada. Añade buscador si el cliente lo pide o hay mucho que buscar, por ejemplo, un catálogo o unas 30 páginas de contenido. El mapa en HTML puede servir si la paginación deja contenidos a más de 3 clics de la portada.
+- **`sitemap.xml`:** solo direcciones indexables. Quedan fuera las páginas con `noindex` (en su `<meta>` o en `X-Robots-Tag` de `public/_headers`) y las que tienen el canonical en otra. La compilación no ve las páginas de servidor. En `seo.sitemapExtra` pon solo las indexables y comprueba el HTML y la cabecera de su respuesta.
+- **`llms.txt`:** en «Legales» incluye aviso legal, privacidad y cookies aunque lleven `noindex`. Para rutas distintas o traducidas, añádelas en `seo.llms.legalPaths`. El `sameAs` de la organización en la portada alimenta «Perfiles sociales». Quedan fuera el 404, el panel y las rutas habituales de búsqueda y mapa del sitio en la raíz. Marca las rutas auxiliares personalizadas o traducidas con `noindex` para que también queden fuera.
 
-- páginas indexables que ninguna otra enlaza: enlázalas o ponles `noindex`;
-- páginas indexables a más de 3 clics de la portada, o a las que solo se llega por páginas `noindex` o enlaces `nofollow`: enlázalas desde más arriba;
-- enlaces internos con `rel="nofollow"`: quítalo. No reserva autoridad para los demás enlaces, la pierde.
+Importa el componente con `import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'`. Por defecto ofusca siempre. `mode="except-home"` enlaza normalmente en la raíz. En proyectos con i18n, pasa la portada del idioma con `home={getRelativeLocaleUrl(Astro.currentLocale ?? "es")}`, como en la plantilla.
 
-Solo cuenta los enlaces `<a href>` del HTML compilado, no los que añade JavaScript ni los de páginas de servidor. Si la portada es de servidor, no mide las dos primeras.
+Usa un nombre que diga qué se abre y dónde. Con `target="_blank"`, indica «se abre en otra pestaña» en el texto o en `aria-label`. El botón tiene foco nativo y se activa con Enter, clic, Ctrl/Cmd y botón central.
+
+Para el contacto, añade `fallback="message"` con una URL `https://wa.me/<número>` o `https://t.me/<usuario>`. Con JavaScript abre el destino directamente. Si el script falta, un formulario GET envía los parámetros en otra pestaña. Coloca el botón fuera de párrafos y de otros formularios. Para compartir una página, usa el modo ofuscado habitual sin respaldo de mensajería. Con la CSP del motor, se permiten en `form-action` los destinos y redirecciones de mensajería en la página que tiene el botón. Si añades una CSP propia, permite esos destinos también en ella. [Directiva form-action](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/form-action)
+
+La auditoría comprueba los destinos internos y sus anclas. Avisa si una indexable recibe solo enlaces ofuscados o queda fuera de las rutas indexables desde la portada. También avisa de enlaces HTML a páginas `noindex` y de `nofollow` internos y externos.
 
 ## Datos estructurados
 
