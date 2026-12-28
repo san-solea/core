@@ -9,6 +9,10 @@ Web en español con páginas Astro, blog y formulario de contacto. Se sirve desd
 
 Las páginas viven en `src/pages/`, el blog en `src/content/blog/` y los datos comunes en `src/site.ts`. Para cabecera y pie edita `src/layouts/Base.astro`. Los estilos son locales en `src/styles/global.css`. Define los campos y destinatarios en `src/forms.ts`.
 
+## Medios
+
+Guarda en Git solo lo que usa la web y conserva los originales pesados fuera del repositorio. Antes de añadir fotos, prepara WebP a calidad 85 y lado mayor de hasta 2048 px. Conserva los SVG de confianza. Optimiza PDF y vídeos antes de subirlos. Para vídeos largos, usa un enlace de YouTube. Atiende los avisos de `pnpm build` y comprueba la calidad en la página final. Los comandos de compresión están en `node_modules/sansolea/docs/cms.md` (tras eject: `vendor/sansolea/docs/cms.md`).
+
 ## Trabajo local y publicación
 
 Usa Node ≥24.11 y pnpm 12.30.1. Ejecuta `pnpm install`, `pnpm db:migrate:local` y `pnpm dev`. Antes de entregar, pasa `pnpm check` y `pnpm build` y prueba la ruta afectada.

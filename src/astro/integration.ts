@@ -6,6 +6,7 @@ import { datePairs } from './admin/rules.ts'
 import { accessOf } from './cms-paths.ts'
 import { checkCsp, runCspBuild } from './csp.ts'
 import type { CspOptions } from './csp.ts'
+import { warnMediaSizes } from './media.ts'
 import { configOf, editable, panelOf } from './panel.ts'
 import { runSeoBuild } from './seo/build.ts'
 import type { Logger, SeoOptions } from './seo/build.ts'
@@ -40,7 +41,7 @@ interface PanelPlugin extends Omit<VitePlugin, 'load'> {
 interface Integration {
   name: string
   hooks: {
-    'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string } } }) => void
+    'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string }, srcDir?: { href: string } } }) => void
     'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void | Promise<void>
     'astro:config:setup': (params: {
       config: { root: { href: string }, publicDir?: { href: string } }
@@ -77,6 +78,7 @@ function cmsModule (root: string): string {
 export default function sansolea (options: SoleaOptions = {}): Integration {
   let origin = ''
   let publicDir: string | undefined
+  let srcDir: string | undefined
   let project = ''
   const csp = options.csp === true ? {} : options.csp || undefined
   if (csp) checkCsp(csp)
@@ -85,11 +87,13 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
     hooks: {
       'astro:config:done' ({ config }) {
         if (config.publicDir) publicDir = fileURLToPath(config.publicDir.href)
+        if (config.srcDir) srcDir = fileURLToPath(config.srcDir.href)
         if (config.site) origin = new URL(config.site).origin
         if (options.seo === false) return
         if (!config.site) throw new Error("sansolea: define `site: 'https://tu-dominio'` en astro.config (canonical, sitemap y Open Graph lo necesitan)")
       },
       async 'astro:build:done' ({ dir, logger }) {
+        warnMediaSizes(project, [publicDir, srcDir], fileURLToPath(dir.href), logger)
         for (const notice of (await panelOf(project, publicDir)).notices) logger.warn(notice)
         if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger)
         if (options.seo === false) return

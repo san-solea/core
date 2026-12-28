@@ -52,6 +52,15 @@ export function helpText (input: HelpInput, lang: 'es' | 'en'): HelpText {
         ...line(true, t('La web tarda uno o dos minutos en actualizarse. Si algo lo impide, el panel te dice qué corregir.', 'The site takes a minute or two to update. If something stops it, the panel tells you what to fix.'))
       ]
     })
+    blocks.push({
+      title: t('Archivos e imágenes', 'Files and images'),
+      icon: 'folder',
+      role: 'editor',
+      lines: [
+        { text: t('En «Recursos» puedes abrir carpetas y crear subcarpetas para organizar los archivos de la web.', 'In “Assets” you can browse folders and create subfolders to organise the site’s files.') },
+        { text: t('Si un PDF o vídeo supera el tamaño que indica el aviso de subida, comprímelo antes de volver a intentarlo. Para un vídeo largo, puedes enlazarlo desde YouTube.', 'If a PDF or video exceeds the size shown in the upload warning, compress it before retrying. For a long video, you can link to it from YouTube.') }
+      ]
+    })
   }
   if (shop) {
     blocks.push({ title: t('Pedidos', 'Orders'), icon: 'shopping_bag', role: 'editor', lines: line(true, t('En «Pedidos» están las ventas de la tienda y lo que falta por preparar o enviar.', '“Orders” has the sales of the shop and what is left to prepare or send.')) })

@@ -23,6 +23,7 @@ public_folder: /uploads
 media_libraries:
   default:
     config:
+      # 25 MB por archivo. Comprime los PDF y los vídeos antes de subirlos, o enlaza el vídeo de YouTube.
       max_file_size: 25000000
       slugify_filename: true
       transformations:

@@ -4,6 +4,23 @@ El blog vive en `src/content/blog/`. Mantén los campos, tipos y fechas de `src/
 
 Sveltia en `/admin/` necesita el repositorio y la rama correctos, el relay de autenticación autorizado y permiso de escritura. Prueba ediciones en una rama aislada con destino revisado.
 
+## Medios y tamaño de los archivos
+
+- Para quien edita contenidos, la biblioteca de Sveltia permite abrir las carpetas del sitio y crear subcarpetas desde el menú de la carpeta. En móvil, abre primero el selector de carpetas. Git conserva una carpeta vacía con `.gitkeep`. Para quien solo usa Formularios, Correo o Pedidos, deja el panel sin editor ni biblioteca. Activa la edición cuando haya una necesidad concreta de mantener contenido. [Biblioteca de Sveltia](https://sveltiacms.app/docs/ui/asset-library) · [Carpetas](https://sveltiacms.app/docs/ui/asset-library/folders).
+- La plantilla convierte fotos a WebP con calidad 85 y un máximo de 2048 px por lado. Astro puede derivar AVIF en los componentes que lo piden. Los SVG quedan intactos al usar Git directamente. El puente impide que el papel `editor` los suba. Sveltia conserva las animaciones GIF, PNG y WebP sin transformarlas. [Transformaciones de Sveltia](https://sveltiacms.app/docs/media/features#image-optimization).
+- La biblioteca interna admite **25 MB (25 000 000 bytes) por archivo** y muestra un aviso cuando supera el límite. Sveltia no comprime PDF ni vídeo. Compacta los PDF y recodifica los vídeos antes de subirlos. Para vídeos largos, enlaza a YouTube o insértalo en una página que admita ese formato. Workers Free admite **25 MiB (26 214 400 bytes)** por archivo estático y 20 000 archivos por versión del Worker. [Límites de Sveltia](https://sveltiacms.app/docs/media/features#file-size-limits) · [Límites de Workers](https://developers.cloudflare.com/workers/platform/limits/#static-assets).
+- Conserva originales, brutos y duplicados fuera del repositorio. `pnpm build` y `solea deploy` avisan si una imagen raster de `srcDir` o `publicDir` pasa de **1 MB**, un PDF de **5 MB** o un vídeo de **10 MB**. También avisan si cualquier archivo estático compilado supera el límite de Workers. El aviso incluye una forma de reducir el peso.
+
+Ejemplos de compresión local. Revisa el aspecto, las referencias y la legibilidad del archivo final antes de reemplazarlo. Para una animación, usa una herramienta que conserve sus fotogramas o pásala a vídeo.
+
+```bash
+magick entrada.jpg -auto-orient -resize '2048x2048>' -quality 85 foto.webp
+gs -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook -o ligero.pdf entrada.pdf
+ffmpeg -i entrada.mov -c:v libx264 -pix_fmt yuv420p -crf 24 -c:a aac -movflags +faststart ligero.mp4
+```
+
+Mantén los medios en Git normal. Git LFS añade descargas de objetos al clonar e instalar, y el backend GitHub de Sveltia carece de soporte LFS. El puente de Soleá usa ese backend y la copia actual a GitLab solo replica las referencias y objetos Git. La posibilidad de usar LFS en GitLab directamente no resuelve esos dos recorridos. [Backends de Sveltia](https://sveltiacms.app/docs/backends/supported) · [Git LFS en GitLab](https://docs.gitlab.com/topics/git/lfs/).
+
 ## Entrar sin GitHub
 
 Quien edita la web o solo atiende los formularios puede entrar en `/admin/` con un código que le llega por correo o con su cuenta de Google. GitHub sigue valiendo para quien ya lo usa. Es opcional por sitio:
