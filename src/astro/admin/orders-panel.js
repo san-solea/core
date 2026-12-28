@@ -701,7 +701,7 @@ function noticesPane (order) {
     const error = notice.last_error ?? ''
     const doubt = error.startsWith('maybe_sent:')
     const skipped = error.startsWith('skipped:')
-    const [label, tone] = notice.status === 'delivered' ? (skipped ? [T.noticeSkipped, 'chip-discarded'] : [T.noticeSent, 'chip-sent']) : notice.held ? (doubt ? [T.noticeDoubt, 'chip-held'] : [T.noticeHeld, 'chip-failed']) : [T.noticeQueued, '']
+    const [label, tone] = notice.status === 'delivered' ? (skipped ? [T.noticeSkipped, 'chip-discarded'] : [/^invoice\.(?!buyer)/.test(notice.event_type) ? T.refundStates.done : T.noticeSent, 'chip-sent']) : notice.held ? (doubt ? [T.noticeDoubt, 'chip-held'] : [T.noticeHeld, 'chip-failed']) : [T.noticeQueued, '']
     return h('li', {},
       h('span', {}, T.noticeNames[notice.event_type] ?? notice.event_type, h('span', { class: 'muted small' }, [dateText(notice.updated_at), error && error !== 'sending' ? reason(error.replace(/^(skipped|maybe_sent):/, '')) : null].filter(Boolean).join(' · '))),
       h('span', { class: `chip ${tone}` }, label),
