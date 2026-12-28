@@ -21,7 +21,7 @@ if (process.argv[2] === 'prepare') {
   mkdirSync('src/pages/english')
   const page = (title, body) => `---
 import Base from '../../layouts/Base.astro'
-import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'
+${body.includes('ObfuscatedLink') ? "import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'" : ''}
 ---
 <Base title="${title}" description="This is a distinct description long enough for ${title}.">
   <h1>${title}</h1>
@@ -30,8 +30,7 @@ import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'
 `
   writeFileSync('src/pages/english/index.astro', page('English home',
     '<a href="/english/about/">About</a> <ObfuscatedLink href="/privacidad/">Privacy</ObfuscatedLink>'))
-  mkdirSync('src/pages/english/about')
-  writeFileSync('src/pages/english/about/index.astro', page('About in English', ''))
+  writeFileSync('src/pages/english/about.astro', page('About in English', ''))
 } else {
   assert.equal(process.argv[2], 'check')
   const assets = '.cloudflare/output/v1/workers/default/assets'
