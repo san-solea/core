@@ -9,9 +9,12 @@ function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
   const assign = vi.fn()
   class TestClick extends Event {
     button = 0
+    ctrlKey: boolean
+    metaKey: boolean
     constructor (type: string, init: MouseEventInit) {
       super(type, init)
-      Object.assign(this, init)
+      this.ctrlKey = init.ctrlKey ?? false
+      this.metaKey = init.metaKey ?? false
     }
   }
   const document = Object.assign(new EventTarget(), {
