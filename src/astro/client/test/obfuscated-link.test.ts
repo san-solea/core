@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encodeLink } from '../../link-target.ts'
 import { initObfuscatedLinks } from '../obfuscated-link.ts'
+import { initTracking } from '../track.ts'
 
 const baseURI = 'https://example.com/blog/'
 
@@ -24,6 +25,7 @@ function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
   const link = {
     dataset: { soleaLink: encodeLink(href), soleaTarget: blank ? '_blank' : undefined },
     closest: () => link,
+    getAttribute: () => null,
     dispatchEvent (event: Event) {
       Object.defineProperty(event, 'target', { value: link })
       return document.dispatchEvent(event)
@@ -37,7 +39,7 @@ function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
     document.dispatchEvent(event)
     return event
   }
-  return { open, assign, dispatch, child }
+  return { document, open, assign, dispatch, child }
 }
 
 describe('obfuscated link activation', () => {
@@ -84,4 +86,24 @@ describe('obfuscated link activation', () => {
       expect(assign).not.toHaveBeenCalled()
     }
   })
+})
+
+it('measures clicks and Enter on an obfuscated Maps link as contact events', () => {
+  const url = 'https://maps.app.goo.gl/solea-ci'
+  const { document, dispatch } = linkOnPage(url, true)
+  const detail = vi.fn()
+  document.addEventListener('sansolea:track', event => detail((event as CustomEvent).detail))
+  vi.stubGlobal('document', document)
+  vi.stubGlobal('window', {})
+  try {
+    initTracking()
+    dispatch('click', { button: 0 })
+    dispatch('keydown', { key: 'Enter' })
+    expect(detail.mock.calls).toEqual([
+      [{ name: 'contact', type: 'address', label: url, id: '' }],
+      [{ name: 'contact', type: 'address', label: url, id: '' }]
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
