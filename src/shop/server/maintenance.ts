@@ -1,5 +1,7 @@
-import type { ShopEnv } from '../types.ts'
+import type { Catalog, ShopEnv } from '../types.ts'
+import { dispatchNotices } from './notices.ts'
 import { expirePendingCheckouts } from './orders.ts'
+import { settleRefunds } from './refunds.ts'
 import { settleDueOrders } from './settle.ts'
 import { replayEvent } from './webhook.ts'
 import type { StoredEvent } from './webhook.ts'
@@ -8,6 +10,8 @@ const DAY = 24 * 60 * 60
 // An event without order after this long belongs to no order of this shop.
 const REPLAY_DAYS = 30
 const PURGE_LIMIT = 50
+// Each one is a request to the mail provider; what does not fit waits for the next run.
+const NOTICES_PER_RUN = 3
 
 // The next stored event, in turns: the cursor moves before the work, so one that always fails does not
 // keep the others waiting, and of two simultaneous runs only one takes it.
@@ -29,35 +33,53 @@ async function nextUnmatched (db: D1Database, now: number): Promise<StoredEvent 
   return moved.meta.changes === 1 ? row : null
 }
 
-// Address and contact of finished orders, once their time has passed. The order and its amounts stay.
+// Address, contact and tracking of finished orders, once their time has passed. The order and its amounts stay.
 export async function purgeDeliveryDetails (db: D1Database, retentionDays: number, now: number): Promise<number> {
-  const result = await db.prepare(`
-    DELETE FROM order_delivery_details WHERE order_id IN (
-      SELECT d.order_id FROM order_delivery_details d JOIN orders o ON o.id = d.order_id
-      WHERE (o.fulfillment_status IN ('shipped', 'cancelled') OR o.payment_status IN ('refunded', 'expired', 'failed')) AND o.updated_at < ?
-      LIMIT ${PURGE_LIMIT}
-    )
-  `).bind(now - retentionDays * DAY).run()
-  return result.meta.changes
+  const due = `
+    SELECT d.order_id FROM order_delivery_details d JOIN orders o ON o.id = d.order_id
+    WHERE (o.fulfillment_status IN ('shipped', 'cancelled') OR o.payment_status IN ('refunded', 'expired', 'failed')) AND o.updated_at < ?
+    ORDER BY d.order_id LIMIT ${PURGE_LIMIT}`
+  const before = now - retentionDays * DAY
+  const [, deleted] = await db.batch([
+    db.prepare(`UPDATE order_shipments SET tracking = NULL WHERE order_id IN (${due})`).bind(before),
+    db.prepare(`DELETE FROM order_delivery_details WHERE order_id IN (${due})`).bind(before)
+  ])
+  return deleted.meta.changes
 }
 
-// Every half hour, with the site's own cron. Each task on its own: one that fails does not stop the rest.
-export async function maintain (env: ShopEnv, db: D1Database, retentionDays: number, now = Math.floor(Date.now() / 1000)): Promise<void> {
-  const tasks: Record<string, () => Promise<unknown>> = {
-    expire: () => expirePendingCheckouts(db, now),
-    settle: () => settleDueOrders(db, env, now),
-    replay: async () => {
-      const row = await nextUnmatched(db, now)
-      if (row) await replayEvent(db, env, row, now)
-    },
-    purge: () => purgeDeliveryDetails(db, retentionDays, now),
-    limits: () => db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - DAY).run()
-  }
+// Each task on its own: one that fails does not stop the rest.
+async function run (tasks: Record<string, () => Promise<unknown>>): Promise<Record<string, unknown>> {
+  const results: Record<string, unknown> = {}
   for (const [name, task] of Object.entries(tasks)) {
     try {
-      await task()
+      results[name] = await task()
     } catch (error) {
+      results[name] = 'error'
       console.error('shop_maintenance_error', name, (error as Error)?.name, String((error as Error)?.message).slice(0, 200))
     }
   }
+  return results
+}
+
+// What the shop has pending with Stripe: payments without their event, refunds without answer.
+const pendingWithStripe = (env: ShopEnv, db: D1Database, now: number) => ({
+  expire: () => expirePendingCheckouts(db, now),
+  settle: () => settleDueOrders(db, env, now),
+  refunds: () => settleRefunds(db, env, now),
+  replay: async () => {
+    const row = await nextUnmatched(db, now)
+    return row ? replayEvent(db, env, row, now) : null
+  }
+})
+
+export const reconcile = (env: ShopEnv, db: D1Database, now: number) => run(pendingWithStripe(env, db, now))
+
+// Every half hour, with the site's own cron.
+export async function maintain (env: ShopEnv, db: D1Database, catalog: Catalog, now = Math.floor(Date.now() / 1000)): Promise<void> {
+  await run({
+    ...pendingWithStripe(env, db, now),
+    notices: () => dispatchNotices({ env, db, catalog }, { limit: NOTICES_PER_RUN }),
+    purge: () => purgeDeliveryDetails(db, catalog.checkout.deliveryRetentionDays, now),
+    limits: async () => (await db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - DAY).run()).meta.changes
+  })
 }

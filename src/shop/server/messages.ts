@@ -9,6 +9,7 @@ const PAYMENT_PAGE = {
 }
 
 export type ShopLocale = keyof typeof PAYMENT_PAGE
+export const LOCALES: readonly string[] = Object.keys(PAYMENT_PAGE)
 
 export function supportedLocale (value: unknown): ShopLocale | null {
   return typeof value === 'string' && Object.hasOwn(PAYMENT_PAGE, value) ? value as ShopLocale : null

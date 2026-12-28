@@ -10,10 +10,12 @@ describe('shop schema', () => {
   beforeAll(async () => { await resetDatabase() })
 
   // Orders move from SanSoul with a copy of the base, so both must be the same (phase 6 of the plan).
-  test('is the one SanSoul reaches with its migrations', async () => {
+  test('is the one SanSoul reaches with its migrations, plus what this engine adds', async () => {
     const own = Object.fromEntries((await rows("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'sansolea_shop_migrations'")).map(row => [`${row.type} ${row.name}`, normal(row.sql)]))
     const expected = Object.fromEntries(reference.schema.map(([type, name, , sql]) => [`${type} ${name}`, normal(sql)]))
-    assert.deepEqual(own, expected)
+    const added = Object.keys(own).filter(name => !(name in expected))
+    assert.deepEqual(added.sort(), ['index orders_newest', 'index refunds_by_order', 'index refunds_one_open', 'table order_shipments', 'table refund_items', 'table refunds'])
+    assert.deepEqual(Object.fromEntries(Object.entries(own).filter(([name]) => name in expected)), expected)
     assert.deepEqual((await rows('SELECT operation FROM commerce_operation_cursors ORDER BY operation')).map(row => row.operation), reference.cursors)
   })
 
@@ -31,6 +33,10 @@ describe('shop schema', () => {
       "SELECT i.*, o.payment_status FROM commerce_idempotency i LEFT JOIN orders o ON o.id = i.order_id WHERE i.idempotency_key = 'x'",
       "SELECT * FROM orders WHERE payment_intent_id = 'x'",
       "SELECT status FROM webhook_events WHERE event_id = 'x'",
+      "SELECT event_key FROM outbox WHERE status = 'pending' AND next_attempt_at <= 1 ORDER BY next_attempt_at, event_key LIMIT 1",
+      "SELECT event_type FROM outbox WHERE event_key >= 'x:' AND event_key < 'x;'",
+      "SELECT * FROM refunds WHERE status = 'requested' AND updated_at <= 1 ORDER BY updated_at LIMIT 2",
+      "SELECT o.id FROM orders o WHERE (o.created_at, o.id) < (1, 'x') ORDER BY o.created_at DESC, o.id DESC LIMIT 31",
       "UPDATE stock_reservations SET status = 'expired' WHERE order_id = 'x' AND status = 'held'"
     ]) {
       const plan = (await rows(`EXPLAIN QUERY PLAN ${sql}`)).map(row => String(row.detail))

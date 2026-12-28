@@ -10,7 +10,7 @@ export interface SiteOptions {
   enrichers?: FormsOptions['enrichers']
   // Optional shop: `createShopServer(catalog)` of `sansolea/shop/server` (docs/tienda.md).
   shop?: {
-    fetch: (request: Request, env: Env) => Promise<Response>
+    fetch: (request: Request, env: Env, site: { forms: Manifest, ctx: WaitContext }) => Promise<Response>
     scheduled: (env: Env) => Promise<void>
   }
 }
@@ -25,7 +25,7 @@ export function composeSiteWorker ({ forms, enrichers, shop }: SiteOptions, hand
     async fetch (request: Request, env: Env, ctx: ExecutionContext) {
       const { pathname } = new URL(request.url)
       if (/^\/api\/(forms|mail|publish|access|cms)\//.test(pathname)) return server.fetch(request, env, ctx as unknown as WaitContext)
-      if (shop && pathname.startsWith('/api/commerce/')) return shop.fetch(request, env)
+      if (shop && pathname.startsWith('/api/commerce/')) return shop.fetch(request, env, { forms, ctx: ctx as unknown as WaitContext })
       return handle(request, env, ctx)
     },
     async scheduled (controller: ScheduledController, env: Env, ctx: ExecutionContext) {

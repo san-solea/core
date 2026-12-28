@@ -63,7 +63,7 @@ export async function resetDatabase (): Promise<D1Database> {
   const db = bindings.COMMERCE_DB
   const { results } = await db.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND type IN ('table', 'trigger')").all<{ type: string, name: string }>()
   // Children first: the tables reference `orders`.
-  const order = (name: string) => ['orders', 'commerce_idempotency', 'inventory'].indexOf(name)
+  const order = (name: string) => ['refunds', 'orders', 'commerce_idempotency', 'inventory'].indexOf(name)
   for (const { name } of results.filter(row => row.type === 'trigger')) await db.exec(`DROP TRIGGER IF EXISTS "${name}"`)
   for (const { name } of results.filter(row => row.type === 'table').sort((a, b) => order(a.name) - order(b.name))) await db.exec(`DROP TABLE IF EXISTS "${name}"`)
   await applyD1Migrations(db, bindings.SHOP_MIGRATIONS, 'sansolea_shop_migrations')
@@ -76,16 +76,22 @@ export interface FakeStripe {
   mode: StripeMode
   requests: Array<{ method: string, path: string, headers: Headers, form: URLSearchParams | null }>
   sessions: Map<string, any>
+  refunds: any[]
+  // Next refusal of a refund.
+  refusal: { status: number, code: string } | null
+  // Answers of other services (GitHub, the mail provider) in the tests that use them.
+  others: Record<string, (request: Request) => Response | Promise<Response>>
   restore: () => void
 }
 
 export function fakeStripe (): FakeStripe {
   const real = globalThis.fetch
   const byKey = new Map<string, { body: string, id: string }>()
-  const state: FakeStripe = { mode: 'ok', requests: [], sessions: new Map(), restore: () => { globalThis.fetch = real } }
+  const state: FakeStripe = { mode: 'ok', requests: [], sessions: new Map(), refunds: [], refusal: null, others: {}, restore: () => { globalThis.fetch = real } }
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input as string, init as RequestInit)
     const url = new URL(request.url)
+    if (Object.hasOwn(state.others, url.hostname)) return state.others[url.hostname](request)
     assert.equal(url.origin, 'https://api.stripe.com', 'the shop only talks to Stripe')
     const text = request.method === 'POST' ? await request.text() : ''
     const form = text ? new URLSearchParams(text) : null
@@ -123,6 +129,18 @@ export function fakeStripe (): FakeStripe {
       // The page exists but the answer never arrives.
       if (state.mode === 'cut') throw new TypeError('network')
       return Response.json(session)
+    }
+    if (url.pathname === '/v1/refunds') {
+      if (request.method === 'GET') return Response.json({ object: 'list', data: state.refunds.filter(refund => refund.payment_intent === url.searchParams.get('payment_intent')) })
+      if (state.refusal) return Response.json({ error: { type: 'invalid_request_error', code: state.refusal.code } }, { status: state.refusal.status })
+      const key = request.headers.get('idempotency-key')!
+      let refund = state.refunds.find(entry => entry.key === key)
+      if (!refund) {
+        refund = { key, id: `re_${crypto.randomUUID().replaceAll('-', '')}`, object: 'refund', status: 'succeeded', amount: Number(form!.get('amount')), currency: 'eur', payment_intent: form!.get('payment_intent'), metadata: { commerce_refund: form!.get('metadata[commerce_refund]') } }
+        state.refunds.push(refund)
+      }
+      if (state.mode === 'cut') throw new TypeError('network')
+      return Response.json(refund)
     }
     const [, id, action] = /^\/v1\/checkout\/sessions\/(\w+?)(?:\/(expire))?$/.exec(url.pathname) ?? []
     const session = state.sessions.get(id ?? '')
@@ -190,7 +208,8 @@ export const stateOf = async (id: string) => {
   return `${payment}/${fulfillment}`
 }
 export const reservations = async (id: string) => (await rows('SELECT status, quantity FROM stock_reservations WHERE order_id = ? ORDER BY product_id', id)).map(row => `${row.status}:${row.quantity}`)
-export const notices = async (id: string) => (await rows('SELECT event_type FROM outbox WHERE order_id = ? ORDER BY event_type', id)).map(row => row.event_type as string)
+// Notices for the shop; the ones for the buyer have their own tests (orders.test.ts).
+export const notices = async (id: string) => (await rows("SELECT event_type FROM outbox WHERE order_id = ? AND event_type LIKE 'payment.%' ORDER BY event_type", id)).map(row => row.event_type as string)
 
 const id = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '')}`
 const event = (type: string, object: any) => ({ id: id('evt'), object: 'event', type, created: Math.floor(Date.now() / 1000), livemode: false, data: { object } })

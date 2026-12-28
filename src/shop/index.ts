@@ -38,6 +38,22 @@ export interface DestinationDefinition extends Omit<ZoneDefinition, 'name' | 'po
   zones?: ZoneDefinition[]
 }
 
+// One text for every language, or one per language. Paragraphs apart with an empty line; `**bold**` and
+// `[label](https://…)`. It may name {site}, {name}, {order} and {total}.
+export type NoticeTextDefinition = string | Record<string, string>
+
+export interface NoticesDefinition {
+  // The notice of each order to COMMERCE_NOTIFY_TO. `summary` (by default) has no contact nor address, which
+  // stay in the panel; `full` writes them in the mail; `none`, no notice.
+  merchant?: 'full' | 'summary' | 'none'
+  language?: 'es' | 'en'
+  // Mails to the buyer: all of them unless `false`, or one by one.
+  buyer?: boolean | { paid?: boolean, shipped?: boolean, refunded?: boolean }
+  // Name of the sender. The address of the site by default.
+  senderName?: string
+  texts?: { [kind in 'paid' | 'shipped' | 'refunded']?: { subject?: NoticeTextDefinition, intro?: NoticeTextDefinition, outro?: NoticeTextDefinition } }
+}
+
 export interface ShopDefinition {
   currency: string
   // Changes with every change of rates or taxes: whoever is buying sees the new total before paying.
@@ -57,6 +73,9 @@ export interface ShopDefinition {
   fields?: CheckoutField[]
   // Page the buyer comes back to, with `?commerce=success` or `?commerce=cancel`.
   returnPath?: string
+  notices?: NoticesDefinition
+  // A mark in the panel for the orders whose invoice or papers are sent by hand.
+  documents?: boolean
   // Folder of the product files.
   products?: string
 }

@@ -42,6 +42,20 @@ export interface TotalsPolicy {
 
 export type CheckoutField = 'recipient_phone' | 'delivery_notes'
 
+export type NoticeKind = 'paid' | 'shipped' | 'refunded'
+
+// A text of the project's own, already escaped: plain and HTML versions by language (`*`: any).
+export interface NoticeText { text: string, html: string }
+
+export interface NoticesConfig {
+  // What the shop's own notice says: `full` carries the buyer's contact and address to the mailbox.
+  merchant: 'full' | 'summary' | 'none'
+  language: string
+  buyer: Record<NoticeKind, boolean>
+  senderName?: string
+  texts?: Partial<Record<NoticeKind, { subject?: Record<string, string>, intro?: Record<string, NoticeText>, outro?: Record<string, NoticeText> }>>
+}
+
 export interface CatalogProduct {
   id: string
   sku: string
@@ -79,6 +93,9 @@ export interface Catalog {
     fields: CheckoutField[]
     totalsPolicy: TotalsPolicy
   }
+  notices: NoticesConfig
+  // The panel lets mark the orders whose documents were sent by hand.
+  documents: boolean
   products: CatalogProduct[]
 }
 
@@ -181,6 +198,7 @@ export interface OrderRow {
   fulfillment_status: string
   refund_amount_minor: number
   created_at: number
+  updated_at: number
   expires_at: number
 }
 
@@ -234,6 +252,10 @@ export interface ShopEnv extends SiteEnv {
   COMMERCE_PROVIDER?: string
   COMMERCE_CHECKOUT_APPROVED?: string
   COMMERCE_RATE_LIMIT_SALT?: string
+  // Where the shop receives its notices, separated by commas.
+  COMMERCE_NOTIFY_TO?: string
+  // For automations: it only reconciles and sends what is pending.
+  COMMERCE_ADMIN_TOKEN?: string
   STRIPE_SECRET_KEY?: string
   STRIPE_WEBHOOK_SECRET?: string
 }

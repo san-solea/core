@@ -3,12 +3,14 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
-import type { ShippingDefinition, ShopDefinition, Storefront, TaxDefinition } from './index.ts'
+import type { NoticeTextDefinition, NoticesDefinition, ShippingDefinition, ShopDefinition, Storefront, TaxDefinition } from './index.ts'
 import { assertCatalog } from './server/catalog.ts'
+import { escapeHtml } from '../server/forms/render.ts'
+import { LOCALES } from './server/messages.ts'
 import { MAX_ORDER_MINOR, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './server/limits.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './server/stripe.ts'
 import { POSTAL_CODE_FORMATS, assertTotalsPolicy } from './server/totals.ts'
-import type { Catalog, CatalogProduct, CheckoutField, DestinationRule, PostalZone, ShippingRule, TaxRule } from './types.ts'
+import type { Catalog, CatalogProduct, CheckoutField, DestinationRule, NoticeKind, NoticeText, NoticesConfig, PostalZone, ShippingRule, TaxRule } from './types.ts'
 
 // Turns `src/shop.ts` and the product files into the catalog the Worker carries. It runs in the build, so a
 // mistake stops the publication and says where it is; the Worker receives only checked data.
@@ -136,14 +138,59 @@ function compileProduct ({ file, data }: { file: string, data: unknown }, minorU
   }
 }
 
-const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'destinations', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'products']
+// Author texts of the mails: paragraphs, bold and links. Escaped here, so the Worker only fills the names.
+function noticeText (source: string): NoticeText {
+  const LINK = /\[([^\]\n]{1,200})\]\(((?:https?:\/\/|mailto:)[^)\s"]{1,500})\)/g
+  const line = (value: string) => escapeHtml(value).replace(LINK, '<a href="$2">$1</a>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+  return {
+    text: source.trim().replace(LINK, '$1 ($2)').replace(/\*\*([^*\n]+)\*\*/g, '$1'),
+    html: source.trim().split(/\n\s*\n/).map(block => `<p>${block.split('\n').map(line).join('<br>')}</p>`).join('')
+  }
+}
+
+function localized (value: NoticeTextDefinition, max: number, where: string): Record<string, string> {
+  const entries = typeof value === 'string' ? [['*', value]] : object(value) ? Object.entries(value) : []
+  if (!entries.length || entries.some(([language, text]) => (language !== '*' && !LOCALES.includes(language)) || typeof text !== 'string' || !text.trim() || text.length > max)) {
+    fail(where, `es un texto de hasta ${max} letras, o uno por idioma (${LOCALES.join(', ')})`)
+  }
+  return Object.fromEntries(entries)
+}
+
+const NOTICE_KINDS: NoticeKind[] = ['paid', 'shipped', 'refunded']
+
+function notices (value: NoticesDefinition | undefined, where: string): NoticesConfig {
+  const source = keys(value ?? {}, ['merchant', 'language', 'buyer', 'senderName', 'texts'], where) as NoticesDefinition
+  const merchant = source.merchant ?? 'summary'
+  if (!['full', 'summary', 'none'].includes(merchant)) fail(`${where}.merchant`, 'es full, summary o none')
+  const language = source.language ?? 'es'
+  if (!['es', 'en'].includes(language)) fail(`${where}.language`, 'es es o en')
+  const chosen = typeof source.buyer === 'object' ? keys(source.buyer, NOTICE_KINDS, `${where}.buyer`) : {}
+  if (Object.values(chosen).some(flag => typeof flag !== 'boolean') || !['undefined', 'boolean', 'object'].includes(typeof source.buyer)) fail(`${where}.buyer`, `es true, false o { ${NOTICE_KINDS.map(kind => `${kind}: true`).join(', ')} }`)
+  if (source.senderName !== undefined && (typeof source.senderName !== 'string' || !/^[^\p{Cc}"<>\\]{1,80}$/u.test(source.senderName))) fail(`${where}.senderName`, 'hasta 80 letras, sin comillas ni < >')
+  const texts = Object.fromEntries(Object.entries(keys(source.texts ?? {}, NOTICE_KINDS, `${where}.texts`)).map(([kind, parts]) => {
+    const at = `${where}.texts.${kind}`
+    keys(parts, ['subject', 'intro', 'outro'], at)
+    return [kind, Object.fromEntries(Object.entries(parts as Record<string, NoticeTextDefinition>).map(([part, text]) => part === 'subject'
+      ? [part, localized(text, 150, `${at}.${part}`)]
+      : [part, Object.fromEntries(Object.entries(localized(text, 2000, `${at}.${part}`)).map(([language, own]) => [language, noticeText(own)]))]))]
+  }))
+  return {
+    merchant,
+    language,
+    buyer: Object.fromEntries(NOTICE_KINDS.map(kind => [kind, source.buyer !== false && chosen[kind] !== false])) as NoticesConfig['buyer'],
+    ...(source.senderName ? { senderName: source.senderName } : {}),
+    ...(Object.keys(texts).length ? { texts } : {})
+  }
+}
+
+const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'destinations', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'products']
 
 export function compileShop ({ shop, products: files, origin, defaultLocale }: ShopSource): Catalog {
   const at = (field: string) => `src/shop.ts: ${field}`
   keys(shop, SHOP_KEYS, 'src/shop.ts')
   if (typeof shop.currency !== 'string' || !/^[a-z]{3}$/.test(shop.currency)) fail(at('currency'), "es el código de la moneda en minúsculas ('eur')")
   for (const field of ['version', 'legalVersion'] as const) if (typeof shop[field] !== 'string' || !VERSION.test(shop[field])) fail(at(field), 'falta o tiene caracteres que no valen (letras, cifras, punto y guiones)')
-  for (const flag of ['terms', 'taxId', 'phone'] as const) if (shop[flag] !== undefined && typeof shop[flag] !== 'boolean') fail(at(flag), 'es true o false')
+  for (const flag of ['terms', 'taxId', 'phone', 'documents'] as const) if (shop[flag] !== undefined && typeof shop[flag] !== 'boolean') fail(at(flag), 'es true o false')
   const minorUnit = new Intl.NumberFormat('en', { style: 'currency', currency: shop.currency }).resolvedOptions().maximumFractionDigits ?? 2
   const minutes = shop.sessionMinutes ?? DEFAULT_SESSION_MINUTES
   if (!Number.isInteger(minutes) || minutes * 60 < SESSION_MIN_SECONDS || minutes * 60 > SESSION_MAX_SECONDS) fail(at('sessionMinutes'), 'entre 30 y 1440')
@@ -217,6 +264,8 @@ export function compileShop ({ shop, products: files, origin, defaultLocale }: S
       fields,
       totalsPolicy
     },
+    notices: notices(shop.notices, at('notices')),
+    documents: shop.documents === true,
     products
   }
   return assertCatalog({ ...content, release: createHash('sha256').update(JSON.stringify(content)).digest('hex') })

@@ -1,6 +1,8 @@
 // `sansolea/shop/server`: the shop's part of the Worker. Only a project that sells imports it.
 import { registerMailKind } from '../../server/mail/kinds.ts'
 import type { Catalog, ShopEnv } from '../types.ts'
+import { handleAdmin } from './admin.ts'
+import type { AdminContext } from './admin.ts'
 import { assertCatalog } from './catalog.ts'
 import { handleCheckout } from './checkout.ts'
 import { ShopError, errorResponse, requireDatabase } from './http.ts'
@@ -17,29 +19,31 @@ registerMailKind({ id: 'commerce.merchant', group: 'commerce', es: 'Avisos de pe
 registerMailKind({ id: 'commerce.buyer', group: 'commerce', es: 'Correos al comprador (confirmación, envío, factura)', en: 'Buyer mail (confirmation, shipping, invoice)' })
 
 export interface ShopServer {
-  fetch: (request: Request, env: any) => Promise<Response>
+  // `site` comes from `composeSiteWorker`: who may enter the panel, and how to go on after answering.
+  fetch: (request: Request, env: any, site?: AdminContext) => Promise<Response>
   scheduled: (env: any) => Promise<void>
 }
 
 export function createShopServer (catalog: Catalog): ShopServer {
   assertCatalog(catalog)
   return {
-    async fetch (request: Request, env: ShopEnv) {
+    async fetch (request: Request, env: ShopEnv, site?: AdminContext) {
       try {
         const route = new URL(request.url).pathname.replace(/^\/api\/commerce\//, '').replace(/\/$/, '')
         const [name, orderId, ...rest] = route.split('/')
         if (route === 'quote') return await handleQuote(request, env, catalog)
         if (route === 'checkout') return await handleCheckout(request, env, catalog)
-        if (route === 'webhook') return await handleWebhook(request, env, catalog)
+        if (route === 'webhook') return await handleWebhook(request, env, catalog, site?.ctx)
         if (name === 'status' && orderId && !rest.length) return await handleStatus(request, env, orderId.toLowerCase())
         if (name === 'cancel' && orderId && !rest.length) return await handleCancel(request, env, catalog, orderId.toLowerCase())
+        if (name === 'admin') return await handleAdmin(request, env, catalog, route.slice('admin/'.length), site)
         throw new ShopError('not_found', 404)
       } catch (error) {
         return errorResponse(error)
       }
     },
     async scheduled (env: ShopEnv) {
-      await maintain(env, requireDatabase(env), catalog.checkout.deliveryRetentionDays)
+      await maintain(env, requireDatabase(env), catalog)
     }
   }
 }

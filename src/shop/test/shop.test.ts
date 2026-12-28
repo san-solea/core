@@ -13,6 +13,8 @@ import { HEAVY, MADRID, ORIGIN, PLAIN, QUOTE, SCARCE, catalogWith, client, defin
 import type { FakeStripe } from './helpers.ts'
 
 let stripe: FakeStripe
+const RETAIN_30 = catalogWith({ deliveryRetentionDays: 30 })
+const RETAIN_2192 = catalogWith({ deliveryRetentionDays: 2192 })
 const now = () => Math.floor(Date.now() / 1000)
 const count = async (table: string) => (await rows(`SELECT COUNT(*) AS n FROM ${table}`))[0].n
 const onHand = async (id: string) => (await rows("SELECT on_hand - COALESCE((SELECT SUM(quantity) FROM stock_reservations WHERE product_id = inventory.product_id AND status IN ('held', 'committed')), 0) AS free FROM inventory WHERE product_id = ?", id))[0]?.free
@@ -415,10 +417,10 @@ describe('payment events', () => {
     assert.equal(await settleDueOrders(bindings.COMMERCE_DB, shop.env, order.expires_at - 1), 0)
     // The event never came and Stripe does not answer: the units wait.
     stripe.mode = 'down'
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, order.expires_at)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, order.expires_at)
     assert.equal(await stateOf(order.id), 'pending/awaiting_payment')
     stripe.mode = 'ok'
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, order.expires_at + 3600)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, order.expires_at + 3600)
     assert.equal(await stateOf(order.id), 'expired/awaiting_payment')
     assert.equal(stripe.sessions.get(order.session_id!).status, 'expired')
     assert.equal(await onHand(SCARCE), 2)
@@ -441,21 +443,21 @@ describe('payment events', () => {
     const { order } = await shop.buy([{ id: SCARCE, quantity: 2 }])
     const { object } = sessionEvent(order).data
     Object.assign(stripe.sessions.get(order.session_id!), { status: 'complete', payment_status: 'paid', payment_intent: intentOf(order), collected_information: object.collected_information, customer_details: object.customer_details })
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, order.expires_at)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, order.expires_at)
     assert.equal(await stateOf(order.id), 'paid/ready')
     assert.equal(await count('order_delivery_details'), 1)
     assert.equal(await onHand(SCARCE), 0)
     // Unknown to the account: the units wait, but not for ever.
     const lost = (await shop.buy()).order
     stripe.sessions.delete(lost.session_id!)
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, lost.expires_at)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, lost.expires_at)
     assert.equal(await stateOf(lost.id), 'pending/awaiting_payment')
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, lost.created_at + 15 * 86400)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, lost.created_at + 15 * 86400)
     assert.equal(await stateOf(lost.id), 'expired/awaiting_payment')
     // Another payment than the one agreed is not applied.
     const other = (await shop.buy()).order
     Object.assign(stripe.sessions.get(other.session_id!), { status: 'complete', payment_status: 'paid', amount_total: 1 })
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, other.expires_at)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, other.expires_at)
     assert.equal(await stateOf(other.id), 'pending/awaiting_payment')
   })
 
@@ -567,15 +569,15 @@ describe('event before its order', () => {
     const [stored] = await rows('SELECT * FROM webhook_events')
     assert.equal(stored.status, 'unmatched')
     assert.doesNotMatch(JSON.stringify(stored), /28001|Calle|Persona|example\.invalid/)
-    await maintain(shop.env, bindings.COMMERCE_DB, 2192)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_2192)
     assert.equal((await rows('SELECT status FROM webhook_events'))[0].status, 'unmatched', 'still without order')
     await show()
     // Stripe does not answer: it waits for another turn instead of losing the address.
     stripe.mode = 'down'
-    await maintain(shop.env, bindings.COMMERCE_DB, 2192)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_2192)
     assert.equal(await stateOf(order.id), 'pending/awaiting_payment')
     stripe.mode = 'ok'
-    await maintain(shop.env, bindings.COMMERCE_DB, 2192)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_2192)
     assert.equal(await stateOf(order.id), 'paid/ready')
     const [details] = await rows('SELECT postal_code, address_line1 FROM order_delivery_details')
     assert.deepEqual(details, { postal_code: '28001', address_line1: 'Calle Inventada 1' })
@@ -633,9 +635,9 @@ describe('refunds and retention', () => {
     const open = (await shop.buy()).order
     for (const order of [done, open]) await shop.webhook(sessionEvent(order))
     await bindings.COMMERCE_DB.prepare("UPDATE orders SET fulfillment_status = 'shipped' WHERE id = ?").bind(done.id).run()
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, now() + 29 * 86400)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, now() + 29 * 86400)
     assert.equal(await count('order_delivery_details'), 2)
-    await maintain(shop.env, bindings.COMMERCE_DB, 30, now() + 31 * 86400)
+    await maintain(shop.env, bindings.COMMERCE_DB, RETAIN_30, now() + 31 * 86400)
     assert.deepEqual((await rows('SELECT order_id FROM order_delivery_details')).map(row => row.order_id), [open.id])
     assert.equal(await count('orders'), 2)
   })

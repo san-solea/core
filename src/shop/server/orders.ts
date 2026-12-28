@@ -17,6 +17,11 @@ const HAS_ADDRESS = 'EXISTS (SELECT 1 FROM order_delivery_details AS details WHE
 // One JSON parameter for the whole list: D1 admits 100 parameters per query and a shop may name 200 prefixes.
 const STARTS_WITH_ANY = 'EXISTS (SELECT 1 FROM json_each(?) AS prefix WHERE substr(details.postal_code, 1, length(prefix.value)) = prefix.value)'
 
+// Part of the money went back. If it was decided in the panel, it says for which items and the rest is still
+// to be sent; from Stripe nobody said it, so the shop has to look.
+const OWN_REFUND = "EXISTS (SELECT 1 FROM refunds WHERE refunds.order_id = orders.id AND refunds.status <> 'failed' AND refunds.refunded_before_minor + refunds.amount_minor = ?3)"
+const HAS_BUYER_EMAIL = 'EXISTS (SELECT 1 FROM order_delivery_details AS details WHERE details.order_id = orders.id AND details.buyer_email IS NOT NULL)'
+
 interface Notice {
   key: string
   type: string
@@ -145,8 +150,8 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
       END,
       fulfillment_status = CASE
         WHEN ?4 = 'refund' AND MAX(refund_amount_minor, ?3) >= amount_total_minor AND fulfillment_status IN ('awaiting_payment', 'ready', 'manufacturing', 'inventory_exception') THEN 'cancelled'
-        WHEN payment_status = 'partially_refunded' AND fulfillment_status IN ('awaiting_payment', 'ready') THEN 'inventory_exception'
-        WHEN ?4 = 'refund' AND MAX(refund_amount_minor, ?3) < amount_total_minor AND fulfillment_status IN ('awaiting_payment', 'ready') THEN 'inventory_exception'
+        WHEN payment_status = 'partially_refunded' AND fulfillment_status = 'awaiting_payment' THEN 'inventory_exception'
+        WHEN ?4 = 'refund' AND ?3 > refund_amount_minor AND ?3 < amount_total_minor AND fulfillment_status IN ('awaiting_payment', 'ready') AND NOT ${OWN_REFUND} THEN 'inventory_exception'
         WHEN ?4 = 'paid' AND payment_status NOT IN ('refunded', 'partially_refunded') AND fulfillment_status = 'awaiting_payment' THEN
           CASE WHEN (SELECT COUNT(*) FROM stock_reservations WHERE order_id = orders.id AND status IN ('held', 'committed')) >= ?5 THEN 'ready' ELSE 'inventory_exception' END
         ELSE fulfillment_status
@@ -171,6 +176,8 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
         AND EXISTS (SELECT 1 FROM orders WHERE id = stock_reservations.order_id AND payment_status = 'paid' AND fulfillment_status = 'ready')${guard}
     `).bind(now, order.id, ...guardArgs))
     notice({ key: `${order.id}:payment.paid`, type: 'payment.paid', when: "payment_status = 'paid' AND fulfillment_status = 'ready'" })
+    // Once their address is known, which may come in a later event.
+    notice({ key: `${order.id}:buyer.confirmation`, type: 'buyer.confirmation', when: `payment_status = 'paid' AND ${HAS_BUYER_EMAIL}` })
   } else if (target.state === 'pending' && sessionId) {
     // Finished on Stripe's page but not charged yet: the order must outlive the session.
     for (const table of ['orders', 'stock_reservations']) {
@@ -199,6 +206,11 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
         ), 'pending', 0, ?2, ?2, ?2
       FROM orders WHERE id = ?3 AND refund_amount_minor = ?4${guard.replace('?', '?5')}
     `).bind(key, now, order.id, refundAmount, ...guardArgs))
+    statements.push(db.prepare(`
+      INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
+      SELECT ?1, id, 'buyer.refund', json_object('eventKey', ?1, 'orderId', id, 'eventType', 'buyer.refund', 'refundAmountMinor', refund_amount_minor), 'pending', 0, ?2, ?2, ?2
+      FROM orders WHERE id = ?3 AND refund_amount_minor = ?4 AND ${HAS_BUYER_EMAIL}${guard.replace('?', '?5')}
+    `).bind(`${order.id}:buyer.refund:${refundAmount}`, now, order.id, refundAmount, ...guardArgs))
     // A full refund cancels an order not shipped yet and gives its units back; a shipped one keeps them.
     statements.push(db.prepare(`
       UPDATE stock_reservations SET status = 'released', updated_at = ?

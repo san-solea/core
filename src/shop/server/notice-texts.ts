@@ -1,0 +1,115 @@
+import type { NoticeKind } from '../types.ts'
+
+// What the engine writes in its mails when the project has no text of its own (`notices.texts`).
+
+export interface BuyerText {
+  greeting: (name: string) => string
+  subject: Record<NoticeKind, string>
+  intro: Record<NoticeKind, string>
+  reply: string
+  items: string
+  shipping: string
+  tax: string
+  taxIncluded: string
+  total: string
+  shipTo: string
+  carrier: string
+  tracking: string
+  refunded: string
+  order: string
+}
+
+const BUYER: Record<string, BuyerText> = {
+  es: {
+    greeting: name => name ? `Hola, ${name}:` : 'Hola:',
+    subject: { paid: 'Hemos recibido tu pedido', shipped: 'Tu pedido está en camino', refunded: 'Hemos devuelto dinero de tu pedido' },
+    intro: { paid: 'Gracias por tu compra. Hemos recibido el pago de tu pedido.', shipped: 'Hemos enviado tu pedido.', refunded: 'Te hemos devuelto dinero de tu pedido. Llegará al mismo medio de pago en unos días.' },
+    reply: 'Si necesitas algo, responde a este correo.',
+    items: 'Artículos', shipping: 'Envío', tax: 'IVA', taxIncluded: 'IVA incluido', total: 'Total', shipTo: 'Dirección de envío', carrier: 'Transportista', tracking: 'Seguimiento', refunded: 'Devuelto', order: 'Pedido'
+  },
+  en: {
+    greeting: name => name ? `Hello ${name},` : 'Hello,',
+    subject: { paid: 'We received your order', shipped: 'Your order is on its way', refunded: 'We have refunded part of your order' },
+    intro: { paid: 'Thank you for your purchase. We have received the payment for your order.', shipped: 'We have shipped your order.', refunded: 'We have refunded money from your order. It will reach the same payment method within a few days.' },
+    reply: 'If you need anything, reply to this email.',
+    items: 'Items', shipping: 'Shipping', tax: 'VAT', taxIncluded: 'VAT included', total: 'Total', shipTo: 'Shipping address', carrier: 'Carrier', tracking: 'Tracking', refunded: 'Refunded', order: 'Order'
+  },
+  de: {
+    greeting: name => name ? `Hallo ${name},` : 'Hallo,',
+    subject: { paid: 'Wir haben deine Bestellung erhalten', shipped: 'Deine Bestellung ist unterwegs', refunded: 'Erstattung zu deiner Bestellung' },
+    intro: { paid: 'Danke für deinen Einkauf. Wir haben die Zahlung für deine Bestellung erhalten.', shipped: 'Wir haben deine Bestellung verschickt.', refunded: 'Wir haben dir Geld aus deiner Bestellung erstattet. Es geht in einigen Tagen auf demselben Zahlungsmittel ein.' },
+    reply: 'Wenn du etwas brauchst, antworte einfach auf diese E-Mail.',
+    items: 'Artikel', shipping: 'Versand', tax: 'MwSt.', taxIncluded: 'Inkl. MwSt.', total: 'Gesamt', shipTo: 'Lieferadresse', carrier: 'Versanddienst', tracking: 'Sendungsverfolgung', refunded: 'Erstattet', order: 'Bestellung'
+  },
+  fr: {
+    greeting: name => name ? `Bonjour ${name},` : 'Bonjour,',
+    subject: { paid: 'Nous avons reçu votre commande', shipped: 'Votre commande est en route', refunded: 'Remboursement de votre commande' },
+    intro: { paid: 'Merci pour votre achat. Nous avons bien reçu le paiement de votre commande.', shipped: 'Nous avons expédié votre commande.', refunded: 'Nous vous avons remboursé une somme de votre commande. Elle arrivera sur le même moyen de paiement d’ici quelques jours.' },
+    reply: 'Pour toute question, répondez à cet e-mail.',
+    items: 'Articles', shipping: 'Livraison', tax: 'TVA', taxIncluded: 'TVA incluse', total: 'Total', shipTo: 'Adresse de livraison', carrier: 'Transporteur', tracking: 'Suivi', refunded: 'Remboursé', order: 'Commande'
+  },
+  it: {
+    greeting: name => name ? `Ciao ${name},` : 'Ciao,',
+    subject: { paid: 'Abbiamo ricevuto il tuo ordine', shipped: 'Il tuo ordine è in viaggio', refunded: 'Rimborso del tuo ordine' },
+    intro: { paid: 'Grazie per il tuo acquisto. Abbiamo ricevuto il pagamento del tuo ordine.', shipped: 'Abbiamo spedito il tuo ordine.', refunded: 'Ti abbiamo rimborsato una somma del tuo ordine. Arriverà sullo stesso metodo di pagamento entro qualche giorno.' },
+    reply: 'Se hai bisogno di qualcosa, rispondi a questa email.',
+    items: 'Articoli', shipping: 'Spedizione', tax: 'IVA', taxIncluded: 'IVA inclusa', total: 'Totale', shipTo: 'Indirizzo di spedizione', carrier: 'Corriere', tracking: 'Tracciamento', refunded: 'Rimborsato', order: 'Ordine'
+  },
+  pt: {
+    greeting: name => name ? `Olá ${name},` : 'Olá,',
+    subject: { paid: 'Recebemos a tua encomenda', shipped: 'A tua encomenda está a caminho', refunded: 'Reembolso da tua encomenda' },
+    intro: { paid: 'Obrigado pela tua compra. Recebemos o pagamento da tua encomenda.', shipped: 'Enviámos a tua encomenda.', refunded: 'Devolvemos-te dinheiro da tua encomenda. Chega ao mesmo meio de pagamento dentro de alguns dias.' },
+    reply: 'Se precisares de alguma coisa, responde a este e-mail.',
+    items: 'Artigos', shipping: 'Envio', tax: 'IVA', taxIncluded: 'IVA incluído', total: 'Total', shipTo: 'Morada de envio', carrier: 'Transportadora', tracking: 'Seguimento', refunded: 'Reembolsado', order: 'Encomenda'
+  }
+}
+
+export const buyerText = (language: string): BuyerText => Object.hasOwn(BUYER, language) ? BUYER[language] : BUYER.en
+
+export interface MerchantText {
+  // By event: subject and what to do.
+  events: Record<string, [string, string]>
+  buyer: string
+  name: string
+  email: string
+  phone: string
+  company: string
+  taxId: string
+  recipientPhone: string
+  notes: string
+  place: string
+  payment: string
+  noDetails: string
+  panel: string
+}
+
+const MERCHANT: Record<string, MerchantText> = {
+  es: {
+    events: {
+      'payment.paid': ['Nuevo pedido', 'El pago está hecho. Ya puedes prepararlo.'],
+      'payment.awaiting_address': ['Pedido pagado sin dirección', 'El pago está hecho, pero no ha llegado la dirección. Mírala en Stripe antes de prepararlo.'],
+      'payment.destination_review': ['Pedido pagado: revisa el destino', 'La dirección está fuera de la zona con la que se calculó el envío. Revísalo en el panel antes de prepararlo.'],
+      'payment.inventory_exception': ['Pedido pagado: revisa las existencias', 'El pago llegó cuando ya no había unidades reservadas, o se ha devuelto una parte desde Stripe. Revísalo en el panel antes de prepararlo.'],
+      'payment.partially_refunded': ['Reembolso parcial', 'Se ha devuelto una parte del importe de este pedido.'],
+      'payment.refunded': ['Pedido reembolsado', 'Se ha devuelto todo el importe de este pedido.']
+    },
+    buyer: 'Comprador', name: 'Nombre', email: 'Correo', phone: 'Teléfono', company: 'Empresa', taxId: 'NIF', recipientPhone: 'Teléfono de entrega', notes: 'Indicaciones', place: 'Destino', payment: 'Pago en Stripe',
+    noDetails: 'El nombre, el contacto y la dirección están en el panel.',
+    panel: 'Abrir el pedido'
+  },
+  en: {
+    events: {
+      'payment.paid': ['New order', 'It is paid. You can prepare it.'],
+      'payment.awaiting_address': ['Paid order without an address', 'It is paid, but the address has not arrived. Look it up in Stripe before preparing it.'],
+      'payment.destination_review': ['Paid order: check the destination', 'The address is outside the area its shipping was calculated for. Check it in the panel before preparing it.'],
+      'payment.inventory_exception': ['Paid order: check the stock', 'The payment arrived when its units were no longer reserved, or part of it was refunded from Stripe. Check it in the panel before preparing it.'],
+      'payment.partially_refunded': ['Partial refund', 'Part of the amount of this order has been refunded.'],
+      'payment.refunded': ['Order refunded', 'The whole amount of this order has been refunded.']
+    },
+    buyer: 'Buyer', name: 'Name', email: 'Email', phone: 'Phone', company: 'Company', taxId: 'Tax ID', recipientPhone: 'Delivery phone', notes: 'Delivery notes', place: 'Destination', payment: 'Payment in Stripe',
+    noDetails: 'Name, contact and address are in the panel.',
+    panel: 'Open the order'
+  }
+}
+
+export const merchantText = (language: string): MerchantText => Object.hasOwn(MERCHANT, language) ? MERCHANT[language] : MERCHANT.es

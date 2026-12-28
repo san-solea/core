@@ -1,7 +1,9 @@
+import type { WaitContext } from '../../server/types.ts'
 import type { Catalog, OrderRow, PaymentTarget, ShopEnv } from '../types.ts'
 import { PRODUCT_ID as ORDER_ID } from './limits.ts'
 import { deliveryDetails } from './delivery.ts'
 import { ShopError, jsonResponse, methodNotAllowed, readJsonBody, requireDatabase, sha256Hex } from './http.ts'
+import { dispatchNotices } from './notices.ts'
 import { WEBHOOK_CLAIMED_AT, paymentStatements } from './orders.ts'
 import { retrieveSession } from './payment.ts'
 import { verifyStripeSignature } from './signature.ts'
@@ -150,7 +152,7 @@ async function applyEvent (db: D1Database, event: Pick<StripeEvent, 'id' | 'type
 }
 
 // POST /api/commerce/webhook. Only Stripe's signature opens it.
-export async function handleWebhook (request: Request, env: ShopEnv, catalog: Pick<Catalog, 'origin'>): Promise<Response> {
+export async function handleWebhook (request: Request, env: ShopEnv, catalog: Catalog, ctx?: WaitContext): Promise<Response> {
   if (request.method !== 'POST') return methodNotAllowed(['POST'])
   const db = requireDatabase(env)
   const secret = webhookSecret(env)
@@ -180,7 +182,10 @@ export async function handleWebhook (request: Request, env: ShopEnv, catalog: Pi
     return jsonResponse({ error: 'order_not_found' }, 503)
   }
   requireMatch(event, target, order)
-  return received(await applyEvent(db, event, bodyHash, order, target, now) ? {} : { duplicate: true })
+  if (!await applyEvent(db, event, bodyHash, order, target, now)) return received({ duplicate: true })
+  // After answering, so a slow mail never makes Stripe repeat the event. If it is cut, the cron sends it.
+  ctx?.waitUntil(dispatchNotices({ env, db, catalog }, { limit: 2, orderId: order.id }).catch(error => console.error('shop_notices_error', String((error as Error)?.message).slice(0, 200))))
+  return received()
 }
 
 export interface StoredEvent {
