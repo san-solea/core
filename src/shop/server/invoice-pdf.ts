@@ -25,6 +25,8 @@ export interface InvoiceCustomer { name: string, address: string[], taxId?: stri
 export interface InvoiceData {
   version: 1
   language: string
+  // Of a test shop: its numbers are apart from the real ones.
+  test?: true
   numberDigits: number
   date: string
   // When it was sold, if it is not the day the document is issued.

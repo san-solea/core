@@ -12,7 +12,7 @@ import { HELD, dispatchNotices } from '../server/notices.ts'
 import { refundableLines } from '../server/refunds.ts'
 import { makeStripeSignature } from '../server/signature.ts'
 import type { OrderSnapshot, ShopEnv } from '../types.ts'
-import { HEAVY, ORIGIN, PLAIN, SCARCE, catalogWith, client, fakeStripe, orderRow, products, refundEvent, reservations, resetDatabase, rows, sessionEvent, shopEnv, stateOf } from './helpers.ts'
+import { HEAVY, ORIGIN, PLAIN, SCARCE, asReal, catalogWith, client, fakeStripe, orderRow, products, refundEvent, reservations, resetDatabase, rows, sessionEvent, shopEnv, stateOf } from './helpers.ts'
 import type { FakeStripe } from './helpers.ts'
 
 const SHOP_TOKEN = 'local-commerce-admin-token-not-a-secret-01234567'
@@ -527,6 +527,7 @@ describe('notices', () => {
 
   test('in the live shop the buyer receives theirs, in their language and with the texts of the project', async () => {
     const order = await site().paid()
+    await asReal(order.id)
     const env = mailEnv({ COMMERCE_ENV: 'live', STRIPE_SECRET_KEY: 'rk_live_local' })
     const shop = site({ notices: { senderName: 'Tienda', texts: { shipped: { subject: { es: 'Va para {name}', '*': '{order}' }, intro: 'Hola {name} <b>\n\n**Llega** pronto: [web](https://tienda.example/)' } } } }, env)
     await db.prepare("UPDATE order_delivery_details SET buyer_name = '<i>Ana</i>'").run()

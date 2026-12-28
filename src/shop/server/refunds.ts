@@ -49,12 +49,14 @@ export function refundableLines (snapshot: OrderSnapshot, items: Array<Pick<Refu
 type Chosen = Omit<RefundItemRow, 'refund_id'>
 
 function chooseItems (lines: RefundableLine[], wanted: unknown, remaining: number): Chosen[] {
+  const rest = lines.filter(line => line.steps.length).map(line => ({ item: line.item, quantity: line.steps.length, amount_minor: line.steps.at(-1)! }))
+  // Part was returned from Stripe, without saying for what: the rest cannot be told by item either.
+  const telling = rest.reduce((sum, line) => sum + line.amount_minor, 0) === remaining
   if (wanted === 'all') {
-    const rest = lines.filter(line => line.steps.length).map(line => ({ item: line.item, quantity: line.steps.length, amount_minor: line.steps.at(-1)! }))
-    // Part was returned from Stripe, without saying for what: the rest cannot be told by item either.
-    return rest.reduce((sum, line) => sum + line.amount_minor, 0) === remaining ? rest : [{ item: UNASSIGNED, quantity: 1, amount_minor: remaining }]
+    return telling ? rest : [{ item: UNASSIGNED, quantity: 1, amount_minor: remaining }]
   }
   if (!Array.isArray(wanted) || !wanted.length || wanted.length > lines.length) throw new ShopError('invalid_refund')
+  if (!telling) throw new ShopError('refund_only_whole', 409)
   const seen = new Set<string>()
   return wanted.map(entry => {
     const line = lines.find(({ item }) => item === entry?.item)

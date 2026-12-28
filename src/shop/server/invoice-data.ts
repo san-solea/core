@@ -58,7 +58,7 @@ const dates = (config: InvoicesConfig, issuedAt: number, operation: string): Pic
 }
 
 export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = issuedAt }: { order: InvoiceOrder, seller: Seller, config: InvoicesConfig, issuedAt: number, paidAt?: number }): InvoiceData {
-  const { totals, items } = JSON.parse(order.snapshot_json) as OrderSnapshot
+  const { totals, items, test } = JSON.parse(order.snapshot_json) as OrderSnapshot
   if (!Array.isArray(totals?.lines) || !totals.shippingTax || totals.lines.length !== items?.length) throw new InvoiceError('invoice_totals_missing')
   const labels = labelsFor(config.language)
   const lines = items.map((item, index): InvoiceLine => {
@@ -96,6 +96,7 @@ export function buildInvoiceData ({ order, seller, config, issuedAt, paidAt = is
   const data: InvoiceData = {
     version: 1,
     language: config.language,
+    ...(test ? { test } : {}),
     numberDigits: config.digits,
     ...dates(config, issuedAt, localDate(paidAt, config.timezone)),
     currency: totals.currency,

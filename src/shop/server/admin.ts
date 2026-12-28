@@ -141,11 +141,11 @@ async function exportOrders (db: D1Database, url: URL) {
 const PAID_ONCE = ['paid', 'partially_refunded', 'refunded']
 
 // The documents of an order, which one is in force and what can still be done.
-function invoicing (catalog: Catalog, order: OrderRow, rows: InvoiceSummary[], deliveries: any[]) {
+function invoicing (catalog: Catalog, order: OrderRow, refunds: RefundRow[], rows: InvoiceSummary[], deliveries: any[]) {
   const text = (row: InvoiceSummary) => numberText(row.series, row.number, row.digits ?? undefined)
   const invoice = rows.find(row => row.reference === 'order')
   const own = issuesInvoices(catalog)
-  const credited = order.refund_amount_minor > 0 || rows.some(row => row.kind === 'credit_note')
+  const credited = order.refund_amount_minor > 0 || refunds.some(refund => refund.status !== 'failed') || rows.some(row => row.kind === 'credit_note')
   return {
     invoices: rows.map(row => {
       const other = replacedBy(row, rows)
@@ -211,7 +211,7 @@ async function orderDetail (db: D1Database, catalog: Catalog, orderId: string) {
       refundable: refundableLines(snapshot, done),
       refunds: refundRows.map(refund => ({ ...refund, items: itemRows.filter(row => row.refund_id === refund.id).map(({ item, quantity, amount_minor }) => ({ item, quantity, amount_minor })) })),
       notices: outbox.results.map(({ next_attempt_at: next, ...row }: any) => ({ ...row, next_attempt_at: next === HELD ? null : next, held: row.status === 'pending' && next === HELD })),
-      ...invoicing(catalog, order, invoices.results, deliveries.results),
+      ...invoicing(catalog, order, refundRows, invoices.results, deliveries.results),
       documents_sent_at: catalog.documents ? documents.results[0]?.sent_at ?? null : undefined
     }
   }
@@ -346,7 +346,14 @@ const ACTIONS: Record<string, (action: Action) => Promise<void>> = {
   // The invoice of a sale that did not get one by itself: from before the shop issued them, or cancelled
   // without being reviewed.
   async invoice ({ db, catalog, order, now }) {
-    await issueOrderInvoice(db, requireInvoices(catalog), order.id, now)
+    const own = requireInvoices(catalog)
+    // What was already returned gets its credit notes too. Queued first: it is not lost if this is cut.
+    await db.prepare(`
+      INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
+      SELECT id || ':invoice.credit:' || refund_amount_minor, id, 'invoice.credit', json_object('refundAmountMinor', refund_amount_minor), 'pending', 0, ?1, ?1, ?1
+      FROM orders WHERE id = ?2 AND refund_amount_minor > 0 AND payment_status IN ('partially_refunded', 'refunded')
+    `).bind(now, order.id).run()
+    await issueOrderInvoice(db, own, order.id, now)
   },
 
   // The buyer gives a tax ID after the purchase.

@@ -50,7 +50,7 @@ const attemptStatement = (db: D1Database, key: string) => db.prepare(`
   SELECT i.*, o.payment_status FROM commerce_idempotency i LEFT JOIN orders o ON o.id = i.order_id WHERE i.idempotency_key = ?
 `).bind(key)
 
-function newSnapshot (catalog: Catalog, body: CheckoutRequest, key: string, now: number): OrderSnapshot | Response {
+function newSnapshot (catalog: Catalog, env: ShopEnv, body: CheckoutRequest, key: string, now: number): OrderSnapshot | Response {
   const { checkout } = catalog
   if (checkout.termsRequired && !body.termsAccepted) throw new ShopError('terms_required')
   const { snapshot, totals } = quoteOrder(catalog, body.items, body.destination, crypto.randomUUID(), now, body.locale ?? catalog.defaultLocale)
@@ -66,6 +66,7 @@ function newSnapshot (catalog: Catalog, body: CheckoutRequest, key: string, now:
     // Proof of acceptance: which conditions and when.
     ...(checkout.termsRequired ? { terms: { version: checkout.legalVersion, acceptedAt: now } } : {}),
     ...(catalog.invoices ? { invoicing: 'own' as const } : {}),
+    ...(env.COMMERCE_ENV !== 'live' ? { test: true as const } : {}),
     // Fixed here, so a retry sends Stripe the same request.
     sessionExpiresAt: now + Math.min(checkout.sessionSeconds + SESSION_GRACE_SECONDS, SESSION_MAX_SECONDS - 60)
   }
@@ -124,7 +125,7 @@ export async function handleCheckout (request: Request, env: ShopEnv, catalog: C
 
   let attempt: Attempt | undefined = known.results[0]
   if (!attempt) {
-    const snapshot = newSnapshot(catalog, body, key, now)
+    const snapshot = newSnapshot(catalog, env, body, key, now)
     if (snapshot instanceof Response) return snapshot
     // Read back: of two simultaneous requests, both go on with the order of the first.
     const [, stored] = await db.batch<Attempt>([db.prepare(`

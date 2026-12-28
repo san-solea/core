@@ -109,12 +109,12 @@ export function createGmailProvider ({ fetch }: { fetch: Fetch }) {
       }
     },
     // Files a document in the account's Drive (same grant as the mail; drive.file).
-    async archiveFile ({ env, authority, path, root, name, type, bytes, signal }: Omit<Parameters<typeof drive.archive>[0], 'db' | 'token' | 'account'> & { env: Env, authority: Authority }) {
+    async archiveFile ({ env, authority, path, root, key, name, type, bytes, signal }: Omit<Parameters<typeof drive.archive>[0], 'db' | 'token' | 'account'> & { env: Env, authority: Authority }) {
       if (!env.FORMS_DB) throw new DeliveryError('drive_unavailable', 'fatal')
       const { token, scopes } = await accessToken(await credential(env, authority.ref), authority.fingerprint, signal)
       if (!scopes.includes(DRIVE_SCOPE)) throw new DeliveryError('drive_scope_missing', 'fatal')
       try {
-        return await drive.archive({ db: env.FORMS_DB, token, account: authority.account, path, root, name, type, bytes, signal })
+        return await drive.archive({ db: env.FORMS_DB, token, account: authority.account, path, root, key, name, type, bytes, signal })
       } catch (error) {
         if ((error as DeliveryError).unauthorized) tokens.delete(authority.fingerprint)
         throw error

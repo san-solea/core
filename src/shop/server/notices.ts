@@ -2,7 +2,7 @@ import { validAddress } from '../../server/forms/mime.ts'
 import { DeliveryError, createMailer } from '../../server/mail/index.ts'
 import { timingSafeEqual } from '../../server/forms/http.ts'
 import type { MailMessage, WaitContext } from '../../server/types.ts'
-import type { Catalog, NoticeKind, ShopEnv } from '../types.ts'
+import type { Catalog, NoticeKind, OrderSnapshot, ShopEnv } from '../types.ts'
 import { ShopError, jsonResponse, methodNotAllowed } from './http.ts'
 import { attachmentOf, deliveryStatement, documentOf, fileDocument, isFiling, isIssue, issueDocuments } from './invoice-copies.ts'
 import { buyerNotice, documentNotice, merchantNotice } from './notice-mail.ts'
@@ -74,7 +74,7 @@ async function buildMessage ({ env, db, catalog }: NoticeContext, row: OutboxRow
   if (!buyer && typeof refundTotal !== 'number' && ['shipped', 'cancelled'].includes(order.fulfillment_status)) throw new Skip('outdated')
   if (buyer && !validAddress(order.buyer_email)) throw new Skip('no_address')
   const shop = notifyTo(env)
-  const test = env.COMMERCE_ENV !== 'live'
+  const test = env.COMMERCE_ENV !== 'live' || Boolean((JSON.parse(order.snapshot_json) as OrderSnapshot).test)
   // In test the address was typed by whoever was trying, and may belong to anybody: it goes to the shop.
   const to = buyer && !test ? [order.buyer_email!] : shop
   if (!to.length) throw new Hold('notify_to_missing')
@@ -163,7 +163,7 @@ export async function dispatchNotices (context: NoticeContext, { limit }: { limi
   const results: Record<string, number> = {}
   await db.prepare(`
     UPDATE outbox SET status = 'pending', claimed_at = NULL, updated_at = ?1,
-      next_attempt_at = CASE WHEN last_error = 'sending' THEN ${HELD} ELSE ?1 END,
+      next_attempt_at = CASE WHEN last_error = 'sending' OR attempts >= ${ATTEMPTS} THEN ${HELD} ELSE ?1 END,
       last_error = CASE WHEN last_error = 'sending' THEN 'maybe_sent:interrupted' ELSE 'interrupted' END
     WHERE status = 'processing' AND claimed_at < ?2
   `).bind(now(), now() - LEASE_SECONDS).run()

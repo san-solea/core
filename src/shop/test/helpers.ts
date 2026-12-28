@@ -199,6 +199,12 @@ export async function orderRow (id: string): Promise<OrderRow & Record<string, a
   return (await bindings.COMMERCE_DB.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<OrderRow & Record<string, any>>())!
 }
 
+// The tests buy in the test shop. This makes an order a real one, for what only happens in the live shop.
+export async function asReal (orderId: string): Promise<void> {
+  await bindings.COMMERCE_DB.exec('DROP TRIGGER IF EXISTS orders_snapshot_immutable')
+  await bindings.COMMERCE_DB.prepare("UPDATE orders SET snapshot_json = json_remove(snapshot_json, '$.test') WHERE id = ?").bind(orderId).run()
+}
+
 export async function rows (sql: string, ...args: unknown[]): Promise<any[]> {
   return (await bindings.COMMERCE_DB.prepare(sql).bind(...args).all()).results
 }

@@ -24,10 +24,11 @@ export function requireInvoices (catalog: Catalog): OwnInvoices {
 }
 
 // Simplified and full documents take their numbers from different series (art. 7.1.a RD 1619/2012), and so do
-// the ones that correct them.
-export function seriesOf ({ series, yearly }: InvoicesConfig, kind: InvoiceRow['kind'], data: Pick<InvoiceData, 'customer' | 'date'>): string {
+// the ones that correct them. The ones of a test shop have their own, so they never take a real number even if the
+// same database goes live.
+export function seriesOf ({ series, yearly }: InvoicesConfig, kind: InvoiceRow['kind'], data: Pick<InvoiceData, 'customer' | 'date' | 'test'>): string {
   const full = Boolean(data.customer.taxId)
-  const prefix = series[kind === 'credit_note' ? (full ? 'fullCredit' : 'simplifiedCredit') : full ? 'full' : 'simplified']
+  const prefix = `${data.test ? 'PRUEBA-' : ''}${series[kind === 'credit_note' ? (full ? 'fullCredit' : 'simplifiedCredit') : full ? 'full' : 'simplified']}`
   return yearly ? `${prefix}-${data.date.slice(0, 4)}` : prefix
 }
 
@@ -90,7 +91,8 @@ export async function issueOrderInvoice (db: D1Database, catalog: OwnInvoices, o
   return (await issueInvoice(db, catalog, { orderId, kind: 'invoice', reference: 'order', data, issuedAt: now }))!
 }
 
-const REFUNDED = "SELECT 1 FROM orders WHERE id = ? AND (refund_amount_minor > 0 OR EXISTS (SELECT 1 FROM invoices WHERE order_id = orders.id AND kind = 'credit_note'))"
+// Also one asked for and not confirmed yet: Stripe may have made it already.
+const REFUNDED = "SELECT 1 FROM orders WHERE id = ? AND (refund_amount_minor > 0 OR EXISTS (SELECT 1 FROM refunds WHERE order_id = orders.id AND status <> 'failed') OR EXISTS (SELECT 1 FROM invoices WHERE order_id = orders.id AND kind = 'credit_note'))"
 
 // The full invoice for a buyer who gives a tax ID later. With `draft` nothing is written and no number is taken.
 // Asking again for the same buyer gives the one already issued; for another, it is refused.
@@ -113,7 +115,7 @@ export async function replaceInvoice (db: D1Database, catalog: OwnInvoices, orde
   return row
 }
 
-interface RefundStep { refunded_before_minor: number, amount_minor: number, items: Array<{ item: string, quantity: number }> }
+interface RefundStep { status: string, refunded_before_minor: number, amount_minor: number, items: Array<{ item: string, quantity: number }> }
 
 // Which units of which lines a refund of the panel returned, or null when it does not say.
 function unitsOf (refund: RefundStep, earlier: RefundStep[], { items }: OrderSnapshot): RefundedUnits[] | null {
@@ -127,17 +129,18 @@ function unitsOf (refund: RefundStep, earlier: RefundStep[], { items }: OrderSna
 }
 
 // Credit notes for everything returned up to `total`, one per refund and in their order, whichever event is
-// attended first. If the invoice was replaced, each one with its negative full invoice.
+// attended first. Of Stripe's refunds only the total after each one is known, by its notice to the shop. If the invoice was replaced, each one with its negative full invoice.
 export async function creditRefunds (db: D1Database, catalog: OwnInvoices, orderId: string, total: number, refundedAt: number, now: number): Promise<void> {
   const { invoices: config } = catalog
   const invoice = await issueOrderInvoice(db, catalog, orderId, now)
-  const [orders, documents, refunds] = await db.batch<any>([
+  const [orders, documents, refunds, totals] = await db.batch<any>([
     db.prepare('SELECT snapshot_json FROM orders WHERE id = ?').bind(orderId),
     db.prepare(`SELECT ${COLUMNS} FROM invoices WHERE order_id = ? ORDER BY id`).bind(orderId),
     db.prepare(`
-      SELECT refunded_before_minor, amount_minor, (SELECT json_group_array(json_object('item', item, 'quantity', quantity)) FROM refund_items WHERE refund_id = refunds.id) AS items
+      SELECT status, refunded_before_minor, amount_minor, (SELECT json_group_array(json_object('item', item, 'quantity', quantity)) FROM refund_items WHERE refund_id = refunds.id) AS items
       FROM refunds WHERE order_id = ? AND status <> 'failed' ORDER BY refunded_before_minor
-    `).bind(orderId)
+    `).bind(orderId),
+    db.prepare("SELECT payload_json ->> 'refundAmountMinor' AS total, created_at FROM outbox WHERE event_key >= ?1 || ':payment.refund:' AND event_key < ?1 || ':payment.refund;'").bind(orderId)
   ])
   const snapshot = JSON.parse(orders.results[0].snapshot_json) as OrderSnapshot
   const steps: RefundStep[] = refunds.results.map((row: any) => ({ ...row, items: JSON.parse(row.items) }))
@@ -147,10 +150,12 @@ export async function creditRefunds (db: D1Database, catalog: OwnInvoices, order
   let credited = notes.reduce((sum, note) => sum - note.total_minor, 0)
   while (credited < target) {
     const own = steps.find(step => step.refunded_before_minor === credited && credited + step.amount_minor <= target)
-    // Up to where the panel's next refund starts: that one has its own note.
-    const next = steps.find(step => step.refunded_before_minor > credited)
-    const amount = own ? own.amount_minor : Math.min(target, next?.refunded_before_minor ?? target) - credited
-    const context = { invoice, config, issuedAt: now, refundedAt }
+    // Nobody knows yet whether this money is that refund or another one made in Stripe. It is tried again later.
+    if (own?.status === 'requested') throw new Error('refund_unconfirmed')
+    // Up to the next refund, which has its own note.
+    const ends = [...steps.map(step => step.refunded_before_minor), ...totals.results.map((row: any) => row.total as number)].filter(end => end > credited)
+    const amount = own ? own.amount_minor : Math.min(target, ...ends) - credited
+    const context = { invoice, config, issuedAt: now, refundedAt: totals.results.find((row: any) => row.total === credited + amount)?.created_at ?? refundedAt }
     const units = own && unitsOf(own, steps.filter(step => step.refunded_before_minor < credited), snapshot)
     const open = openTaxes(invoice, notes)
     let data = !notes.length && amount === invoice.total_minor ? buildCreditNoteData(context) : units ? buildItemCreditNoteData(context, units) : null

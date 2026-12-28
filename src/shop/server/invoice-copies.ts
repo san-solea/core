@@ -39,23 +39,26 @@ export async function documentOf (db: D1Database, row: Pick<Row, 'order_id' | 'p
 
 export const attachmentOf = (invoice: InvoiceRow, catalog: Catalog) => ({ name: invoiceFilename(invoice), type: 'application/pdf', bytes: renderInvoicePdf(invoice, catalog.invoices) })
 
-// One folder per year. A file with that name already there is the same document: it is not repeated.
+// One folder per year. The same document is not filed twice.
 export async function fileDocument (env: ShopEnv, db: D1Database, catalog: Catalog, row: Row, mailer: Mailer): Promise<string | null> {
   const advisor = row.event_type === 'invoice.advisor'
   const folder: DriveFolder | undefined = catalog.invoices?.[advisor ? 'advisor' : 'drive']
   if (!folder) throw new Skip('disabled')
-  const test = env.COMMERCE_ENV !== 'live'
+  const invoice = await documentOf(db, row)
+  const data = JSON.parse(invoice.data_json) as InvoiceData
+  const test = env.COMMERCE_ENV !== 'live' || data.test
   // Invented invoices must not reach whoever keeps the books.
   if (test && advisor) throw new Skip('test_shop')
-  const invoice = await documentOf(db, row)
   const merchant = await mailer.resolve(env, 'commerce.merchant', { fallback: env.COMMERCE_NOTIFY_ACCOUNT }).catch(() => null)
   const authority = await mailer.driveAuthority(env, merchant)
   if (!authority) throw new Hold('drive_unconfigured')
-  const inside = test ? 'Pruebas' : (JSON.parse(invoice.data_json) as InvoiceData).date.slice(0, 4)
+  const inside = test ? 'Pruebas' : data.date.slice(0, 4)
   const { link } = await mailer.gmail.archiveFile({
     env,
     authority: authority as Authority,
     ...('id' in folder ? { root: folder.id, path: [inside] } : { path: [folder.name, inside] }),
+    // Two shops may share the account, the folder and even the series.
+    key: `${new URL(catalog.origin).hostname}:${invoice.id}`,
     ...attachmentOf(invoice, catalog),
     signal: AbortSignal.timeout(DRIVE_TIMEOUT_MS)
   })

@@ -233,7 +233,7 @@ invoices: {
 
 El logo es un SVG de formas y colores planos: se convierte al publicar, y uno que no se puede imprimir detiene la publicación.
 
-**Qué se emite.** Al cobrar, una simplificada, o una completa si el comprador dio su NIF al pagar. Un pedido por revisar espera a que la tienda lo acepte. Cada reembolso emite su rectificativa: con las líneas y el IVA de cada una si se hizo desde el panel, y repartida entre los tipos si se hizo en Stripe. La fecha es la del día en que se emite; si la venta o el reembolso fueron otro día, también sale ese.
+**Qué se emite.** Al cobrar, una simplificada, o una completa si el comprador dio su NIF al pagar. Un pedido por revisar espera a que la tienda lo acepte, o a que se devuelva algo de él. Cada reembolso emite su rectificativa: con las líneas y el IVA de cada una si se hizo desde el panel, y repartida entre los tipos si se hizo en Stripe. La fecha es la del día en que se emite; si la venta o el reembolso fueron otro día, también sale ese.
 
 **No se cambian ni se borran**: lo impide la base. El número lo pone la misma orden que guarda la factura, así que dos a la vez no lo repiten ni lo saltan. Todas salen de una sola función, `issueInvoice` (`src/shop/server/invoices.ts`).
 
@@ -241,7 +241,9 @@ El logo es un SVG de formas y colores planos: se convierte al publicar, y uno qu
 
 **Ventas anteriores.** Solo se facturan solas las compradas con `issuer: 'own'` ya publicado. Las demás tienen en su pedido el botón «Emitir la factura».
 
-**Drive.** Usa la cuenta de Google elegida para Drive en `/admin/mail/`. Con un nombre, la web crea la carpeta en esa cuenta, y ahí se comparte con quien haga falta; dentro va una por año. Con `{ id: '…' }` usa una que ya existe, pero el permiso de la web (`drive.file`) solo abre las que creó ella misma u otra web con la misma credencial: si no puede, la copia queda retenida en Avisos con el motivo. En una tienda de prueba, la copia va a la subcarpeta `Pruebas` y la de la gestoría no se envía.
+**Drive.** Usa la cuenta de Google elegida para Drive en `/admin/mail/`. Con un nombre, la web crea la carpeta en esa cuenta, y ahí se comparte con quien haga falta; dentro va una por año. Con `{ id: '…' }` usa una que ya existe, pero el permiso de la web (`drive.file`) solo abre las que creó ella misma u otra web con la misma credencial: si no puede, la copia queda retenida en Avisos con el motivo. Dos tiendas pueden compartir cuenta y carpeta: cada una reconoce sus archivos. En una tienda de prueba, la copia va a la subcarpeta `Pruebas` y la de la gestoría no se envía.
+
+**Tienda de prueba.** Sus facturas llevan `PRUEBA-` delante de la serie. Un pedido hecho en pruebas lo sigue siendo si después se cambia `COMMERCE_ENV` a `live`: ni gasta números reales ni escribe a su comprador. Aun así, lo normal es estrenar la base al abrir.
 
 Las facturas no llevan VERI*FACTU.
 
@@ -287,6 +289,7 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
   "currency": "eur", "minorUnit": 2, "createdAt": 0, "sessionExpiresAt": 0,
   "stockMode": "made_to_order", // o "finite" (todas las líneas reservan) o "mixed" (solo las de `tracked`)
   "locale": "es", // si el motor tiene textos en ese idioma
+  "test": true, // solo si se compró con COMMERCE_ENV distinto de live
   "invoicing": "own", // si la tienda emitía facturas al comprarlo
   "terms": { "version": "v1", "acceptedAt": 0 }, // si se piden
   "subtotalMinor": 0, "totalMinor": 0,

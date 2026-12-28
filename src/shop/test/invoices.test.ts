@@ -17,7 +17,7 @@ import type { OwnInvoices } from '../server/invoices.ts'
 import { HELD, dispatchNotices } from '../server/notices.ts'
 import { svgToPdf } from '../svg-pdf.ts'
 import type { InvoicesConfig, ShopEnv } from '../types.ts'
-import { HEAVY, ORIGIN, PLAIN, SCARCE, catalogWith, client, fakeStripe, products, refundEvent, resetDatabase, rows, sessionEvent, shopEnv } from './helpers.ts'
+import { ORIGIN, PLAIN, asReal, catalogWith, client, fakeStripe, products, refundEvent, resetDatabase, rows, sessionEvent, shopEnv } from './helpers.ts'
 import type { FakeStripe } from './helpers.ts'
 import sansoul from './sansoul-invoices.json' with { type: 'json' }
 
@@ -169,13 +169,13 @@ describe('issuing', () => {
     const order = await shop.sold([{ id: PLAIN, quantity: 2 }, { id: BOOK, quantity: 1 }])
     const [invoice, ...rest] = await documents(order.id)
     assert.equal(rest.length, 0)
-    assert.equal(invoice.text, `WEB-${year}-1`)
+    assert.equal(invoice.text, `PRUEBA-WEB-${year}-1`)
     assert.equal(invoice.total_minor, order.amount_total_minor)
     assert.equal(invoice.data.simplified, true)
     assert.deepEqual(taxes(invoice.data), { 21: [2562, 538], 4: [1918, 77] })
     const mail = mails.find(({ subject }) => subject.includes('actura'))
     assert.deepEqual(mail.to, [OWNER], 'a test shop writes to nobody else')
-    assert.deepEqual(mail.attachments.map((file: any) => [file.filename, file.mimetype]), [[`WEB-${year}-0001.pdf`, 'application/pdf']])
+    assert.deepEqual(mail.attachments.map((file: any) => [file.filename, file.mimetype]), [[`PRUEBA-WEB-${year}-0001.pdf`, 'application/pdf']])
     assert.ok(atob(mail.attachments[0].fileblob).startsWith('%PDF-1.'))
     assert.deepEqual(await pending(order.id), { 'invoice.buyer': 'delivered', 'invoice.issue': 'delivered' })
     assert.deepEqual((await rows('SELECT invoice_id, destination, link FROM invoice_deliveries')), [{ invoice_id: invoice.id, destination: 'buyer', link: null }])
@@ -189,7 +189,7 @@ describe('issuing', () => {
     const shop = site(own, {}, { taxId: true })
     const order = await shop.sold(undefined, { object: { customer_details: { email: 'compra@example.invalid', name: 'Persona Ficticia', business_name: 'Empresa Inventada, S. L.', tax_ids: [{ type: 'es_cif', value: 'B12345674' }], address: { line1: 'Calle Falsa 1', city: 'Ciudad', postal_code: '28001', country: 'ES' } } } })
     const [invoice] = await documents(order.id)
-    assert.equal(invoice.text, `FWEB-${year}-1`)
+    assert.equal(invoice.text, `PRUEBA-FWEB-${year}-1`)
     assert.equal(invoice.data.customer.taxId, 'B12345674')
     assert.equal(invoice.data.netPrices, true)
     assert.equal((await shop.get(`orders/${order.id}`)).body.order.can_add_tax_id, null)
@@ -229,10 +229,10 @@ describe('issuing', () => {
       const row = await issueOrderInvoice(db, shop.catalog, order.id, at)
       numbers.push([row.series, row.number, JSON.parse(row.data_json).date])
     }
-    assert.deepEqual(numbers, [['WEB-2026', 41, '2026-12-31'], ['WEB-2027', 41, '2027-01-01'], ['WEB-2027', 42, '2027-01-01']])
+    assert.deepEqual(numbers, [['PRUEBA-WEB-2026', 41, '2026-12-31'], ['PRUEBA-WEB-2027', 41, '2027-01-01'], ['PRUEBA-WEB-2027', 42, '2027-01-01']])
     const plain = site({ ...own, yearly: false, series: { simplified: 'A', simplifiedCredit: 'B', full: 'C', fullCredit: 'D' } })
     const [row] = await documents((await plain.sold()).id)
-    assert.equal(row.text, 'A-1')
+    assert.equal(row.text, 'PRUEBA-A-1')
   })
 
   test('an order to review waits for the shop', async () => {
@@ -267,9 +267,11 @@ describe('issuing', () => {
     assert.equal((await shop.get(`orders/${order.id}`)).body.order.can_invoice, true)
     const pressed = await Promise.all([shop.send(`orders/${order.id}/invoice`), shop.send(`orders/${order.id}/invoice`)])
     assert.deepEqual(pressed.map(({ status }) => status), [200, 200])
+    await shop.dispatch()
+    // With the note of what had been returned before.
+    assert.deepEqual((await documents(order.id)).map(row => row.total_minor), [3100, -1250])
     await shop.refund(order.id, [[PLAIN, 1]])
     const list = await documents(order.id)
-    // The next refund brings the note of the earlier one too.
     assert.deepEqual(list.map(row => [row.kind, row.total_minor]), [['invoice', 3100], ['credit_note', -1250], ['credit_note', -1250]])
     const unpaid = (await shop.buy()).order
     assert.deepEqual(await shop.send(`orders/${unpaid.id}/invoice`), { status: 409, body: { error: 'invoice_order_not_paid' } })
@@ -284,13 +286,13 @@ describe('refunds', () => {
     await shop.refund(order.id, [[BOOK, 1]])
     await shop.refund(order.id, [[PLAIN, 2], ['shipping', 1]])
     let notes = (await documents(order.id)).slice(1)
-    assert.deepEqual(notes.map(note => note.text), [`RWEB-${year}-1`, `RWEB-${year}-2`])
+    assert.deepEqual(notes.map(note => note.text), [`PRUEBA-RWEB-${year}-1`, `PRUEBA-RWEB-${year}-2`])
     assert.deepEqual(notes[0].data.lines.map(line => [line.description, line.quantity, line.totalMinor]), [['Libro', 1, -1995]])
     assert.deepEqual(taxes(notes[0].data), { 4: [-1918, -77] })
     assert.deepEqual(notes[1].data.lines.map(line => [line.description, line.quantity, line.totalMinor]), [['Taza', 2, -2500]])
     assert.equal(notes[1].data.shipping!.totalMinor, -600)
     assert.deepEqual(Object.keys(taxes(notes[1].data)), ['21'])
-    for (const note of notes) assert.deepEqual(note.data.rectifies, { number: `WEB-${year}-0001`, date: invoice.data.date })
+    for (const note of notes) assert.deepEqual(note.data.rectifies, { number: `PRUEBA-WEB-${year}-0001`, date: invoice.data.date })
     await shop.refund(order.id, 'all')
     notes = (await documents(order.id)).slice(1)
     assert.equal(sum(notes), -invoice.total_minor)
@@ -308,22 +310,26 @@ describe('refunds', () => {
     const [invoice, note] = await documents(order.id)
     assert.equal(note.total_minor, -invoice.total_minor)
     assert.deepEqual(note.data.lines.map(line => line.description), ['Taza', 'Libro'])
-    assert.ok(mails.some(({ attachments }) => attachments?.[0]?.filename === `RWEB-${year}-0001.pdf`))
+    assert.ok(mails.some(({ attachments }) => attachments?.[0]?.filename === `PRUEBA-RWEB-${year}-0001.pdf`))
   })
 
-  test('from Stripe, by amount; what is left is told by item if it fits', async () => {
+  test('from Stripe, by amount; from then on the rest is only returned whole', async () => {
     const shop = site()
     const order = await shop.sold([{ id: PLAIN, quantity: 2 }, { id: BOOK, quantity: 1 }])
-    await shop.webhook(refundEvent(order, 1000))
-    await shop.dispatch()
     await shop.refund(order.id, [[PLAIN, 1]])
-    await shop.webhook(refundEvent(order, order.amount_total_minor))
+    await shop.webhook(refundEvent(order, 2250))
     await shop.dispatch()
+    assert.deepEqual(await shop.send(`orders/${order.id}/refund`, { id: crypto.randomUUID(), refunded_minor: 2250, amount_minor: 1995, items: [{ item: BOOK, quantity: 1 }] }), { status: 409, body: { error: 'refund_only_whole' } })
+    await shop.refund(order.id, 'all')
     const [invoice, first, second, last] = await documents(order.id)
-    assert.deepEqual([first.total_minor, second.total_minor], [-1000, -1250])
-    assert.equal(first.data.lines.length, 2, 'one line per rate')
-    assert.equal(second.data.lines[0].description, 'Taza')
+    assert.deepEqual([first.total_minor, second.total_minor], [-1250, -1000])
+    assert.equal(first.data.lines[0].description, 'Taza')
+    assert.equal(second.data.lines.length, 2, 'one line per rate')
     assert.equal(sum([first, second, last]), -invoice.total_minor)
+    for (const { rateBps, baseMinor, taxMinor } of invoice.data.taxes) {
+      const returned = [first, second, last].flatMap(note => note.data.taxes).filter(group => group.rateBps === rateBps)
+      assert.deepEqual([returned.reduce((total, group) => total + group.baseMinor, 0), returned.reduce((total, group) => total + group.taxMinor, 0)], [-baseMinor, -taxMinor])
+    }
   })
 
   test('two attended the other way round, or twice, give one note each', async () => {
@@ -331,13 +337,36 @@ describe('refunds', () => {
     const order = await shop.sold([{ id: PLAIN, quantity: 3 }])
     await shop.webhook(refundEvent(order, 500))
     await shop.webhook(refundEvent(order, 1200))
+    const yesterday = now() - 86400
+    await db.prepare("UPDATE outbox SET created_at = ? WHERE event_key LIKE '%:payment.refund:500'").bind(yesterday).run()
     await db.prepare("UPDATE outbox SET next_attempt_at = ? WHERE event_key LIKE '%:invoice.credit:500'").bind(now() + 60).run()
     await shop.dispatch()
     await Promise.all([shop.dispatch(now() + 120), shop.dispatch(now() + 120)])
     const [, ...notes] = await documents(order.id)
-    assert.equal(sum(notes), -1200)
-    assert.deepEqual(notes.map(note => note.number), notes.map((_, index) => index + 1))
+    assert.deepEqual(notes.map(note => [note.number, note.total_minor]), [[1, -500], [2, -700]])
+    // Each one with the day its money went back, if it was not the day of the note.
+    assert.deepEqual(notes.map(note => Boolean(note.data.operationDate)), [true, false])
     assert.deepEqual((await rows("SELECT status FROM outbox WHERE event_type = 'invoice.credit'")).map(row => row.status), ['delivered', 'delivered'])
+  })
+
+  test('one of the panel still without confirmation is not taken for another of the same amount', async () => {
+    const shop = site()
+    const order = await shop.sold([{ id: PLAIN, quantity: 1 }, { id: BOOK, quantity: 1 }])
+    stripe.mode = 'down'
+    await shop.send(`orders/${order.id}/refund`, { id: crypto.randomUUID(), refunded_minor: 0, amount_minor: 1995, items: [{ item: BOOK, quantity: 1 }] })
+    stripe.mode = 'ok'
+    assert.deepEqual((await rows('SELECT status FROM refunds')).map(row => row.status), ['requested'])
+    // Nor can the invoice be replaced meanwhile.
+    assert.equal((await shop.get(`orders/${order.id}`)).body.order.can_add_tax_id, null)
+    assert.equal((await shop.send(`orders/${order.id}/taxid`, { tax_id: NIF })).body.error, 'replacement_after_refund')
+    await shop.webhook(refundEvent(order, 1995))
+    await shop.dispatch()
+    assert.equal((await documents(order.id)).length, 1)
+    assert.equal((await pending(order.id))['invoice.credit'], 'pending:refund_unconfirmed')
+    await db.prepare("UPDATE refunds SET status = 'failed', error = 'refund_not_made'").run()
+    await shop.dispatch(now() + 60)
+    const [, note] = await documents(order.id)
+    assert.deepEqual([note.total_minor, note.data.lines.length], [-1995, 2], 'by amount: nobody knows what for')
   })
 
   test('before the invoice: both come out, in order', async () => {
@@ -366,13 +395,13 @@ describe('a tax ID given later', () => {
     await shop.dispatch()
     const [simplified, full, ...rest] = await documents(order.id)
     assert.equal(rest.length, 0)
-    assert.equal(full.text, `FWEB-${year}-1`)
-    assert.deepEqual(full.data.replaces, { number: `WEB-${year}-0001`, date: simplified.data.date })
+    assert.equal(full.text, `PRUEBA-FWEB-${year}-1`)
+    assert.deepEqual(full.data.replaces, { number: `PRUEBA-WEB-${year}-0001`, date: simplified.data.date })
     assert.deepEqual(full.data.customer, { name: buyer.name, address: buyer.address, taxId: NIF })
     assert.deepEqual([full.total_minor, taxes(full.data)], [simplified.total_minor, taxes(simplified.data)])
     assert.equal(simplified.data.customer.taxId, undefined)
     const after = (await shop.get(`orders/${order.id}`)).body.order
-    assert.deepEqual(after.invoices.map((row: any) => [row.number, row.replaced_by, row.deliveries.length]), [[`WEB-${year}-0001`, `FWEB-${year}-0001`, 1], [`FWEB-${year}-0001`, null, 1]])
+    assert.deepEqual(after.invoices.map((row: any) => [row.number, row.replaced_by, row.deliveries.length]), [[`PRUEBA-WEB-${year}-0001`, `PRUEBA-FWEB-${year}-0001`, 1], [`PRUEBA-FWEB-${year}-0001`, null, 1]])
     assert.equal(after.can_add_tax_id, null)
     // Another buyer would be a correction of a full invoice.
     assert.deepEqual(await shop.send(`orders/${order.id}/taxid`, { ...buyer, name: 'Otra Empresa' }), { status: 409, body: { error: 'replacement_exists' } })
@@ -387,12 +416,12 @@ describe('a tax ID given later', () => {
     await shop.refund(order.id, [[PLAIN, 1]])
     const [, full, note, negative, ...rest] = await documents(order.id)
     assert.equal(rest.length, 0)
-    assert.deepEqual([note.text, negative.text], [`RWEB-${year}-1`, `FWEB-${year}-2`])
+    assert.deepEqual([note.text, negative.text], [`PRUEBA-RWEB-${year}-1`, `PRUEBA-FWEB-${year}-2`])
     assert.deepEqual([note.total_minor, negative.total_minor], [-1250, -1250])
-    assert.deepEqual(negative.data.replaces, { number: `RWEB-${year}-0001`, date: note.data.date, credit: true })
+    assert.deepEqual(negative.data.replaces, { number: `PRUEBA-RWEB-${year}-0001`, date: note.data.date, credit: true })
     assert.deepEqual(negative.data.customer, full.data.customer)
     // The buyer only receives the one with the tax ID.
-    assert.deepEqual(mails.flatMap(mail => mail.attachments ?? []).map((file: any) => file.filename), [`FWEB-${year}-0002.pdf`])
+    assert.deepEqual(mails.flatMap(mail => mail.attachments ?? []).map((file: any) => file.filename), [`PRUEBA-FWEB-${year}-0002.pdf`])
   })
 
   test('not after a refund, nor before the invoice, nor with a wrong number', async () => {
@@ -466,7 +495,7 @@ describe('copies', () => {
     const [{ id }] = await documents(order.id)
     const path = `orders/${order.id}/invoices/${id}`
     const response = await shop.request('GET', path)
-    assert.deepEqual([response.status, response.headers.get('content-type'), response.headers.get('content-disposition'), response.headers.get('cache-control')], [200, 'application/pdf', `attachment; filename="WEB-${year}-0001.pdf"`, 'no-store'])
+    assert.deepEqual([response.status, response.headers.get('content-type'), response.headers.get('content-disposition'), response.headers.get('cache-control')], [200, 'application/pdf', `attachment; filename="PRUEBA-WEB-${year}-0001.pdf"`, 'no-store'])
     assert.ok(latin1(await response.arrayBuffer()).startsWith('%PDF-1.'))
     for (const [auth, status] of [[`GitHub ${sessions.forms}`, 403], [`Bearer ${ADMIN_TOKEN}`, 403], ['', 401]] as const) {
       assert.equal((await shop.request('GET', path, undefined, auth)).status, status)
@@ -478,7 +507,7 @@ describe('copies', () => {
 })
 
 describe('Drive', () => {
-  interface DriveFile { id: string, name: string, parent: string, folder: boolean, text?: string }
+  interface DriveFile { id: string, name: string, parent: string, folder: boolean, key?: string, text?: string }
   const SHARED = 'carpeta-compartida-01'
   const google = { FORMS_GMAIL_CREDENTIALS: JSON.stringify({ main: { account: 'web@example.test', client_id: 'cid', client_secret: 'cs', refresh_token: 'rt' } }), FORMS_GMAIL_DEFAULT: 'main', MAIL_FALLBACK: 'main' }
   const scope = 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive.file'
@@ -493,15 +522,15 @@ describe('Drive', () => {
     stripe.others['www.googleapis.com'] = async request => {
       const url = new URL(request.url)
       if (request.method === 'GET') {
-        const [, name, parent] = url.searchParams.get('q')!.match(/^name = '(.*?)' and '(.*?)' in parents/)!
-        return Response.json({ files: files.filter(file => file.name === name && file.parent === parent).map(({ id }) => ({ id, webViewLink: `https://drive.example/${id}` })) })
+        const [, name, parent, key] = url.searchParams.get('q')!.match(/^name = '(.*?)' and '(.*?)' in parents(?:.* value='(.*?)')?/)!
+        return Response.json({ files: files.filter(file => file.name === name && file.parent === parent && file.key === key).map(({ id }) => ({ id, webViewLink: `https://drive.example/${id}` })) })
       }
       const text = latin1(await request.arrayBuffer())
       const upload = url.pathname.startsWith('/upload/')
-      const { name, parents: [parent] } = JSON.parse(upload ? text.split('\r\n\r\n')[1].split('\r\n--')[0] : text)
+      const { name, parents: [parent], appProperties } = JSON.parse(upload ? text.split('\r\n\r\n')[1].split('\r\n--')[0] : text)
       if (parent !== 'root' && !files.some(file => file.id === parent)) return Response.json({ error: { code: 404 } }, { status: 404 })
       const id = `f${files.length + 1}`
-      files.push({ id, name, parent, folder: !upload, ...(upload ? { text } : {}) })
+      files.push({ id, name, parent, folder: !upload, key: appProperties?.document, ...(upload ? { text } : {}) })
       return Response.json({ id, webViewLink: `https://drive.example/${id}` })
     }
   })
@@ -511,12 +540,14 @@ describe('Drive', () => {
   test('each document in the two folders of the shop, by year, once', async () => {
     files.push({ id: SHARED, name: 'De la gestoría', parent: 'root', folder: true })
     const invoices: InvoicesDefinition = { ...own, drive: 'Facturas de la web', advisor: { id: SHARED } }
-    const order = await site(invoices, google).paid([{ id: PLAIN, quantity: 2 }])
+    const order = await site(invoices, google).paid()
+    await asReal(order.id)
     const live = site(invoices, { ...google, COMMERCE_ENV: 'live' })
     await live.dispatch()
+    const [{ id }] = await documents(order.id)
+    assert.deepEqual(mails.filter(mail => mail.attachments).map(mail => mail.to), [['compra@example.invalid']])
     assert.deepEqual(paths(), [`De la gestoría/${year}/WEB-${year}-0001.pdf`, `Facturas de la web/${year}/WEB-${year}-0001.pdf`])
     assert.ok(files.find(file => file.text)!.text!.includes('%PDF-1.'))
-    const [{ id }] = await documents(order.id)
     assert.deepEqual((await rows("SELECT destination, link LIKE 'https://drive.example/f%' AS linked FROM invoice_deliveries WHERE destination <> 'buyer' ORDER BY destination")), [{ destination: 'advisor', linked: 1 }, { destination: 'drive', linked: 1 }])
     // Again: the file is there already.
     await live.send(`orders/${order.id}/resend`, { id: crypto.randomUUID(), invoice_id: id, to: 'drive' })
@@ -525,10 +556,30 @@ describe('Drive', () => {
     assert.equal((await rows("SELECT 1 FROM invoice_deliveries WHERE destination = 'drive'")).length, 2)
   })
 
+  test('two shops with the same folder and series do not take the document of the other', async () => {
+    const order = await site({ ...own, drive: 'Facturas' }, google).sold()
+    const [file] = files.filter(({ text }) => text)
+    file.key = file.key!.replace('tienda.example', 'otra.example')
+    const shop = site({ ...own, drive: 'Facturas' }, google)
+    await shop.send(`orders/${order.id}/resend`, { id: crypto.randomUUID(), invoice_id: (await documents(order.id))[0].id, to: 'drive' })
+    await shop.dispatch()
+    assert.deepEqual(files.filter(({ text }) => text).map(({ key }) => key!.split(':')[0]), ['otra.example', 'tienda.example'])
+  })
+
+  test('what was bought in test stays so when the same database goes live', async () => {
+    files.push({ id: SHARED, name: 'De la gestoría', parent: 'root', folder: true })
+    const invoices: InvoicesDefinition = { ...own, drive: 'Facturas de la web', advisor: { id: SHARED } }
+    const order = await site(invoices, google).paid()
+    await site(invoices, { ...google, COMMERCE_ENV: 'live' }).dispatch()
+    assert.equal((await documents(order.id))[0].text, `PRUEBA-WEB-${year}-1`)
+    assert.deepEqual(paths(), [`Facturas de la web/Pruebas/PRUEBA-WEB-${year}-0001.pdf`])
+    assert.ok(mails.length && mails.every(mail => String([...mail.to, ...(mail.bcc ?? [])]) === OWNER), 'nor is its buyer written to')
+  })
+
   test('a test shop files apart and tells the accountant nothing', async () => {
     const shop = site({ ...own, drive: 'Facturas de la web', advisor: 'Gestoría' }, google)
     const order = await shop.sold()
-    assert.deepEqual(paths(), [`Facturas de la web/Pruebas/WEB-${year}-0001.pdf`])
+    assert.deepEqual(paths(), [`Facturas de la web/Pruebas/PRUEBA-WEB-${year}-0001.pdf`])
     assert.equal((await pending(order.id))['invoice.advisor'], 'delivered:skipped:test_shop')
   })
 

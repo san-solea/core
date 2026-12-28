@@ -220,6 +220,8 @@ export interface OrderSnapshot extends PricedSnapshot {
   // Sold while the engine issues the invoices. One sold before never gets an invoice by itself: it may have
   // one from another program.
   invoicing?: 'own'
+  // Bought in a test shop: it stays so if the same database is later used by the real one.
+  test?: true
   sessionExpiresAt: number
   totals: Totals
 }
