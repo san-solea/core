@@ -61,7 +61,7 @@ export interface Seller { name: string, taxId: string, address: string[], email?
 // Vectors made by the build; the Worker only places them.
 export interface InvoiceBranding {
   logo?: { width: number, height: number, ops: string }
-  qr?: { text: string, modules: string[] }
+  qr?: { text: string, size: number, ops: string }
 }
 
 // A folder of Drive by its name, which the shop creates, or by its ID.

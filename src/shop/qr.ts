@@ -259,3 +259,10 @@ export function encodeQr (text: string): boolean[][] {
   apply(best)
   return modules
 }
+
+// One filled path of horizontal runs, in module units, for the PDF (server/pdf.ts, `vector`).
+export function qrToPdf (text: string): { text: string, size: number, ops: string } {
+  const rows = encodeQr(text).map(row => row.map(dark => dark ? '1' : '0').join(''))
+  const runs = rows.flatMap((row, y) => [...row.matchAll(/1+/g)].map(run => `${run.index} ${y} ${run[0].length} 1 re`))
+  return { text, size: rows.length, ops: `0 0 0 rg ${runs.join(' ')} f` }
+}

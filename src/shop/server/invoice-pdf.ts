@@ -1,6 +1,6 @@
 import type { InvoiceBranding } from '../types.ts'
 import { formatMoney } from './money.ts'
-import { createPdf, wrapText } from './pdf.ts'
+import { createPdf, textWidth, wrapText } from './pdf.ts'
 
 // Draws an invoice from what was stored with it (`data_json`). The formats are SanSoul's, so the documents of a
 // shop that comes from there look the same.
@@ -156,15 +156,6 @@ const LOGO_MAX_HEIGHT = 44
 const LOGO_MAX_WIDTH = 170
 const QR_SIZE = 66
 
-// QR rows ('0101…') -> one filled path of horizontal runs, in module units.
-function qrPath (rows: string[]): string {
-  const rects: string[] = []
-  rows.forEach((row, y) => {
-    for (const run of row.matchAll(/1+/g)) rects.push(`${run.index} ${y} ${run[0].length} 1 re`)
-  })
-  return `0 0 0 rg ${rects.join(' ')} f`
-}
-
 // Unit price without tax, with the decimals it takes to give the net line back.
 function netUnitPrice (netMinor: number, quantity: number, { currency, minorUnit, language }: InvoiceData): string {
   // On the absolute amount, so a refund prints the price of its invoice.
@@ -277,8 +268,10 @@ export function renderInvoicePdf (row: InvoiceRow, branding: InvoiceBranding = {
   if (qr) {
     // Below the last line, with a quiet zone of at least four modules.
     const top = y + 2
-    page.vector(qrPath(qr.modules), MARGIN, top, QR_SIZE, QR_SIZE, { sourceWidth: qr.modules.length, sourceHeight: qr.modules.length })
-    page.text(qr.text.replace(/^https:\/\//, '').replace(/\/$/, ''), MARGIN + QR_SIZE / 2, top + QR_SIZE + 10, { size: 7.5, align: 'center', gray: 0.35 })
+    page.vector(qr.ops, MARGIN, top, QR_SIZE, QR_SIZE, { sourceWidth: qr.size, sourceHeight: qr.size })
+    const address = qr.text.replace(/^https:\/\//, '').replace(/\/$/, '')
+    // Centred, unless it is wider than the code: it would leave the page by the left.
+    page.text(address, Math.max(MARGIN + textWidth(address, 7.5) / 2, MARGIN + QR_SIZE / 2), top + QR_SIZE + 10, { size: 7.5, align: 'center', gray: 0.35 })
   }
   const totalsTop = y
   for (const [label, value] of totals) {

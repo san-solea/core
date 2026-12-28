@@ -65,11 +65,22 @@ function glyphWidth (code: number, bold: boolean) {
   return width || (code === 0xb7 ? 278 : 556)
 }
 
+// Most lines are plain ASCII, which is already its own code: measured and written without going letter by letter
+// through an array. Drawing an invoice shares the 10 ms of CPU of the Free plan with sending it.
+const ASCII = /^[\x20-\x7e]*$/
+
 export function textWidth (text: string, size: number, bold = false): number {
   let units = 0
+  if (ASCII.test(text)) {
+    const widths = bold ? WIDTHS.bold : WIDTHS.regular
+    for (let index = 0; index < text.length; index++) units += widths[text.charCodeAt(index) - 32]
+    return units * size / 1000
+  }
   for (const code of toWinAnsi(text)) units += glyphWidth(code, bold)
   return units * size / 1000
 }
+
+const showText = (text: string) => ASCII.test(text) ? `(${text.replace(/[()\\]/g, '\\$&')})` : literal(toWinAnsi(text))
 
 // Greedy word wrap; a word wider than the line is cut by characters.
 export function wrapText (text: string, size: number, bold: boolean, maxWidth: number): string[] {
@@ -119,7 +130,7 @@ function literal (codes: number[]) {
 // Document-info text: ASCII literal, otherwise UTF-16BE (PDFDocEncoding differs from WinAnsi).
 function infoText (text: string) {
   const value = String(text ?? '')
-  if (/^[\x20-\x7e]*$/.test(value)) return literal(toWinAnsi(value))
+  if (ASCII.test(value)) return showText(value)
   let hex = 'FEFF'
   for (let index = 0; index < value.length; index++) hex += value.charCodeAt(index).toString(16).padStart(4, '0')
   return `<${hex}>`
@@ -143,7 +154,7 @@ export function createPdf ({ title = '', author = '', created = new Date(0) } = 
       text (text: string, x: number, y: number, { size = 10, bold = false, align = 'left', gray = 0 }: TextStyle = {}) {
         const width = textWidth(text, size, bold)
         const left = align === 'right' ? x - width : align === 'center' ? x - width / 2 : x
-        ops.push(`BT /${bold ? 'F2' : 'F1'} ${number(size)} Tf ${number(gray)} g ${number(left)} ${number(PAGE.height - y)} Td ${literal(toWinAnsi(text))} Tj ET`)
+        ops.push(`BT /${bold ? 'F2' : 'F1'} ${number(size)} Tf ${number(gray)} g ${number(left)} ${number(PAGE.height - y)} Td ${showText(text)} Tj ET`)
       },
       line (x1: number, y1: number, x2: number, y2: number, { width = 0.5, gray = 0 } = {}) {
         ops.push(`${number(gray)} G ${number(width)} w ${number(x1)} ${number(PAGE.height - y1)} m ${number(x2)} ${number(PAGE.height - y2)} l S`)

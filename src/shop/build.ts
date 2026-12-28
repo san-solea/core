@@ -7,7 +7,7 @@ import type { DriveFolderDefinition, InvoicesDefinition, NoticeTextDefinition, N
 import { assertCatalog } from './server/catalog.ts'
 import { escapeHtml } from '../server/forms/render.ts'
 import { LOCALES } from './server/messages.ts'
-import { encodeQr } from './qr.ts'
+import { qrToPdf } from './qr.ts'
 import { svgToPdf } from './svg-pdf.ts'
 import { MAX_ORDER_MINOR, MAX_WEIGHT_GRAMS, PRODUCT_ID, SKU, VERSION } from './server/limits.ts'
 import { SESSION_MAX_SECONDS, SESSION_MIN_SECONDS } from './server/stripe.ts'
@@ -226,7 +226,7 @@ function branding (value: InvoicesDefinition, origin: string, root: string, wher
   if (value.qr) {
     const address = value.qr === true ? origin : value.qr
     if (typeof address !== 'string' || !/^https:\/\/[^\s]{1,200}$/.test(address)) return fail(`${where}.qr`, 'es true o una dirección https')
-    result.qr = { text: address, modules: encodeQr(address).map(row => row.map(dark => dark ? '1' : '0').join('')) }
+    result.qr = qrToPdf(address)
   }
   return result
 }

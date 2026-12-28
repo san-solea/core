@@ -7,7 +7,7 @@ import { ADMIN_TOKEN, manifest as formsManifest } from '../../server/forms/test/
 import { openSession } from '../../server/access/people.ts'
 import type { Manifest } from '../../server/types.ts'
 import type { InvoicesDefinition, ShopDefinition } from '../index.ts'
-import { encodeQr } from '../qr.ts'
+import { qrToPdf } from '../qr.ts'
 import { validTaxId } from '../server/fiscal-buyer.ts'
 import { buildAmountCreditNoteData, buildCreditNoteData, buildInvoiceData, buildReplacementCreditData, buildReplacementData, openTaxes } from '../server/invoice-data.ts'
 import { renderInvoicePdf } from '../server/invoice-pdf.ts'
@@ -128,7 +128,7 @@ describe('the same documents as SanSoul', () => {
     countries: { ES: 'España' },
     buyer: 'always',
     logo: svgToPdf(sansoul.logo),
-    qr: { text: sansoul.address, modules: encodeQr(sansoul.address).map(row => row.map(dark => dark ? '1' : '0').join('')) }
+    qr: qrToPdf(sansoul.address)
   }
   const { sold, later, buyer } = sansoul
   const theirs = sansoul.documents as unknown as Record<string, Omit<InvoiceRow, 'data_json'> & { data: InvoiceData, sha256: string, plain: string }>
