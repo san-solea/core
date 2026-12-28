@@ -250,6 +250,31 @@ describe('the carrier', () => {
     assert.equal(carrier.asked.length, 2)
   })
 
+  test('the cheapest of the company is used: a light parcel goes as such', async () => {
+    // Real answer of 28/12/2026 for 350 g in a box of 40 × 30 × 15 cm.
+    stripe.others['api.packlink.com'] = () => Response.json([
+      { id: 21263, name: 'Internacional Paq Standard', carrier_name: 'Correos', dropoff: true, delivery_to_parcelshop: false, currency: 'EUR', price: { base_price: 18.32, tax_price: 3.85, total_price: 22.17 } },
+      { name: 'Paq Light Oficina-Domicilio', carrier_name: 'Correos', dropoff: true, delivery_to_parcelshop: false, currency: 'EUR', price: { base_price: 7.02, tax_price: 1.47, total_price: 8.49 } }
+    ])
+    const web = shop()
+    const { order, quote, session } = await web.sell('FR', '75001')
+    assert.deepEqual([quote.shipping_minor, session.amount_total, order.amount_total_minor], [949, 2290 + 949, 2290 + 949])
+    assert.match((await web.panel(`orders/${order.id}`)).body.order.rate.service, /Paq Light/)
+  })
+
+  test('each country has its own reserve, and without one it goes to a quote', async () => {
+    const reserve = (amounts?: number[]) => ({ ...definition.destinations!.FR, shipping: { carrier: { surcharge: 1, ...(amounts ? { fallback: [1, 2, 5].map((upToKg, index) => ({ upToKg, amount: amounts[index] })) } : {}) }, maxKg: 10, tax: IVA } })
+    const web = shop({}, { destinations: { ...definition.destinations!, FR: reserve([12, 16, 25]), FI: reserve([31, 41, 44]), CY: reserve() } })
+    carrier.mode = 'down'
+    // The surcharge is already in the reserve.
+    for (const [country, code, quantity, expected] of [['FR', '75001', 1, 1600], ['FR', '75001', 2, 2500], ['FI', '00100', 1, 4100], ['FI', '00100', 2, 4400]] as const) {
+      const { order, quote, session } = await web.sell(country, code, { quantity })
+      const total = 2290 * quantity + expected
+      assert.deepEqual([quote.shipping_minor, session.amount_total, order.amount_total_minor], [expected, total, total], `${country} × ${quantity}`)
+    }
+    assert.equal((await web.ask('CY', '1010')).body.error, 'shipping_quote_required')
+  })
+
   test('without an account there is a price only in the test shop', async () => {
     const live = shop({ COMMERCE_ENV: 'live', STRIPE_SECRET_KEY: 'rk_live_local' })
     const { body } = await live.ask('FR', '75001')

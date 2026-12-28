@@ -133,6 +133,8 @@ De Packlink se usa el servicio más barato de `company` que se entrega en el dom
 | Responde, pero esa empresa no va | A presupuesto |
 
 - Cada respuesta vale 30 minutos (5 si fue un fallo) y se guarda por su pregunta exacta: destino, caja y peso. Si caduca antes de pagar se pregunta otra vez, y si el precio es otro se enseña y no se cobra. Con la página de pago ya abierta, el importe no cambia: dura lo que `sessionMinutes`.
+- `fallback` se cobra tal cual, sin sumarle `surcharge`. Ponlo por país y peso: los precios cambian mucho (28/12/2026, 5 kg con Correos: 18,86 € a Alemania y 42,89 € a Finlandia). [`examples/tienda/src/shop.ts`](../examples/tienda/src/shop.ts) trae una tabla con los precios de ese día redondeados hacia arriba; repásala de vez en cuando. A un país donde la empresa no va, no se le pone.
+- Correos tiene hasta 2 kg «Paq Light», a menudo a la mitad de precio, si los tres lados de la caja suman 90 cm como mucho (visto el 28/12/2026): elige `boxCm` con eso en cuenta. Si la caja no cabe ahí, la reserva de hasta 2 kg tiene que ser la del envío normal.
 - El peso es la suma de los productos con su embalaje. Varias unidades se preguntan como una sola caja de `boxCm`: comprueba que quepan con `maxKg` o `maxUnits`.
 - Sin `PACKLINK_API_KEY` se pregunta el precio público, solo con `COMMERCE_ENV=test`. En una tienda real, sin clave se cobra `fallback`. **La consulta con clave está sin probar**: falta una cuenta.
 - La API de Packlink no está documentada. `src/shop/server/packlink.ts` dice qué se ha comprobado; con Correos no hay servicio a Chipre, Letonia, Malta y Eslovaquia (28/12/2026).
