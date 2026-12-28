@@ -8,6 +8,7 @@ import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
 import { mirror, rollback } from './netlify.ts'
 import { provision } from './provision.ts'
 import { reportFailure } from './publish/report.ts'
+import { explainUpgrade, upgrade } from './upgrade.ts'
 
 const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con sansolea
 
@@ -51,6 +52,10 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       Nota de PageSpeed Insights en móvil, mediana de 3, del sitio desplegado (URLs del sitemap si no
       se indican). Entorno: PAGESPEED_API_KEY; sin ella mide en esta máquina y la nota no es la de Google.
   solea update [--check]            Actualiza solo el workflow. --check informa sin escribir.
+  solea upgrade [--to versión] [--json]
+      Sube el motor de esta web, la compila y dice qué cambia en lo que se publica y qué hay que hacer
+      a mano. No confirma ni publica; si no compila, la deja como estaba. Una web sin esta orden:
+      pnpm --package=sansolea@latest dlx solea upgrade
   solea eject                       Copia el paquete a vendor/sansolea y deja de depender de npm.
 `
 
@@ -66,6 +71,8 @@ async function main (argv: string[]): Promise<number> {
       account: { type: 'string' },
       site: { type: 'string' },
       name: { type: 'string' },
+      to: { type: 'string' },
+      json: { type: 'boolean' },
       'no-install': { type: 'boolean' },
       'no-git': { type: 'boolean' },
       apply: { type: 'boolean' },
@@ -172,6 +179,11 @@ async function main (argv: string[]): Promise<number> {
       if (!files.length) console.log('Archivos gestionados al día.')
       else console.log(`${values.check ? 'Desactualizados' : 'Actualizados'}: ${files.join(', ')}`)
       return values.check && files.length ? 1 : 0
+    }
+    case 'upgrade': {
+      const result = upgrade(process.cwd(), { to: values.to })
+      console.log(values.json ? JSON.stringify(result) : explainUpgrade(result))
+      return result.state === 'failed' ? 1 : 0
     }
     case 'eject': {
       const target = eject(process.cwd())
