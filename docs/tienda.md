@@ -235,6 +235,8 @@ El logo es un SVG de formas y colores planos: se convierte al publicar, y uno qu
 
 **Qué se emite.** Al cobrar, una simplificada, o una completa si el comprador dio su NIF al pagar. Un pedido por revisar espera a que la tienda lo acepte, o a que se devuelva algo de él. Cada reembolso emite su rectificativa: con las líneas y el IVA de cada una si se hizo desde el panel, y repartida entre los tipos si se hizo en Stripe. La fecha es la del día en que se emite; si la venta o el reembolso fueron otro día, también sale ese.
 
+**Domicilio.** La completa de quien da su NIF al pagar lleva la dirección de entrega. Mientras el carrito no pida la fiscal, no abras una tienda real con `taxId: true`: añade el NIF desde el panel, donde sí se escribe.
+
 **No se cambian ni se borran**: lo impide la base. El número lo pone la misma orden que guarda la factura, así que dos a la vez no lo repiten ni lo saltan. Todas salen de una sola función, `issueInvoice` (`src/shop/server/invoices.ts`).
 
 **Añadir un NIF después.** En el pedido, «Añadir el NIF» enseña un borrador y emite una completa que sustituye a la simplificada, por el mismo importe. Las dos quedan guardadas y el panel dice cuál está vigente. Si después hay un reembolso, sale la rectificativa de la primera y una completa en negativo que la sustituye. Con un reembolso anterior no se puede, y corregir una completa ya emitida, tampoco.
