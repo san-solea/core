@@ -107,6 +107,10 @@ export interface AccessSpec {
   extensions: string[]
 }
 
+// Links of the project (dashboards, shared sheets) for whoever manages the panel. They live only in
+// the Worker, which gives them after signing in: never in a page.
+export interface PanelLink { label: string, url: string }
+
 export interface Manifest {
   version: number
   site: string
@@ -115,6 +119,7 @@ export interface Manifest {
   origins?: string[]
   publish?: PublishSpec
   access?: AccessSpec
+  links?: PanelLink[]
   // `<page>#<form id>` (or `*#<form id>` for any page) → spec reference.
   forms: Record<string, string>
   specs: Record<string, FormSpec>

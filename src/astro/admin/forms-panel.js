@@ -52,6 +52,7 @@ const T = {
     signin: 'Entra en el panel para ver los formularios.',
     enter: 'Entrar',
     signout: 'Cerrar sesión',
+    help: 'Ayuda',
     openCms: 'Abrir el CMS',
     denied: 'Tu cuenta de GitHub no tiene permiso de escritura en el repositorio de esta web.',
     unavailable: 'Los formularios de esta web no responden ahora.',
@@ -177,6 +178,7 @@ const T = {
     signin: 'Sign in to the panel to see the forms.',
     enter: 'Sign in',
     signout: 'Sign out',
+    help: 'Help',
     openCms: 'Open the CMS',
     denied: 'Your GitHub account has no write access to the repository of this site.',
     unavailable: 'The forms of this site are not answering right now.',
@@ -444,7 +446,8 @@ const ICONS = {
   expand: 'expand_more',
   collapse: 'chevron_right',
   zip: 'folder_zip',
-  signout: 'logout'
+  signout: 'logout',
+  help: 'help'
 }
 
 const state = {
@@ -701,11 +704,13 @@ function toolbar () {
       selectView(views[next], { focus: true })
     }
   }, T[view], (view === 'attention' || view === 'review') && summary[view] ? h('span', { class: 'badge' }, String(summary[view])) : null))
-  return h('header', { class: 'toolbar forms-toolbar' },
+  return h('header', { class: `toolbar forms-toolbar${limited() ? ' alone' : ''}` },
+    limited() && app.dataset.icon ? h('img', { class: 'panel-icon', src: app.dataset.icon, alt: '' }) : null,
     h('h1', {}, T.title),
     h('div', { class: 'tabs', role: 'tablist' }, tabs),
     h('div', { class: 'toolbar-end' },
       h('button', { type: 'button', class: 'button icon-button', title: T.refresh, 'aria-label': T.refresh, onclick: () => refresh(), disabled: state.busy }, icon(ICONS.refresh)),
+      limited() ? h('a', { class: 'button icon-button', href: '/admin/help/', title: T.help, 'aria-label': T.help }, icon(ICONS.help)) : null,
       limited() ? h('button', { type: 'button', class: 'button icon-button', title: T.signout, 'aria-label': T.signout, onclick: signOut }, icon(ICONS.signout)) : null))
 }
 

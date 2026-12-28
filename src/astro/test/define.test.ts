@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
 import { buildManifest, defineForm, defineSite } from '../define.ts'
+import type { SiteDefinition } from '../define.ts'
 import { findSpec } from '../../server/forms/manifest.ts'
 
 const contacto = defineForm({
@@ -39,6 +40,17 @@ describe('buildManifest', () => {
     assert.equal(rule(contacto), undefined)
     assert.throws(() => rule({ ...either, requireOneOf: ['tel', 'correo'] }), /forms_one_of_invalid_field:contacto#correo/)
     assert.throws(() => rule({ ...contacto, requireOneOfText: 'x' }), /forms_one_of_missing_fields:contacto/)
+  })
+
+  test('of the help, only the links reach the Worker, and what is wrong breaks the build', () => {
+    const build = (panel: SiteDefinition['panel']) => buildManifest({ site: 'example.com', forms: [contacto], panel })
+    const links = [{ label: 'Hoja', url: 'https://hoja.example' }]
+    assert.deepEqual(build({ contact: 'ana@example.com', video: 'https://video.example', links }).links, links)
+    assert.ok(!JSON.stringify(build({ contact: 'ana@example.com' })).includes('ana@'))
+    for (const contact of ['https://wa.me/34600000000', 'tel:+34 600 000 000']) build({ contact })
+    for (const contact of ['Ana', 'javascript:alert(1)', 'http://example.com']) assert.throws(() => build({ contact }), /panel\.contact/)
+    assert.throws(() => build({ video: 'video.mp4' }), /panel\.video/)
+    assert.throws(() => build({ links: [{ label: 'x', url: 'javascript:alert(1)' }] }), /forms_manifest_invalid_links/)
   })
 
   test('duplicate ids and invalid forms break the build', () => {

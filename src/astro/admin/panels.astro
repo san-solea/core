@@ -1,0 +1,32 @@
+---
+// /admin/ of a site without content to edit: the project's panels, without an empty CMS.
+import { site } from 'virtual:sansolea/forms'
+import { panel, shop } from 'virtual:sansolea/panels'
+import { helpOf } from './help.ts'
+import css from './panel.css?url'
+import login from './login.css?url&no-inline'
+import js from './panels.js?url&no-inline'
+import help from './help.js?url&no-inline'
+
+const lang = site.forms[0]?.lang ?? 'es'
+const pages = [shop && 'orders', site.forms.length > 0 && 'forms', 'mail', 'help'].filter(Boolean).join(' ')
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' data:; font-src https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
+  <title>Panel · {site.site}</title>
+  {panel.icon && <link rel="icon" href={panel.icon}>}
+  <link rel="stylesheet" href={css}>
+  <link rel="stylesheet" href={login}>
+  <script src={js} defer></script>
+  <script src={help} data-help={helpOf(site, panel, shop)} defer></script>
+</head>
+<body>
+  <main id="panels" data-site={site.site} data-pages={pages} data-access={site.access ? 'true' : undefined} data-github={panel.github || undefined} data-icon={panel.icon || undefined} data-logo={panel.login || undefined} data-plate={panel.plate === '#ffffff' ? 'light' : panel.plate ? 'dark' : undefined}><div class="loader" role="status"><span class="spinner" aria-hidden="true"></span><span class="sr-only">{lang === 'es' ? 'Cargando…' : 'Loading…'}</span></div></main>
+</body>
+</html>

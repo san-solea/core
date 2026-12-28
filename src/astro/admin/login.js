@@ -6,7 +6,7 @@ const ES = {
   codeTitle: 'Escribe el código', sent: email => `Si ${email} tiene acceso, le llegará un código de 8 cifras en un minuto. Mira también en correo no deseado.`,
   code: 'Código', enter: 'Entrar', again: 'Enviar otro código', other: 'Usar otro correo', resent: 'Te hemos enviado otro código. Vale el último.', github: 'Entrar con GitHub',
   denied: 'Esa cuenta de Google no tiene acceso a este panel. Prueba con otra o pide que la añadan.', external: 'Esa dirección no la gestiona Google. Escríbela aquí y entra con el código que te enviamos.', cancelled: 'No has terminado de entrar con Google.',
-  expired: 'Ha pasado demasiado tiempo. Vuelve a intentarlo.', failed: 'Google no ha respondido. Vuelve a intentarlo.', none: 'Ahora mismo solo se puede entrar con GitHub.',
+  expired: 'Ha pasado demasiado tiempo. Vuelve a intentarlo.', failed: 'Google no ha respondido. Vuelve a intentarlo.', none: 'Ahora mismo solo se puede entrar con GitHub.', nobody: 'Ahora mismo no se puede entrar. Avisa a quien gestiona la web.',
   errors: { invalid_email: 'Ese correo no está bien escrito.', code_invalid: 'El código no es correcto o ha caducado.', rate_limited: 'Demasiados intentos. Prueba dentro de una hora o entra con Google.', mail_unconfigured: 'Esta web no puede enviar códigos ahora. Entra con Google.', session_expired: 'Ha pasado demasiado tiempo. Vuelve a intentarlo.' },
   error: 'No se ha podido conectar. Vuelve a intentarlo.'
 }
@@ -15,7 +15,7 @@ const EN = {
   codeTitle: 'Type the code', sent: email => `If ${email} has access, an 8-digit code will arrive in a minute. Check the spam folder too.`,
   code: 'Code', enter: 'Sign in', again: 'Send another code', other: 'Use another email', resent: 'We have sent you another code. Use the last one.', github: 'Sign in with GitHub',
   denied: 'That Google account has no access to this panel. Try another one or ask to be added.', external: 'Google does not manage that address. Type it here and enter with the code we send you.', cancelled: 'You did not finish signing in with Google.',
-  expired: 'It took too long. Please try again.', failed: 'Google did not answer. Please try again.', none: 'Right now you can only sign in with GitHub.',
+  expired: 'It took too long. Please try again.', failed: 'Google did not answer. Please try again.', none: 'Right now you can only sign in with GitHub.', nobody: 'Nobody can sign in right now. Tell whoever manages the site.',
   errors: { invalid_email: 'That email is not valid.', code_invalid: 'The code is wrong or has expired.', rate_limited: 'Too many attempts. Try again in an hour or sign in with Google.', mail_unconfigured: 'This site cannot send codes right now. Sign in with Google.', session_expired: 'It took too long. Please try again.' },
   error: 'Could not connect. Please try again.'
 }
@@ -99,8 +99,8 @@ function startView () {
     code ? h('form', { novalidate: true, onsubmit: event => { event.preventDefault(); state.email = event.currentTarget.elements.email.value.trim(); run(askCode) } },
       h('label', {}, T.email, h('input', { class: 'input', type: 'email', name: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', required: true, maxlength: 254, value: state.email })),
       h('button', { type: 'submit', class: 'button primary', disabled: state.busy }, state.busy ? T.sending : T.send)) : null,
-    !google && !code ? h('p', {}, T.none) : null,
-    h('a', { class: 'login-github', href: '/admin/?github' }, T.github)
+    !google && !code ? h('p', {}, main.dataset.github ? T.none : T.nobody) : null,
+    main.dataset.github ? h('a', { class: 'login-github', href: '/admin/?github' }, T.github) : null
   ]
 }
 
@@ -119,6 +119,7 @@ function codeView () {
 function render () {
   const typed = main.querySelector('.code')?.value
   main.replaceChildren(h('div', { class: 'login-card' },
+    main.dataset.logo ? h('img', { class: 'login-logo', src: main.dataset.logo, alt: '', 'data-plate': main.dataset.plate }) : null,
     h('h1', {}, state.step === 'code' ? T.codeTitle : T.title),
     state.step === 'code' ? null : h('p', { class: 'muted' }, main.dataset.site),
     state.error ? h('p', { class: 'alert alert-error', role: 'alert' }, state.error) : null,
@@ -126,7 +127,7 @@ function render () {
     state.step === 'code' ? codeView() : startView()))
   const field = main.querySelector('.code')
   if (field && typed && state.busy) field.value = typed
-  if (!state.busy) (field || (state.email && main.querySelector('.input')))?.focus()
+  if (!state.busy) (field ?? (state.email ? main.querySelector('.input') : null))?.focus()
 }
 
 async function start () {

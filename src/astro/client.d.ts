@@ -9,6 +9,12 @@ declare module 'virtual:sansolea/forms' {
 }
 
 // Pairs of dates of public/admin/config.yml and rules of `src/cms.ts`.
+declare module 'virtual:sansolea/panels' {
+  export const panel: { editing: boolean, manual: boolean, workflow: boolean, github: string, icon: string, login: string, plate: string, configured: boolean, title: string }
+  // The site has a shop, with its panel of orders.
+  export const shop: boolean
+}
+
 declare module 'virtual:sansolea/cms' {
   import type { CmsRule } from 'sansolea/astro'
   export const pairs: Array<{ collection: string, file?: string, within: string[], start: string, end: string, of: 'published' | 'start' }>

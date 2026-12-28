@@ -53,6 +53,8 @@
     "./astro/admin/forms.astro": "./src/astro/admin/forms.astro",
     "./astro/admin/login.astro": "./src/astro/admin/login.astro",
     "./astro/admin/mail.astro": "./src/astro/admin/mail.astro",
+    "./astro/admin/help.astro": "./src/astro/admin/help.astro",
+    "./astro/admin/panels.astro": "./src/astro/admin/panels.astro",
     "./astro/schema": {
       "types": "./dist/astro/seo/jsonld.d.ts",
       "default": "./dist/astro/seo/jsonld.js"

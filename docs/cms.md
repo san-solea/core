@@ -31,6 +31,41 @@ El navegador recibe una sesión de este sitio (30 días, en la D1 solo su hash),
 
 Si Sveltia empieza a pedir algo nuevo a GitHub, el puente responde `cms_forbidden`: revisa `src/server/access/cms.ts` y `graphql.ts` del paquete. Entrar con GitHub no pasa por ahí.
 
+## Con edición o sin ella
+
+La mayoría de los clientes no edita la web desde el panel. Ofrece edición **solo a quien la pida o cuando lo decida quien mantiene la web**, y solo de lo que vaya a cambiar (artículos, eventos, productos), con lo que pide [el apartado siguiente](#que-el-cliente-no-pueda-romper-nada).
+
+Para los demás, quita `collections` (y `singletons`) de `public/admin/config.yml` y deja `backend`. `/admin/` enseña entonces una barra con Formularios, Correo y Ayuda, sin CMS. Se entra igual y con las mismas personas. Con `access`, el puente con GitHub queda cerrado y no hacen falta `CMS_TOKEN_*` ni `CMS_GITHUB_TOKEN`. Para ofrecer edición más adelante, añade las colecciones y esos secretos. El cambio se aplica al compilar; en `pnpm dev`, al reiniciar.
+
+Sin `access` ni `base_url` en `backend`, nadie puede entrar. Con una GitHub App de tokens caducables hay que volver a entrar cada 8 horas: este panel no los renueva.
+
+## Logo
+
+El panel nunca enseña el logo de Sveltia. No hay que configurar nada si la web tiene favicon:
+
+| Dónde | Qué se usa, por orden |
+|---|---|
+| Esquina superior izquierda y pestaña del navegador | `logo.src` de `config.yml` · `public/admin/icon.svg` o `.png` · `public/favicon.svg` · `favicon.png` · `apple-touch-icon.png` · `favicon.ico` |
+| Pantalla de entrada, en grande | `public/admin/logo.svg`, `.png` o `.webp` · el anterior, si es SVG o mide 128 px o más · ninguno |
+
+- Al compilar se avisa si falta el logo, si es pequeño para la entrada o si no se distingue sobre fondo claro u oscuro. En ese caso va sobre una placa del color contrario. Un SVG que cambia con `prefers-color-scheme` se usa tal cual.
+- `public/admin/logo.*` sirve para el logotipo completo, con el nombre. El icono pequeño debe ser cuadrado.
+- El título es «Panel · dominio»; `app_title` en `config.yml` lo cambia.
+
+## Ayuda
+
+Antes de entrar hay un botón «Ayuda» abajo a la derecha; después, un icono «?» junto a Correo y Formularios (`/admin/help/`). El texto sale de la configuración: las formas de entrar que funcionan, guardar y publicar si hay contenido editable, y solo los paneles que existen y que esa persona puede usar. No se escribe por web. Lo único que se añade, si se quiere, va en `src/forms.ts`:
+
+```ts
+panel: {
+  contact: 'ayuda@agencia.com',              // o un enlace https: o tel:
+  video: 'https://ejemplo.com/video-panel',
+  links: [{ label: 'Hoja con los accesos', url: 'https://docs.google.com/…' }]
+}
+```
+
+`contact` y `video` son **públicos**: se ven sin entrar. `links` se guarda solo en el Worker, que se lo da a quien tiene todo el panel después de entrar. No pongas claves en ninguno.
+
 ## Que el cliente no pueda romper nada
 
 Quien edita en el CMS no ve la consola ni puede arreglar una plantilla. Al crear o cambiar una colección:
@@ -106,7 +141,7 @@ Un sitio anterior necesita `solea update` (trae `deploy.yml` y la migración), c
 
 ## Versión de Sveltia
 
-`/admin/` carga siempre la última, sin fijarla ni `integrity`. Lo que añade el paquete (menú de Formularios y Correo, reglas entre campos, aviso de publicación) se omite si Sveltia cambia, y el CMS abre igual. Los paneles siguen en `/admin/forms/` y `/admin/mail/`.
+`/admin/` carga siempre la última, sin fijarla ni `integrity`. Lo que añade el paquete (logo, menú de Formularios, Correo y Ayuda, reglas entre campos, aviso de publicación) se omite si Sveltia cambia, y el CMS abre igual. Los paneles siguen en `/admin/forms/` y `/admin/mail/`.
 
 ## Paneles
 

@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parse } from 'yaml'
 import { CMS_OWN, DATA_FORMATS, runsCode } from '../server/access/paths.ts'
+import { editable } from './panel.ts'
 import type { AccessSpec } from '../server/types.ts'
 
 type Node = Record<string, any>
@@ -60,10 +61,14 @@ export function cmsAccess (config: Node): AccessSpec {
   return { branch: config.backend.branch ?? 'main', paths: [...paths].toSorted(), extensions: [...extensions].toSorted() }
 }
 
-// Null without a CMS or with a configuration that cannot be limited: only a site with `access` minds.
-export function accessOf (root: string): AccessSpec | null {
+// Null with a configuration that cannot be limited: only a site with `access` minds. Without
+// anything to edit, nothing can be written: people enter to the forms and the mail.
+export function accessOf (root: string, publicDir = resolve(root, 'public')): AccessSpec | null {
+  const file = resolve(publicDir, 'admin/config.yml')
   try {
-    return cmsAccess(parse(readFileSync(resolve(root, 'public/admin/config.yml'), 'utf8')) as Node)
+    const config = existsSync(file) ? parse(readFileSync(file, 'utf8')) as Node | null : null
+    if (!editable(config ?? {})) return { branch: config?.backend?.branch ?? 'main', paths: [], extensions: [] }
+    return cmsAccess(config!)
   } catch {
     return null
   }

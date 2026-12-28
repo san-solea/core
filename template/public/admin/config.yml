@@ -31,6 +31,7 @@ media_libraries:
           quality: 85
           width: 2048
           height: 2048
+# Solo si el cliente va a editar la web. Sin `collections`, /admin/ enseña Formularios, Correo y Ayuda.
 collections:
   - name: blog
     label: Blog

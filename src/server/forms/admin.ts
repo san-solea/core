@@ -609,6 +609,8 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
       // The accounts that send the mail are not for whoever only attends the forms.
       return jsonResponse({ ...data, ...(actor === 'forms' ? { google: null, mailOwner: null, sent24h: [] } : {}), actor })
     }
+    // Who is asking, and the links that are not in the public help.
+    if (path === 'panel') return jsonResponse({ actor, links: isEditor(actor) ? manifest.links ?? [] : [] })
     if (path === 'submissions') return jsonTextResponse(await list(db, url))
     if (path === 'forms') {
       const forms = (await db.prepare('SELECT form_key, page, COUNT(*) AS total, MAX(created_at) AS last FROM forms_submissions GROUP BY form_key, page ORDER BY last DESC LIMIT 100').all<Pick<SubmissionRow, 'form_key' | 'page'> & { total: number, last: number }>()).results

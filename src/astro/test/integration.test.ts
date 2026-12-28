@@ -3,19 +3,19 @@ import { test } from 'vitest'
 import sansolea from '../integration.ts'
 
 test('the virtual module builds the manifest from the Node-free entry', () => {
-  let load: ((id: string) => string | undefined) | undefined
+  let load: ((id: string) => unknown) | undefined
   sansolea().hooks['astro:config:setup']({
     config: { root: { href: 'file:///project/' } },
     updateConfig: config => { load = config.vite.plugins[0]?.load },
     injectRoute: () => {}
   })
-  const code = load?.('\0virtual:sansolea/forms') ?? ''
+  const code = String(load?.('\0virtual:sansolea/forms'))
   assert.match(code, /from 'sansolea\/astro\/define'/)
   assert.match(code, /import site from "\/project\/src\/forms\.ts"/)
 })
 
 test('the CMS module has no rules in a project without src/cms.ts nor config.yml', () => {
-  let load: ((id: string) => string | undefined) | undefined
+  let load: ((id: string) => unknown) | undefined
   sansolea().hooks['astro:config:setup']({
     config: { root: { href: 'file:///project/' } },
     updateConfig: config => { load = config.vite.plugins[1]?.load },
@@ -31,7 +31,7 @@ test('injects the admin panels and an on-demand route that keeps the Worker', ()
     updateConfig: () => {},
     injectRoute: route => routes.push(route)
   })
-  assert.deepEqual(routes.map(route => route.pattern), ['/api/forms/[...path]', '/admin', '/admin/login', '/admin/forms', '/admin/mail'])
+  assert.deepEqual(routes.map(route => route.pattern), ['/api/forms/[...path]', '/admin', '/admin/login', '/admin/forms', '/admin/mail', '/admin/help'])
   const [api, ...admin] = routes
   // Without one on-demand route, a fully prerendered site builds no Worker.
   assert.deepEqual(api, { pattern: '/api/forms/[...path]', entrypoint: 'sansolea/astro/endpoint', prerender: false })

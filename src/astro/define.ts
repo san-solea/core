@@ -1,6 +1,6 @@
 import { MANIFEST_VERSION, ANY_PAGE, canBeOneOf, formKey, validateManifest } from '../server/forms/manifest.ts'
 import { messagesFor } from './client/messages.ts'
-import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec } from '../server/types.ts'
+import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PanelLink, PublishSpec } from '../server/types.ts'
 
 // A field as the project declares it: the first part is what the server
 // validates; the rest only feeds the `<Form>` component and never reaches the Worker.
@@ -31,6 +31,16 @@ export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | '
   requireOneOfText?: string
 }
 
+// What the help of /admin/ adds to what it works out by itself (docs/cms.md, «Ayuda»).
+export interface PanelSpec {
+  // Whom to ask: an address, or an `https:` or `tel:` link. Public: it is seen before signing in.
+  contact?: string
+  // Video about the panel. Public too.
+  video?: string
+  // Dashboards, shared sheets. Only for whoever has the whole panel, after signing in.
+  links?: PanelLink[]
+}
+
 export interface SiteDefinition {
   // Public host without protocol (`example.com`); used in mail links.
   site: string
@@ -41,6 +51,7 @@ export interface SiteDefinition {
   publish?: PublishSpec
   // Google or a code by mail to enter /admin/, besides GitHub (docs/cms.md, «Entrar sin GitHub»).
   access?: boolean
+  panel?: PanelSpec
   forms: FormDefinition[]
 }
 
@@ -86,8 +97,10 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     }
     forms[formKey(ANY_PAGE, form.id)] = form.id
   }
-  const { site, project, repo, origins, publish } = definition
-  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`, y ninguna colección en MDX o HTML (docs/cms.md)')
+  const { site, project, repo, origins, publish, panel } = definition
+  if (panel?.contact !== undefined && !/^([^\s@:/]+@[^\s@]+\.[^\s@]+|https:\/\/\S+|tel:\+?[\d\s-]+)$/.test(panel.contact)) throw new Error('sansolea: `panel.contact` es un correo o un enlace `https:` o `tel:` (docs/cms.md)')
+  if (panel?.video !== undefined && !/^https:\/\/\S+$/.test(panel.video)) throw new Error('sansolea: `panel.video` es un enlace `https:` (docs/cms.md)')
+  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`, y ninguna colección en MDX o HTML (docs/cms.md). Sin nada que editar, quita `collections`')
   return validateManifest({
     version: MANIFEST_VERSION,
     site,
@@ -96,6 +109,7 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     ...(origins === undefined ? {} : { origins }),
     ...(publish === undefined ? {} : { publish }),
     ...(definition.access ? { access: access! } : {}),
+    ...(panel?.links?.length ? { links: panel.links } : {}),
     forms,
     specs
   })
