@@ -1,5 +1,6 @@
 ---
 import { mirror, site } from 'virtual:sansolea/forms'
+import { consentId } from './consent-id.ts'
 import { messagesFor } from './client/messages.ts'
 import type { Messages } from './client/messages.ts'
 import { oneOfRule } from 'sansolea/astro/define'
@@ -26,6 +27,9 @@ const labels = messagesFor(form.lang, overrides)
 const oneOf = oneOfRule(form, labels.oneOf)
 const choice = (option: string | { value: string, label: string }) => typeof option === 'string' ? { value: option, label: option } : option
 const controlId = (field: FormField) => `${id}-${field.name}`
+// The legal link is a button: inside the label it would be a second control, so `consentLink`
+// goes next to it, in the same line.
+const consent = consentId(Astro.request, id)
 // The browser checks these when the script does not run (the script turns its check off).
 // A field that depends on another has no script to show it: the server decides.
 const native = (field: FormField) => field.required && !field.showIf ? true : undefined
@@ -92,10 +96,19 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
         )}
       </div>
     ))}
-  <label class="sform__consent">
-    <input type="checkbox" data-consent required />
-    <span><slot name="consent">{labels.consent}</slot></span>
-  </label>
+  {Astro.slots.has('consentLink')
+    ? (
+      <div class="sform__consent sform__consent--link">
+        <input id={consent} type="checkbox" data-consent required aria-labelledby={`${consent}-text`} />
+        <span id={`${consent}-text`}><label for={consent}><slot name="consent">{labels.consent}</slot></label>{' '}<slot name="consentLink" /></span>
+      </div>
+    )
+    : (
+      <label class="sform__consent">
+        <input type="checkbox" data-consent required />
+        <span><slot name="consent">{labels.consent}</slot></span>
+      </label>
+    )}
   <slot name="consentAfter" />
   <button type="submit" class="sform__submit"><slot>{labels.send}</slot></button>
   <div class="sform__status" data-status role="status" aria-live="polite" hidden></div>
@@ -104,3 +117,11 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
   import { initForms } from './client/index.ts'
   initForms()
 </script>
+<style is:global>
+  @layer base {
+    :where(.sform__consent--link) { display: flex; align-items: baseline; gap: 0.5em; }
+    :where(.sform__consent--link > input) { flex: none; margin: 0; }
+    :where(.sform__consent--link > span) { min-width: 0; }
+    :where(.sform__consent--link button) { text-align: start; }
+  }
+</style>

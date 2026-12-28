@@ -4,6 +4,19 @@ Declara cada formulario con `defineForm` en `src/forms.ts` dentro de `defineSite
 
 Importa `Form` de `sansolea/astro/Form.astro` y monta `<Form id="contacto" />`. Personaliza consentimiento y botón mediante slots. Aplica el diseño en el proyecto. Conserva etiquetas, errores y atributos de estado. No envíes destinatarios al navegador.
 
+El enlace legal sigue la frase de la casilla en la misma línea, sin CSS propio. Escribe la frase una sola vez, repartida en dos slots:
+
+```astro
+<Form id="contacto">
+  <Fragment slot="consent">Acepto la</Fragment>
+  <ObfuscatedLink slot="consentLink" href="/privacidad/" target="_blank" aria-label="política de privacidad (se abre en otra pestaña)">política de privacidad</ObfuscatedLink>
+</Form>
+```
+
+Rellena siempre los dos: el texto por defecto de `consent` ya es la frase entera. Pulsar la frase marca la casilla y pulsar el enlace solo abre el texto legal. El motor pone el espacio entre ambos. Para un punto final o dos enlaces, envuélvelo todo en `<Fragment slot="consentLink">`. El enlace es un botón y no se parte entre líneas: que sea corto. Como todo enlace ofuscado, necesita JavaScript; el formulario se puede enviar sin él. El contenedor es `.sform__consent`, ahora un `div` con la casilla y el texto. No metas el enlace en `consent`: quedaría dentro de la etiqueta.
+
+`consentAfter` pinta contenido aparte, debajo de la casilla, y sigue igual. Si una web lo usaba para simular la misma línea (frase oculta repetida, `height: 0` en `.sform__consent`), al pasar a `consentLink` borra ese CSS y la frase oculta.
+
 En un campo `tel`, `prefix: '+34'` añade el prefijo al enviar si el visitante no escribió otro. Con un selector de país, escribe el elegido en `data-prefix` del control. No lo añadas en `submit`: el número se valida sin él.
 
 En un `select`, `placeholder: 'Elige una opción'` es el texto de la primera opción, la vacía; sin él sale en blanco.
