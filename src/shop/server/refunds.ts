@@ -65,7 +65,6 @@ function chooseItems (lines: RefundableLine[], wanted: unknown, remaining: numbe
   })
 }
 
-const findRefund = (db: D1Database, id: string) => db.prepare('SELECT * FROM refunds WHERE id = ?').bind(id).first<RefundRow>()
 const findOrder = (db: D1Database, id: string) => db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<OrderRow>()
 
 const fail = (db: D1Database, refund: RefundRow, code: string, now: number) => db.prepare("UPDATE refunds SET status = 'failed', error = ?, updated_at = ? WHERE id = ? AND status = 'requested'").bind(code.slice(0, 120), now, refund.id).run()
@@ -113,7 +112,7 @@ function refusal (error: unknown): string | null {
   return 'refund_rejected'
 }
 
-async function send (db: D1Database, env: ShopEnv, order: OrderRow, refund: RefundRow, now: number): Promise<void> {
+async function send (db: D1Database, env: ShopEnv, order: OrderRow, refund: RefundRow, now: number, isNew: boolean): Promise<void> {
   if (now - refund.created_at > RESEND_SECONDS) {
     const found = await lookUp(env, order, refund)
     if (found) await applyAnswer(db, order, refund, found, now)
@@ -121,8 +120,10 @@ async function send (db: D1Database, env: ShopEnv, order: OrderRow, refund: Refu
     return
   }
   // With the time of this instant, not of the request: the periodic task leaves alone what was asked for a moment ago.
-  const claimed = await db.prepare("UPDATE refunds SET updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND status = 'requested'").bind(Math.floor(Date.now() / 1000), refund.id).run()
-  if (!claimed.meta.changes) return
+  if (!isNew) {
+    const claimed = await db.prepare("UPDATE refunds SET updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND status = 'requested'").bind(Math.floor(Date.now() / 1000), refund.id).run()
+    if (!claimed.meta.changes) return
+  }
   let answer
   try {
     answer = await stripeRequest(env, '/refunds', {
@@ -151,47 +152,56 @@ export interface RefundRequest { id?: unknown, refunded_minor?: unknown, amount_
 
 // Returns money of an order. The decision is stored before asking Stripe, with the id the panel gave it:
 // two clicks, or the same request after a cut, are one refund. What was seen (`refunded_minor`) and what is
-// to be returned (`amount_minor`) are checked again here, so an old screen never returns twice.
-export async function refundOrder (db: D1Database, env: ShopEnv, orderId: string, body: RefundRequest, now: number): Promise<RefundRow> {
+// to be returned (`amount_minor`) are checked again here, so an old screen never returns twice. Gives its id:
+// how it ended is read with the rest of the order.
+export async function refundOrder (db: D1Database, env: ShopEnv, orderId: string, body: RefundRequest, now: number): Promise<string> {
   const id = typeof body.id === 'string' ? body.id.toLowerCase() : ''
   if (!UUID.test(id)) throw new ShopError('invalid_refund')
-  const order = await findOrder(db, orderId)
+  // Few trips to the database: each costs CPU, and the Free plan gives 10 ms for everything.
+  const [orders, known, returned] = await db.batch<any>([
+    db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId),
+    db.prepare('SELECT * FROM refunds WHERE id = ?').bind(id),
+    db.prepare("SELECT i.item, i.quantity FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = ? AND r.status = 'done'").bind(orderId)
+  ])
+  const order: OrderRow | undefined = orders.results[0]
   if (!order) throw new ShopError('order_not_found', 404)
-  let refund = await findRefund(db, id)
+  let refund: RefundRow | undefined = known.results[0]
+  let isNew = false
   if (!refund) {
     if (body.items === undefined) throw new ShopError('refund_not_found', 404)
     const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
     if (reason.length > 500) throw new ShopError('invalid_refund')
     if (!['paid', 'partially_refunded'].includes(order.payment_status) || !INTENT_ID.test(order.payment_intent_id ?? '')) throw new ShopError('order_not_refundable', 409)
     if (body.refunded_minor !== order.refund_amount_minor) throw new ShopError('refund_state_changed', 409)
-    const done = (await db.prepare("SELECT i.item, i.quantity FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = ? AND r.status = 'done'").bind(order.id).all<Chosen>()).results
+    const done: Chosen[] = returned.results
     const remaining = order.amount_total_minor - order.refund_amount_minor
     const items = chooseItems(refundableLines(JSON.parse(order.snapshot_json) as OrderSnapshot, done), body.items, remaining)
     const amount = items.reduce((sum, item) => sum + item.amount_minor, 0)
     if (amount !== body.amount_minor || amount > remaining) throw new ShopError('refund_state_changed', 409)
     if (amount < 1) throw new ShopError('invalid_refund')
-    await db.batch([
+    const [inserted, , stored] = await db.batch<any>([
       db.prepare(`
         INSERT OR IGNORE INTO refunds (id, order_id, refunded_before_minor, amount_minor, status, reason, created_at, updated_at)
         SELECT ?1, id, refund_amount_minor, ?2, 'requested', ?3, ?4, ?4 FROM orders
         WHERE id = ?5 AND payment_status IN ('paid', 'partially_refunded') AND refund_amount_minor = ?6
       `).bind(id, amount, reason, now, order.id, order.refund_amount_minor),
-      db.prepare("INSERT INTO refund_items (refund_id, item, quantity, amount_minor) SELECT ?1, value ->> 'item', value ->> 'quantity', value ->> 'amount_minor' FROM json_each(?2) WHERE changes() > 0").bind(id, JSON.stringify(items))
+      db.prepare("INSERT INTO refund_items (refund_id, item, quantity, amount_minor) SELECT ?1, value ->> 'item', value ->> 'quantity', value ->> 'amount_minor' FROM json_each(?2) WHERE changes() > 0").bind(id, JSON.stringify(items)),
+      db.prepare('SELECT * FROM refunds WHERE id = ?').bind(id)
     ])
-    refund = await findRefund(db, id)
+    isNew = inserted.meta.changes === 1
+    refund = stored.results[0]
     if (!refund) throw new ShopError(await db.prepare("SELECT 1 FROM refunds WHERE order_id = ? AND status = 'requested'").bind(order.id).first() ? 'refund_in_progress' : 'refund_state_changed', 409)
   }
   if (refund.order_id !== order.id) throw new ShopError('invalid_refund')
   if (refund.status === 'requested') {
     try {
-      await send(db, env, order, refund, now)
+      await send(db, env, order, refund, now, isNew)
     } catch (error) {
       // Nobody knows yet whether it was made. It stays open: pressing again, or the cron, finds out.
       console.error('shop_refund_unconfirmed', order.id, refund.id, String((error as Error)?.message).slice(0, 200))
     }
-    refund = (await findRefund(db, id))!
   }
-  return refund
+  return refund.id
 }
 
 // Refunds left open by a cut or by a Stripe that did not answer.

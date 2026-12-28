@@ -381,8 +381,8 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   if (path === 'inventory') return jsonResponse(await setInventory(db, catalog, body, now))
   if (!orderId || !action || !(action === 'refund' || Object.hasOwn(ACTIONS, action))) throw new ShopError('not_found', 404)
 
-  let refund
-  if (action === 'refund') refund = await refundOrder(db, env, orderId, body, now)
+  let refundId: string | null = null
+  if (action === 'refund') refundId = await refundOrder(db, env, orderId, body, now)
   else {
     const order = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<OrderRow>()
     if (!order) throw new ShopError('order_not_found', 404)
@@ -390,5 +390,7 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   }
   // The mail does not make whoever pressed wait; if this is cut, the cron sends it.
   site.ctx?.waitUntil(wakeNotices(notices, url.origin))
-  return jsonResponse({ ...await orderDetail(db, catalog, orderId), ...(refund ? { refund: { id: refund.id, status: refund.status, error: refund.error } } : {}) })
+  const detail = await orderDetail(db, catalog, orderId)
+  const refund = detail.order.refunds.find(({ id }) => id === refundId)
+  return jsonResponse({ ...detail, ...(refund ? { refund: { id: refund.id, status: refund.status, error: refund.error } } : {}) })
 }
