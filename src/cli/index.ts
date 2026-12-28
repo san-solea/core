@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { access } from './access.ts'
 import { create, deploy, eject, migrate, update } from './commands.ts'
+import { doctor, explainDoctor } from './doctor.ts'
 import { importForms } from './history.ts'
 import { lighthouse } from './lighthouse.ts'
 import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
@@ -56,6 +57,9 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
       Sube el motor de esta web, la compila y dice qué cambia en lo que se publica y qué hay que hacer
       a mano. No confirma ni publica; si no compila, la deja como estaba. Una web sin esta orden:
       pnpm --package=sansolea@latest dlx solea upgrade
+  solea doctor [--json]
+      Lista de entrega: motor, logo y ayuda del panel, acceso, correo, medios, guía, copia en GitLab y
+      web publicada. Solo lee. CLOUDFLARE_API_TOKEN y gh autenticado amplían lo que se comprueba.
   solea eject                       Copia el paquete a vendor/sansolea y deja de depender de npm.
 `
 
@@ -184,6 +188,11 @@ async function main (argv: string[]): Promise<number> {
       const result = upgrade(process.cwd(), { to: values.to })
       console.log(values.json ? JSON.stringify(result) : explainUpgrade(result))
       return result.state === 'failed' ? 1 : 0
+    }
+    case 'doctor': {
+      const checks = await doctor(readProject())
+      console.log(values.json ? JSON.stringify(checks) : explainDoctor(checks))
+      return checks.some(check => check.state === 'missing') ? 1 : 0
     }
     case 'eject': {
       const target = eject(process.cwd())
