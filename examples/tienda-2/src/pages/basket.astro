@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro'
+import Basket from '../components/Basket.astro'
+---
+<Base title="Your basket at the test shop Drill & Dibble" description="The basket and the result of the test payment. Buyers come back here after Stripe's page, whether they paid or not." drawer={false}>
+  <div class="column">
+    <h1>Your basket</h1>
+    <Basket id="page" />
+  </div>
+</Base>

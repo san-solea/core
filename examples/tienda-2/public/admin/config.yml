@@ -1,0 +1,21 @@
+# Sveltia CMS (/admin/). In this demo it cannot save: it has no permission in the repository.
+# The orders are at /admin/orders/.
+backend:
+  name: github
+  repo: san-solea/core
+  branch: main
+media_folder: examples/tienda-2/public/uploads
+public_folder: /uploads
+collections:
+  - name: products
+    label: Products
+    label_singular: Product
+    folder: examples/tienda-2/src/content/products
+    extension: md
+    format: yaml-frontmatter
+    fields:
+      - { name: name, label: Name, widget: string }
+      - { name: sku, label: SKU, widget: string }
+      - { name: price, label: Price, widget: number, value_type: float }
+      - { name: stock, label: Starting stock, widget: number, value_type: int }
+      - { name: body, label: Description, widget: markdown }

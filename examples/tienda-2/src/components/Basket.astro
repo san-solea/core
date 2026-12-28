@@ -1,0 +1,65 @@
+---
+import { storefront } from 'virtual:sansolea/shop'
+interface Props { id: string }
+const { id } = Astro.props
+const names = new Intl.DisplayNames(['en'], { type: 'region' })
+---
+<div class="basket">
+  <div data-shop-if="empty">
+    <p>Nothing in the basket yet.</p>
+    <p><a href="/#seeds" data-shop-close>See the seeds</a></p>
+  </div>
+
+  <div data-shop-if="filled" hidden>
+    <ul data-shop-lines class="lines">
+      <template>
+        <li>
+          <p class="line-name" data-line="name"></p>
+          <p class="line-total" data-line="total"></p>
+          <p class="stepper">
+            <button type="button" data-line="less">−</button>
+            <input data-line="quantity" inputmode="numeric" autocomplete="off" maxlength="2">
+            <button type="button" data-line="more">+</button>
+          </p>
+          <button type="button" class="text-button" data-line="remove">Remove</button>
+        </li>
+      </template>
+    </ul>
+
+    <form data-shop-destination class="place" novalidate>
+      <label for={`${id}-country`} class="hush">Country</label>
+      <select id={`${id}-country`} name="country" class="hush">
+        {storefront.countries.map(code => <option value={code}>{names.of(code)}</option>)}
+      </select>
+      <label for={`${id}-postal`}>Eircode</label>
+      <input id={`${id}-postal`} name="postalCode" autocomplete="shipping postal-code" autocapitalize="characters" placeholder="D02 X285">
+      <button type="submit" class="outline">Work out postage</button>
+    </form>
+
+    <dl class="sums">
+      <dt>Seeds</dt><dd data-shop-text="subtotal"></dd>
+      <dt>Postage in Ireland</dt><dd data-shop-text="shipping"></dd>
+      <dt data-shop-text="tax-label"></dt><dd data-shop-text="tax"></dd>
+      <dt class="total">Total</dt><dd class="total" data-shop-text="total"></dd>
+    </dl>
+
+    <div data-shop-if="ask" hidden>
+      <p>This one needs a quote.</p>
+    </div>
+
+    <div data-shop-if="quoted unquoted" class="agree">
+      <label><input type="checkbox" data-shop-terms> <span>I accept the <a href="/terms/">terms of sale</a></span></label>
+      {storefront.recovery && (
+        <label><input type="checkbox" data-shop-reminder> <span>If I leave without paying, email me once. My address is deleted after 30 days.</span></label>
+        <p data-shop-if="reminder" hidden>
+          <label for={`${id}-reminder`}>Your email</label>
+          <input id={`${id}-reminder`} type="email" data-shop-reminder-email autocomplete="email" maxlength="254">
+        </p>
+      )}
+      <button type="button" class="solid" data-shop-pay>Pay</button>
+    </div>
+    <p class="more"><a href="/quote/">Sowing for a school or a street? Ask for a quote</a></p>
+  </div>
+
+  <p class="status" role="status" data-shop-text="status"></p>
+</div>

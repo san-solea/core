@@ -79,8 +79,13 @@ export function initCart (storefront: Storefront, options: CartOptions = {}): Ca
     }
   }
 
-  // Read when it is needed too: a form is emptied once sent.
-  const fillRequests = () => { for (const input of all<HTMLInputElement>('[data-shop-request]')) input.value = cart.state.lines.length ? cart.request() : '' }
+  // `data-shop-request` names the hidden field of the form inside. Filled when it is sent too: a form is emptied then.
+  const fillRequests = () => {
+    for (const node of all('[data-shop-request]')) {
+      const input = [...node.querySelectorAll('input')].find(({ name }) => name === node.dataset.shopRequest)
+      if (input) input.value = cart.state.lines.length ? cart.request() : ''
+    }
+  }
   const ticked = (selector: string) => all<HTMLInputElement>(selector).some(box => box.checked)
 
   function draw (state: CartState) {

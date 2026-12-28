@@ -4,7 +4,7 @@ sku: RED-MEDIDA
 name: Red anudada a medida
 quoteOnly: true
 drawing: red
-note: "Solo a presupuesto."
+note: "Añádela y pídenos el precio."
 order: 4
 ---
 

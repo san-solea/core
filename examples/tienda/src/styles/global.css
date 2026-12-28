@@ -100,9 +100,20 @@ dialog::backdrop { background: rgb(18 50 74 / .55); }
 .totals .total { margin-top: .35rem; padding-top: .6rem; border-top: 1px solid var(--line); font-size: 1.375rem; font-weight: 750; }
 .terms { display: flex; gap: .75rem; padding: .25rem 0; }
 .pay { width: 100%; min-height: 3.25rem; margin-top: 1rem; font-size: 1.125rem; }
-.ask { padding: 1rem; border-radius: 8px; background: #f6e6bd; }
+.ask { display: grid; gap: .85rem; padding: 1rem; border-radius: 8px; background: #f6e6bd; }
+.reminder { padding: .25rem 0 .75rem 2.125rem; }
+.reminder label { display: block; margin-bottom: .4rem; font-size: .9375rem; font-weight: 600; }
+.asked { margin: 0; padding: 0; list-style: none; font-weight: 650; }
+.asked li { padding: .6rem 0; border-block-end: 1px solid var(--line); }
 .status:not(:empty) { margin-top: 1rem; padding: .85rem 1rem; border-radius: 8px; background: var(--sea); }
 .status[data-error]:not(:empty) { background: #fbe3e0; color: #7a1a14; }
+/* Formulario del presupuesto. */
+.sform { display: grid; gap: 1rem; }
+.sform__item > label:not(.sform__opt), .sform__label { display: block; margin-bottom: .4rem; font-size: .9375rem; font-weight: 600; }
+.sform__submit { min-height: 3.25rem; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 650; }
+.sform__submit:disabled { opacity: .65; }
+.sform__status { padding: .85rem 1rem; border-radius: 8px; background: var(--sea); }
+.sform__error, .sform[data-state="error"] .sform__status { color: #7a1a14; }
 @media (prefers-reduced-motion: no-preference) {
   dialog { transition: translate .3s ease, overlay .3s allow-discrete, display .3s allow-discrete; translate: 100% 0; }
   dialog::backdrop { transition: opacity .3s, overlay .3s allow-discrete, display .3s allow-discrete; opacity: 0; }

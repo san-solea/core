@@ -4,6 +4,8 @@ import { defineShop } from 'sansolea/shop'
 // Melilla sin IVA y por peso; y el resto de la UE a lo que cueste cada paquete.
 const IVA = { mode: 'inclusive', ratePercent: 21 } as const
 
+const EXENTA = 'Operación exenta por envío fuera del territorio del IVA: texto de ejemplo, lo escribe la gestoría.'
+
 // Lo que se cobra si Packlink no responde, hasta 1, 2, 5 y 10 kg: el Correos más barato del 28/12/2026 con IVA, más el
 // recargo de 1 €, redondeado hacia arriba.
 const RESERVE: Record<string, number[]> = {
@@ -25,7 +27,7 @@ const union = (reserve?: number[]) => ({
 
 export default defineShop({
   currency: 'eur',
-  version: '2026-12-28-reserva',
+  version: '2026-12-29-presupuestos',
   legalVersion: 'demo-1',
   returnPath: '/pedido/',
   // El mínimo de Stripe: en una demo interesa ver caducar los pagos.
@@ -59,6 +61,18 @@ export default defineShop({
     buyer: 'requested',
     drive: 'Facturas de Cordel (demo)'
   },
+  // Presupuestos: lo que no se cobra en la web. El IBAN es el de ejemplo de los bancos.
+  quotes: {
+    termsPath: '/condiciones/',
+    validityDays: 15,
+    transfer: { iban: 'ES91 2100 0418 4502 0005 1332' },
+    exemptNotes: [EXENTA],
+    logo: 'public/icon.svg'
+  },
+  // Compra a medias: un solo correo a quien lo pidió. En la demo, en cuanto caduca el pago.
+  recovery: { consentVersion: 'demo-1', delayMinutes: 0 },
+  // Quien marca la casilla de las novedades. Sin lista de Brevo, solo se ven en el panel.
+  contacts: { consentVersion: 'demo-1' },
   destinations: {
     ES: {
       tax: IVA,
@@ -66,7 +80,7 @@ export default defineShop({
       zones: [{
         name: 'canarias-ceuta-melilla',
         postalPrefixes: ['35', '38', '51', '52'],
-        tax: { mode: 'exempt', removeIncludedPercent: 21, note: 'Operación exenta por envío fuera del territorio del IVA: texto de ejemplo, lo escribe la gestoría.' },
+        tax: { mode: 'exempt', removeIncludedPercent: 21, note: EXENTA },
         shipping: { tiers: [{ upToKg: 2, amount: 14 }, { upToKg: 5, amount: 38 }, { upToKg: 10, amount: 47 }], tax: { mode: 'exempt' } },
         idDocument: true
       }]

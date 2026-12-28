@@ -71,12 +71,21 @@ const countries = [home, ...rest.sort((a, b) => a.name.localeCompare(b.name, 'es
     </dl>
 
     <div data-shop-if="ask" hidden class="ask">
-      <p>Este pedido va a presupuesto. En una tienda de verdad, aquí iría el botón para escribir a quien vende.</p>
+      <p>Este pedido lleva algo que se calcula a mano. Pídenos el presupuesto y te contestamos con un precio cerrado y un enlace para pagarlo.</p>
+      <a class="primary" href="/presupuesto/">Pedir presupuesto</a>
     </div>
 
     <div data-shop-if="quoted unquoted">
       <label class="terms"><input type="checkbox" data-shop-terms> <span>He leído y acepto las <a href="/condiciones/">condiciones de compra</a></span></label>
       {storefront.invoiceOnRequest && <label class="terms"><input type="checkbox" data-shop-invoice> <span>Quiero recibir la factura por correo</span></label>}
+      {storefront.recovery && (
+        <label class="terms"><input type="checkbox" data-shop-reminder> <span>Si no termino la compra, avisadme una vez por correo. Mi dirección se borra a los 30 días.</span></label>
+        <p class="reminder" data-shop-if="reminder" hidden>
+          <label for={`${id}-reminder`}>Tu correo</label>
+          <input id={`${id}-reminder`} type="email" data-shop-reminder-email autocomplete="email" maxlength="254">
+        </p>
+      )}
+      {storefront.promotions && <label class="terms"><input type="checkbox" data-shop-promotions> <span>Quiero recibir novedades de Cordel por correo</span></label>}
       <button type="button" class="primary pay" data-shop-pay>Pagar</button>
     </div>
   </div>

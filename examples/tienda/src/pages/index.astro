@@ -19,10 +19,8 @@ const euros = new Intl.NumberFormat('es', { style: 'currency', currency: 'EUR' }
         </div>
         <form class="buy">
           <p class="price">{data.price === undefined ? 'A presupuesto' : euros.format(data.price)}</p>
-          {data.quoteOnly ? <a class="secondary" href="/condiciones/#presupuestos">Cómo se pide</a> : (
-            <label>Unidades <input data-shop-quantity value="1" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-            <button class="primary" type="submit" data-shop-add={data.id} aria-label={`Añadir ${data.name} al carrito`}>Añadir</button>
-          )}
+          <label>Unidades <input data-shop-quantity value="1" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+          <button class={data.quoteOnly ? 'secondary' : 'primary'} type="submit" data-shop-add={data.id} aria-label={`Añadir ${data.name} al carrito`}>Añadir</button>
         </form>
       </li>
     ))}

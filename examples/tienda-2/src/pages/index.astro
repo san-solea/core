@@ -1,0 +1,35 @@
+---
+import { getCollection, render } from 'astro:content'
+import Base from '../layouts/Base.astro'
+import Plant from '../components/Plant.astro'
+const products = (await getCollection('products', ({ data }) => data.active)).sort((a, b) => a.data.order - b.data.order)
+const items = await Promise.all(products.map(async product => ({ ...product, ...(await render(product)) })))
+const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
+const months = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, month, 1)))
+const list = (numbers: number[]) => numbers.map(month => months[month - 1]).join(', ')
+---
+<Base title="Drill & Dibble, a test shop for garden seeds" description="An invented seed shop that tests Soleá with real stock, a single country, no invoices of its own and everything in English.">
+  <h1>Seeds for Irish weather</h1>
+  <ul class="packets" id="seeds">
+    {items.map(({ data, Content }) => (
+      <li class={`packet ${data.drawing}`}>
+        <div class="front">
+          <h2>{String(data.name)}</h2>
+          <p class="latin">{data.latin}</p>
+          <Plant name={data.drawing} />
+          {data.sow.length > 0 && (
+            <>
+              <p class="hush">Sow in {list(data.sow)}. Pick in {list(data.pick)}.</p>
+              <ol class="year" aria-hidden="true">
+                {months.map((month, index) => <li class:list={{ sow: data.sow.includes(index + 1), pick: data.pick.includes(index + 1) }}>{month[0]}</li>)}
+              </ol>
+            </>
+          )}
+        </div>
+        <div class="back"><Content /></div>
+        <p class="buy"><strong>{euros.format(data.price!)}</strong> <button class="solid" type="button" data-shop-add={data.id} aria-label={`Add ${data.name} to the basket`}>Add</button></p>
+      </li>
+    ))}
+  </ul>
+  <p class="key" aria-hidden="true"><span class="sow">Sow</span> <span class="pick">Pick</span></p>
+</Base>
