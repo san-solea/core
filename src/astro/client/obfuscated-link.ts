@@ -35,11 +35,12 @@ export function initObfuscatedLinks (document: Document): void {
     if (event.button === 1 && linkFrom(event)) event.preventDefault()
   })
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.key !== 'Enter' || event.repeat) return
+    if (event.defaultPrevented || event.key !== 'Enter') return
     const link = linkFrom(event)
     const view = document.defaultView
     if (!link || event.target !== link || !view) return
     event.preventDefault()
+    if (event.repeat) return
     link.dispatchEvent(new view.MouseEvent('click', {
       bubbles: true, cancelable: true, ctrlKey: event.ctrlKey, metaKey: event.metaKey
     }))

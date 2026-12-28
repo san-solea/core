@@ -1,8 +1,8 @@
 // Contact links and event names for analytics (no DOM: tested in Node).
 const KINDS: Array<[RegExp, string]> = [
   [/^tel:\+?/i, 'phone'],
-  [/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?phone=)/i, 'whatsapp'],
-  [/^https:\/\/t\.me\//i, 'telegram'],
+  [/^https:\/\/(?:wa\.me\/(?=\d|message\/)|api\.whatsapp\.com\/send\/?\?phone=)/i, 'whatsapp'],
+  [/^https:\/\/t\.me\/(?!share(?:[/?#]|$))(?=[a-z0-9_])/i, 'telegram'],
   [/^mailto:/i, 'email_send'],
   [/^https:\/\/(?:(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|g\.page|maps\.apple\.com|(?:www\.)?bing\.com\/maps|(?:www\.)?openstreetmap\.org)/i, 'address']
 ]

@@ -54,7 +54,7 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
       const lost = /(?:^|\s)nofollow(?:\s|$)/i.test(rel ?? '')
       if (lost) remember(nofollow, local ? found?.path ?? decodePath(url.pathname) : url.href, page)
       // Fragment-only controls jump within the same document. They do not lead to another page.
-      if (found && !href.trimStart().startsWith('#') && !isIndexable(found)) remember(toNoindex, found.path, page)
+      if (found && found !== page && !isIndexable(found)) remember(toNoindex, found.path, page)
       if (!found || found === page) continue
       const target = canonicalTarget(found)
       if (target === page) continue

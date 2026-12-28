@@ -380,7 +380,7 @@ test('the auditor distinguishes normal links to noindex pages from encoded links
   const hidden = `<button role="link" data-solea-link="${encodeLink('/privacidad/')}">Privacidad</button>`
   const pages = [
     parse('/', { body: `<h1>Inicio</h1><a href="/privacidad/">Privacidad</a>${hidden}` }),
-    parse('/privacidad/', { extra: NOINDEX, body: '<h1 id="a">Privacidad</h1><a href="#a">Volver arriba</a><a href="https://otro.example/" rel="nofollow">Fuera</a>' })
+    parse('/privacidad/', { extra: NOINDEX, body: '<h1 id="a">Privacidad</h1><a href="/privacidad/#a">Volver arriba</a><a href="?pagina=2">Ver otra sección</a><a href="https://otro.example/" rel="nofollow">Fuera</a>' })
   ]
   const { issues } = audit(pages, { origin: ORIGIN, assetExists: () => false })
   assert.deepEqual(issues.filter(issue => ['noindex-link', 'nofollow'].includes(issue.code)).map(({ page, code, target }) => [page, code, target]), [

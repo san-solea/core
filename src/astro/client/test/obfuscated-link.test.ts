@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encodeLink } from '../../link-target.ts'
 import { initObfuscatedLinks } from '../obfuscated-link.ts'
+import { contactLink } from '../contact.ts'
 import { initTracking } from '../track.ts'
 
 const baseURI = 'https://example.com/blog/'
@@ -72,6 +73,7 @@ describe('obfuscated link activation', () => {
   it('ignores context clicks, Space and Enter from a nested element', () => {
     const { assign, open, dispatch, child } = linkOnPage()
     expect(dispatch('auxclick', { button: 2 }).defaultPrevented).toBe(false)
+    expect(dispatch('keydown', { key: 'Enter', repeat: true }).defaultPrevented).toBe(true)
     expect(dispatch('keydown', { key: ' ' }).defaultPrevented).toBe(false)
     expect(dispatch('keydown', { key: 'Enter' }, child).defaultPrevented).toBe(false)
     expect(open).not.toHaveBeenCalled()
@@ -106,4 +108,10 @@ it('measures clicks and Enter on an obfuscated Maps link as contact events', () 
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('does not count the WhatsApp and Telegram share URLs as contact events', () => {
+  expect(contactLink('https://wa.me/?text=share')).toBeNull()
+  expect(contactLink('https://t.me/share/url?url=https://example.com')).toBeNull()
+  expect(contactLink('https://t.me/solea_ci?text=Hola')).toEqual({ type: 'telegram', label: 'solea_ci' })
 })
