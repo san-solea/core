@@ -1770,7 +1770,7 @@ packages:
     hasBin: true
 
   sansolea@file:sansolea.tgz:
-    resolution: {integrity: sha512-Jcjt+1PzBd6S+Esr7E6xFOi6Cpdikv5CsH2JBWYZM2xFS//cIH6v8LyWucVMMhA/7ZqbmFt8voIHkrAsaPmcwg==, tarball: file:sansolea.tgz}
+    resolution: {integrity: sha512-i15qwOZN9g02wUFm5u0X5vVStmaPsCb1/fYKZfethrVilP+88QAg2zVBIhRlCPwIrp3yFJL560biS98ZJN1M6g==, tarball: file:sansolea.tgz}
     version: 0.12.1
     engines: {node: '>=24.11.0'}
     hasBin: true

@@ -13,12 +13,12 @@
 .next-step .actions:first-child { margin-top: 0; }
 .next-step form { margin-top: 12px; }
 .next-step label { font-size: var(--sui-font-size-small); }
-.next-step form > :is(label, p, .actions) { margin-top: 10px; }
+.next-step form > :is(.editor-grid, p, .actions) { margin-top: 10px; }
 .next-step label > :is(.input, .select) { margin-top: 4px; }
 .lines { width: 100%; border-collapse: collapse; }
 .lines td, .lines th { padding: 6px 0; text-align: start; vertical-align: top; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); font-weight: 400; }
 .lines td + td, .lines th + td { padding-inline-start: 12px; }
-.lines .num { white-space: nowrap; }
+.lines .num { text-align: end; white-space: nowrap; }
 .lines .total > * { font-weight: 700; border-bottom: 0; }
 .lines .select { min-width: 64px; }
 .address { white-space: pre-line; overflow-wrap: anywhere; font-style: normal; }
