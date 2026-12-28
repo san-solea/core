@@ -87,6 +87,6 @@ export function canonicalOf (page: PageInfo, origin: string, find: Find): PageIn
 
 // What may be in Google and in the sitemap: indexable, not the error page nor a copy of another.
 export function isContent (page: PageInfo, origin: string, find: Find): boolean {
-  if (!isIndexable(page) || page.path.startsWith('/admin') || /(^|\/)404(\.html|\/)?$/.test(page.path)) return false
+  if (!isIndexable(page) || /^\/admin(\/|$)/.test(page.path) || /(^|\/)404(\.html|\/)?$/.test(page.path)) return false
   return !page.canonical || canonicalOf(page, origin, find) === page
 }

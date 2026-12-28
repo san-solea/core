@@ -70,6 +70,7 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   const find = pageLookup(pages)
   // A page of the build is already in the sitemap, or must not be.
   const extra = (options.sitemap === false ? [] : options.sitemapExtra ?? []).filter(path => {
+    if (!URL.canParse(path, origin)) { logger.warn(`sitemapExtra: «${path}» no es una dirección válida`); return false }
     const { pathname } = new URL(path, origin)
     const page = find(decodePath(pathname))
     const admin = /^\/admin(\/|$)/.test(pathname)

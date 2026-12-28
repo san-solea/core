@@ -108,10 +108,11 @@ test('sitemap lists indexable pages once, with hreflang and a real lastmod only'
     parse('/', { extra: '<link rel="alternate" hreflang="es" href="/"><link rel="alternate" hreflang="en" href="/en/">' }),
     parse('/blog/hola/', { extra: '<meta property="article:modified_time" content="2026-12-01">' }),
     parse('/gracias/', { extra: '<meta name="robots" content="noindex">' }),
-    parse('/404', {})
+    parse('/404', {}),
+    parse('/administracion/', {})
   ]
   const xml = sitemap(pages, ORIGIN, ['/dinamica'])
-  assert.equal(xml.match(/<loc>/g)?.length, 3)
+  assert.equal(xml.match(/<loc>/g)?.length, 4)
   assert.match(xml, /<loc>https:\/\/example\.com\/<\/loc>\n {4}<xhtml:link rel="alternate" hreflang="es" href="https:\/\/example\.com\/"\/>/)
   assert.match(xml, /<lastmod>2026-12-01<\/lastmod>/)
   assert.equal(xml.match(/lastmod/g)?.length, 2)
@@ -334,5 +335,5 @@ test('the build applies _headers and drops from sitemapExtra what is not indexab
   runSeoBuild(dir, ORIGIN, { sitemapExtra: ['/', '/gracias/', '/admin/', '/catalogo/'] }, { info: () => {}, warn: message => { warnings.push(message) }, error: () => {} })
   assert.deepEqual([...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), [`${ORIGIN}/`, `${ORIGIN}/catalogo/`])
   assert.deepEqual(warnings.map(warning => warning.split(' ')[1]), ['/gracias/', '/admin/'])
-  assert.doesNotThrow(() => runSeoBuild(dir, ORIGIN, { sitemap: false, sitemapExtra: ['http://['] }, { info: () => {}, warn: () => {}, error: () => {} }))
+  assert.doesNotThrow(() => runSeoBuild(dir, ORIGIN, { sitemapExtra: ['http://['] }, { info: () => {}, warn: () => {}, error: () => {} }))
 })
