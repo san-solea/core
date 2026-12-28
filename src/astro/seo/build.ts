@@ -69,10 +69,12 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   }
   const find = pageLookup(pages)
   // A page of the build is already in the sitemap, or must not be.
-  const extra = (options.sitemapExtra ?? []).filter(path => {
-    const page = find(decodePath(new URL(path, origin).pathname))
-    if (page && !isContent(page, origin, find)) logger.warn(`sitemapExtra: ${path} no es indexable (noindex o canonical a otra página) y se queda fuera de sitemap.xml`)
-    return !page
+  const extra = (options.sitemap === false ? [] : options.sitemapExtra ?? []).filter(path => {
+    const { pathname } = new URL(path, origin)
+    const page = find(decodePath(pathname))
+    const admin = /^\/admin(\/|$)/.test(pathname)
+    if (admin || (page && !isContent(page, origin, find))) logger.warn(`sitemapExtra: ${path} no es indexable (noindex o canonical a otra página) y se queda fuera de sitemap.xml`)
+    return !page && !admin
   })
   const write = (name: string, content: string): void => {
     if (existsSync(join(dir, name))) { logger.info(`${name}: se conserva el del proyecto`); return }

@@ -1,5 +1,5 @@
 import type { AuditIssue, AuditOptions } from './audit.ts'
-import { decodePath, isIndexable, robotsHas } from './html.ts'
+import { canonicalUrl, decodePath, isIndexable, robotsHas } from './html.ts'
 import type { PageInfo } from './html.ts'
 
 // How the pages of the site are reached from each other: what no link leads to, or only a long
@@ -25,16 +25,17 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
     for (const { href, rel } of page.anchors) {
       if (!URL.canParse(href, base)) continue
       const url = new URL(href, base)
-      if (url.origin !== options.origin || options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) continue
+      if (url.origin !== options.origin) continue
       const found = find(decodePath(url.pathname))
-      if (found === page) continue
+      // A prefix to ignore may also hold pages of the build.
+      if (found === page || (!found && options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix)))) continue
       const lost = /(?:^|\s)nofollow(?:\s|$)/i.test(rel ?? '')
       if (lost && indexable.has(page)) {
         const path = found?.path ?? decodePath(url.pathname)
         nofollow.set(path, (nofollow.get(path) ?? new Set()).add(page))
       }
-      // A link to a copy counts for the page the copy names as canonical.
-      const target = found && (canonicalOf(found, options.origin, find) ?? found)
+      // A link to a copy counts for the page the copy names as canonical, unless the copy is `noindex`.
+      const target = found && ((isIndexable(found) ? canonicalOf(found, options.origin, find) : undefined) ?? found)
       if (!target || target === page) continue
       linked.add(target)
       if (!lost && !robotsHas(page, 'nofollow')) targets.add(target)
@@ -66,7 +67,7 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
     for (const page of far) add(page.path, 'deep', `a ${clicks.get(page)} clics de la portada`)
     const paths = (list: PageInfo[]): string => some(list.map(page => page.path))
     if (orphans.length) warnings.push(`páginas indexables que ninguna otra enlaza (${orphans.length}): ${paths(orphans)}. Enlázalas o ponles noindex`)
-    if (unreached.length) warnings.push(`páginas indexables a las que no se llega desde la portada pasando solo por páginas indexables y enlaces sin nofollow (${unreached.length}): ${paths(unreached)}`)
+    if (unreached.length) warnings.push(`páginas indexables a las que no se llega desde la portada pasando solo por páginas indexables y enlaces sin nofollow (${unreached.length}): ${paths(unreached)}. Enlázalas desde una indexable o ponles noindex`)
     if (far.length) warnings.push(`páginas indexables a más de ${MAX_CLICKS} clics de la portada (${far.length}): ${some(far.map(page => `${page.path} a ${clicks.get(page)}`))}`)
   }
 
@@ -80,9 +81,8 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
 
 // The page of the build its canonical names; undefined if none or not there.
 export function canonicalOf (page: PageInfo, origin: string, find: Find): PageInfo | undefined {
-  if (!page.canonical || !URL.canParse(page.canonical, origin)) return undefined
-  const url = new URL(page.canonical, origin)
-  return url.origin === origin ? find(decodePath(url.pathname)) : undefined
+  const url = canonicalUrl(page, origin)
+  return url?.origin === origin ? find(decodePath(url.pathname)) : undefined
 }
 
 // What may be in Google and in the sitemap: indexable, not the error page nor a copy of another.

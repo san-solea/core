@@ -253,7 +253,9 @@ test('more than three clicks from the home, through indexable pages only', () =>
   assert.deepEqual(advice({ ...chain, '/': ['/1/', '/3/'] }), [])
   const hidden = advice({ '/': ['/etiqueta/'], '/etiqueta/': ['/a/'], '/a/': [] }, { '/etiqueta/': { extra: NOINDEX } })
   assert.equal(hidden.length, 1)
-  assert.match(hidden[0]!, /no se llega desde la portada .*\(1\): \/a\/$/)
+  assert.match(hidden[0]!, /no se llega desde la portada .*\(1\): \/a\/\. /)
+  // The link opens the hidden page, not the one it names as canonical.
+  assert.match(advice({ '/': ['/oculta/'], '/oculta/': [], '/a/': [] }, { '/oculta/': { extra: NOINDEX, canonical: `${ORIGIN}/a/` } }).join(), /ninguna otra enlaza \(1\): \/a\//)
   // A link to a copy counts for the original, and the copy is not asked for links.
   assert.deepEqual(advice({ '/': ['/copia/'], '/copia/': [], '/a/': [] }, { '/copia/': { canonical: `${ORIGIN}/a/` } }), [])
 })
@@ -269,7 +271,7 @@ test('the home of each language is a way in, and a site without a prerendered ho
 test('internal links with nofollow are one warning, whatever their number, and lead nowhere', () => {
   const warnings = advice({ '/': ['/a/', '/b/', '/legal/ nofollow', 'https://otro.com/ nofollow', '/api/x nofollow'], '/a/': ['/legal/ nofollow', '/b/ nofollow'], '/b/': [], '/legal/': [] })
   assert.equal(warnings.length, 2)
-  assert.match(warnings[0]!, /no se llega desde la portada .*\(1\): \/legal\/$/)
+  assert.match(warnings[0]!, /no se llega desde la portada .*\(1\): \/legal\/\. /)
   assert.match(warnings[1]!, /rel=nofollow.*\(2\): \/legal\/ \(desde 2 páginas\), \/b\/ \(desde \/a\/\)$/)
 })
 
@@ -278,6 +280,17 @@ test('a large site gets one line for each kind, with every page in the report', 
   const { warnings, issues } = audit(pages, { origin: ORIGIN, assetExists: () => false })
   assert.deepEqual(warnings, ['páginas indexables que ninguna otra enlaza (40): /0/, /1/, /2/, /3/, /4/ y 35 más. Enlázalas o ponles noindex'])
   assert.equal(issues.filter(issue => issue.code === 'orphan').length, 40)
+})
+
+test('a prefix to ignore may hold pages of the build', () => {
+  const pages = web({ '/': ['/blog/a/', '/blog/servidor/'], '/blog/a/': [] })
+  assert.deepEqual(audit(pages, { origin: ORIGIN, ignoreLinks: ['/blog/'], assetExists: () => false }).warnings, [])
+})
+
+test('a relative canonical starts from its page', () => {
+  const pages = web({ '/': ['/blog/'], '/blog/': [] }, { '/blog/': { canonical: './' } })
+  assert.deepEqual(run(pages), { errors: [], warnings: [] })
+  assert.match(sitemap(pages, ORIGIN), /<loc>https:\/\/example\.com\/blog\/<\/loc>/)
 })
 
 test('a canonical with accents is found', () => {
@@ -298,6 +311,10 @@ test('X-Robots-Tag of _headers: patterns, removal, robots and addresses', () => 
   assert.equal(of(block('/:tipo/fin/', 'x-robots-tag: noindex'), '/a/b/fin/'), '')
   assert.equal(of(block('/caña/', 'X-Robots-Tag: noindex'), '/caña/'), 'noindex')
   assert.equal(of(block('/*', 'X-Robots-Tag: noindex') + block('/a/', '! X-Robots-Tag'), '/a/'), '')
+  // Cloudflare sorts by pattern, whatever the order of the file, and detaches before assigning.
+  assert.equal(of(block('/a/', '! X-Robots-Tag') + block('/*', 'X-Robots-Tag: noindex'), '/a/'), '')
+  assert.equal(of(block('/a/', 'X-Robots-Tag: noindex') + block('/a/', '! X-Robots-Tag'), '/a/'), 'noindex')
+  assert.equal(of(block('/:x/', 'X-Robots-Tag: noindex') + block('/0/', '! X-Robots-Tag'), '/0/'), 'noindex')
   assert.equal(of(block('/*', 'X-Robots-Tag: otherbot: noindex, googlebot: nofollow'), '/'), 'nofollow')
   // The block of the template for workers.dev, on its own domain and before having one.
   const preview = block('https://:worker.:account.workers.dev/*', 'X-Robots-Tag: noindex')
@@ -314,8 +331,8 @@ test('the build applies _headers and drops from sitemapExtra what is not indexab
   writeFileSync(join(dir, 'gracias', 'index.html'), html('/gracias/', { extra: NOINDEX }))
   writeFileSync(join(dir, '_headers'), '/interna/*\n  X-Robots-Tag: noindex\n')
   const warnings: string[] = []
-  runSeoBuild(dir, ORIGIN, { sitemapExtra: ['/', '/gracias/', '/catalogo/'] }, { info: () => {}, warn: message => { warnings.push(message) }, error: () => {} })
+  runSeoBuild(dir, ORIGIN, { sitemapExtra: ['/', '/gracias/', '/admin/', '/catalogo/'] }, { info: () => {}, warn: message => { warnings.push(message) }, error: () => {} })
   assert.deepEqual([...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), [`${ORIGIN}/`, `${ORIGIN}/catalogo/`])
-  assert.equal(warnings.length, 1)
-  assert.match(warnings[0]!, /^sitemapExtra: \/gracias\/ /)
+  assert.deepEqual(warnings.map(warning => warning.split(' ')[1]), ['/gracias/', '/admin/'])
+  assert.doesNotThrow(() => runSeoBuild(dir, ORIGIN, { sitemap: false, sitemapExtra: ['http://['] }, { info: () => {}, warn: () => {}, error: () => {} }))
 })

@@ -1,4 +1,5 @@
 import { pageLookup } from './audit.ts'
+import { canonicalUrl } from './html.ts'
 import type { PageInfo } from './html.ts'
 import { isContent } from './links.ts'
 
@@ -9,7 +10,7 @@ function indexable (pages: PageInfo[], origin: string): Array<{ url: string, pag
   const find = pageLookup(pages)
   const seen = new Map<string, PageInfo>()
   for (const page of pages) {
-    if (isContent(page, origin, find)) seen.set(new URL(page.canonical ?? page.path, origin).href, page)
+    if (isContent(page, origin, find)) seen.set((canonicalUrl(page, origin) ?? new URL(page.path, origin)).href, page)
   }
   return [...seen].map(([url, page]) => ({ url, page })).sort((a, b) => a.url.localeCompare(b.url))
 }

@@ -51,6 +51,12 @@ export const tags = (html: string, name: string): Array<Record<string, string>> 
 
 export const decodePath = (path: string): string => { try { return decodeURI(path) } catch { return path } }
 
+// The canonical as a full address: a relative one starts from its page.
+export function canonicalUrl (page: Pick<PageInfo, 'path' | 'canonical'>, origin: string): URL | undefined {
+  const base = new URL(page.path, origin)
+  return page.canonical && URL.canParse(page.canonical, base) ? new URL(page.canonical, base) : undefined
+}
+
 // `none` is `noindex, nofollow`.
 export function robotsHas (page: Pick<PageInfo, 'robots'>, directive: 'noindex' | 'nofollow'): boolean {
   return (page.robots ?? '').split(',').some(item => [directive, 'none'].includes(item.trim().toLowerCase()))

@@ -1,6 +1,6 @@
-import { decodePath, isIndexable } from './html.ts'
+import { canonicalUrl, isIndexable } from './html.ts'
 import type { PageInfo } from './html.ts'
-import { auditLinks } from './links.ts'
+import { auditLinks, canonicalOf } from './links.ts'
 import { auditSchema } from './schema-audit.ts'
 
 export interface AuditOptions {
@@ -97,8 +97,8 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
       else descriptions.set(page.description, page.path)
     }
     if (!page.canonical) error(page, 'canonical', `falta rel=canonical`)
-    else if (new URL(page.canonical, options.origin).origin !== options.origin) error(page, 'canonical', `canonical fuera del sitio «${page.canonical}»`)
-    else if (!find(decodePath(new URL(page.canonical, options.origin).pathname))) error(page, 'canonical', `canonical apunta a una página que no existe «${page.canonical}»`)
+    else if (canonicalUrl(page, options.origin)?.origin !== options.origin) error(page, 'canonical', `canonical fuera del sitio «${page.canonical}»`)
+    else if (!canonicalOf(page, options.origin, find)) error(page, 'canonical', `canonical apunta a una página que no existe «${page.canonical}»`)
     if (page.h1 === 0) error(page, 'h1', `falta <h1>`)
     else if (page.h1 > 1) warn(page, 'h1-many', `${page.h1} <h1>`)
     if (page.imagesWithoutAlt > 0) error(page, 'alt', `${page.imagesWithoutAlt} imagen(es) sin alt (usa alt="" si es decorativa)`)
@@ -106,8 +106,8 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
     else if (!page.ogImage) warn(page, 'og', `falta og:image`)
 
     if (page.alternates.length > 0) {
-      const own = new URL(page.canonical ?? page.path, options.origin).pathname
-      if (!page.alternates.some(alternate => new URL(alternate.href, options.origin).pathname === own)) {
+      const self = (canonicalUrl(page, options.origin) ?? new URL(page.path, options.origin)).pathname
+      if (!page.alternates.some(alternate => new URL(alternate.href, options.origin).pathname === self)) {
         error(page, 'hreflang', `hreflang sin referencia a sí misma`)
       }
       for (const alternate of page.alternates) {
@@ -115,7 +115,7 @@ export function audit (pages: PageInfo[], options: AuditOptions): AuditResult {
         if (url.origin !== options.origin) continue
         const target = find(url.pathname)
         if (!target) error(page, 'hreflang', `hreflang ${alternate.lang} apunta a una página que no existe «${alternate.href}»`)
-        else if (target !== page && !target.alternates.some(back => new URL(back.href, options.origin).pathname.replace(/\/$/, '') === new URL(page.canonical ?? page.path, options.origin).pathname.replace(/\/$/, ''))) {
+        else if (target !== page && !target.alternates.some(back => new URL(back.href, options.origin).pathname.replace(/\/$/, '') === self.replace(/\/$/, ''))) {
           error(page, 'hreflang', `hreflang ${alternate.lang} no es recíproco (${target.path} no enlaza de vuelta)`)
         }
       }

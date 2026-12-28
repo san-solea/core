@@ -1,19 +1,27 @@
 // `noindex` given as a header in Cloudflare's `_headers`, which the HTML does not tell.
 
-interface Block { pattern: string, values: Array<string | null> }
+interface Rule { pattern: string, detach: boolean, values: string[] }
 
-// `null` is `! X-Robots-Tag`, which removes what the blocks before it gave.
-function readRobots (text: string): Block[] {
-  const blocks: Block[] = []
+// As Cloudflare runs them: blocks with the same pattern are one rule, `! X-Robots-Tag` goes before the
+// values of its rule, and rules go in byte order of their pattern, not in that of the file.
+// https://developers.cloudflare.com/workers/static-assets/headers/#attach-a-header
+function readRules (text: string): Rule[] {
+  const rules = new Map<string, Rule>()
+  let rule: Rule | undefined
   for (const line of text.split(/\r?\n/)) {
     const content = line.trim()
     if (!content || content.startsWith('#')) continue
-    if (!/^\s/.test(line)) { blocks.push({ pattern: content, values: [] }); continue }
+    if (/^(?:\/|https?:\/\/)/i.test(content)) {
+      rule = rules.get(content) ?? { pattern: content, detach: false, values: [] }
+      rules.set(content, rule)
+      continue
+    }
     const value = /^x-robots-tag\s*:(.*)$/i.exec(content)?.[1]
-    if (value !== undefined) blocks.at(-1)?.values.push(value)
-    else if (/^!\s*x-robots-tag$/i.test(content)) blocks.at(-1)?.values.push(null)
+    if (value !== undefined) rule?.values.push(value)
+    else if (rule && /^!\s*x-robots-tag$/i.test(content)) rule.detach = true
   }
-  return blocks.filter(block => block.values.length)
+  return [...rules.values()].filter(({ detach, values }) => detach || values.length)
+    .sort((a, b) => Buffer.compare(Buffer.from(a.pattern), Buffer.from(b.pattern)))
 }
 
 const encoded = (path: string): string => { try { return encodeURI(decodeURI(path)) } catch { return path } }
@@ -26,7 +34,7 @@ function matches (pattern: string, path: string, origin: URL): boolean {
   const absolute = /^https?:\/\/([^/]+)(.*)$/i.exec(pattern)
   if (!absolute) return matcher(encoded(pattern), '[^/]+').test(encoded(path))
   // A site still on its workers.dev address is checked as what it will be on its own domain.
-  if (origin.hostname.endsWith('.workers.dev') || !matcher(absolute[1]!.toLowerCase(), '[^.]+').test(origin.host)) return false
+  if (origin.hostname.endsWith('.workers.dev') || !matcher(absolute[1]!.toLowerCase(), '[^.]+').test(origin.hostname)) return false
   return matcher(encoded(absolute[2] || '/'), '[^/]+').test(encoded(path))
 }
 
@@ -43,13 +51,12 @@ function forGoogle (value: string): string[] {
 
 // The directives a page gets from `_headers`, to add to those of its `<meta name="robots">`.
 export function headerRobots (text: string, origin: string): (path: string) => string[] {
-  const blocks = readRobots(text)
+  const rules = readRules(text)
   const site = new URL(origin)
   return path => {
     let found: string[] = []
-    for (const { pattern, values } of blocks) {
-      if (!matches(pattern, path, site)) continue
-      for (const value of values) found = value === null ? [] : [...found, ...forGoogle(value)]
+    for (const { pattern, detach, values } of rules) {
+      if (matches(pattern, path, site)) found = [...(detach ? [] : found), ...values.flatMap(forGoogle)]
     }
     return found
   }
