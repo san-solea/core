@@ -10,8 +10,9 @@ const PUSH = 'gho_pushAccessToken0000000000000000000'
 const READ = 'gho_readOnlyToken000000000000000000000'
 const OTHER_APP = 'gho_otherAppReadUserToken0000000000000'
 // People's tokens of a GitHub App: the one of the CMS, one that only reads and one of another owner.
-const APP_TOKENS: Record<string, unknown> = {
-  ghu_appThatWrites0000000000000000000000: { account: { login: 'Acme' }, permissions: { contents: 'write' }, suspended_at: null },
+const APP_TOKENS: Record<string, { id?: number, account: { login: string }, permissions: Record<string, string>, suspended_at: string | null }> = {
+  ghu_appThatWrites0000000000000000000000: { id: 7, account: { login: 'Acme' }, permissions: { contents: 'write' }, suspended_at: null },
+  ghu_appInOtherRepository000000000000000: { id: 8, account: { login: 'acme' }, permissions: { contents: 'write' }, suspended_at: null },
   ghu_appThatOnlyReads0000000000000000000: { account: { login: 'acme' }, permissions: { contents: 'read' }, suspended_at: null },
   ghu_appOfAnotherOwner000000000000000000: { account: { login: 'other' }, permissions: { contents: 'write' }, suspended_at: null },
   ghu_appThatIsSuspended00000000000000000: { account: { login: 'acme' }, permissions: { contents: 'write' }, suspended_at: '2026-01-01T00:00:00Z' }
@@ -36,6 +37,7 @@ function fakeFetch (url: Parameters<Fetch>[0], init: RequestInit = {}) {
   if (github.down) return Promise.reject(new TypeError('fetch failed'))
   const token = String((init.headers as Record<string, string> | undefined)?.authorization).replace('Bearer ', '')
   if (APP_TOKENS[token]) {
+    if (href.includes('/repositories?')) return Promise.resolve(Response.json({ repositories: [{ full_name: href.includes('/installations/7/') ? 'Acme/Web' : 'acme/other' }] }))
     return Promise.resolve(href.endsWith('/user/installations?per_page=100')
       ? Response.json({ total_count: 1, installations: [APP_TOKENS[token]] })
       : Response.json({ full_name: REPO, permissions: { push: true } }, { headers: { 'x-oauth-scopes': '' } }))

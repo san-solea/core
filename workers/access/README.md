@@ -9,7 +9,7 @@ Un solo Worker para entrar en el CMS de todas las webs, con GitHub o [sin él](.
 ## Montarlo
 
 1. **GitHub App** de la agencia, instalable en otras organizaciones, sin webhook y con estos permisos de repositorio: Contents (lectura y escritura), Actions, Checks, Commit statuses y Deployments (lectura). Descarga su clave privada.
-2. En los ajustes de la App, añade la dirección de vuelta («Callback URL») `https://<este worker>/callback`, deja «Request user authorization (OAuth) during installation» sin marcar y crea un «Client secret». Pon su «Client ID» en `GITHUB_APP_CLIENT_ID`, en `wrangler.jsonc`.
+2. En los ajustes de la App, añade la dirección de vuelta («Callback URL») `https://<este worker>/callback`, deja «Request user authorization (OAuth) during installation» sin marcar, no quites la caducidad de los accesos («User-to-server token expiration», en «Optional features») y crea un «Client secret». Pon su «Client ID» en `GITHUB_APP_CLIENT_ID`, en `wrangler.jsonc`.
 3. Publícalo en la cuenta de la agencia y dale los cuatro secretos. GitHub entrega la clave en PKCS#1 y Workers la necesita en PKCS#8, de ahí `openssl`. `SITE_KEYS_SECRET` es la clave maestra: guárdala fuera del repositorio y legible solo por ti.
 
 ```bash
@@ -29,7 +29,7 @@ printf %s "$CLIENT_SECRET" | wrangler secret put GITHUB_APP_CLIENT_SECRET -c $C
 ## Añadir una web
 
 1. Instala la App en su repositorio.
-2. Añade su dominio a `FORMS_OAUTH_RELAY_HOSTS`, aquí, y publica. Con `www` y sin él si se edita desde los dos; `*.cuenta.workers.dev` vale para sus vistas previas. Solo lo que ya controláis: quien tenga una página de esta lista puede pedir el acceso de quien la abra. Quita un dominio **antes** de soltarlo.
+2. Añade su dominio a `FORMS_OAUTH_RELAY_HOSTS`, aquí, y publica. Con `www` y sin él si se edita desde los dos; `*.cuenta.workers.dev` vale para sus vistas previas. Solo lo que ya controláis: quien tenga una página de esta lista puede pedir el acceso de quien la abra. Quita un dominio **antes** de soltarlo. El acceso de una persona alcanza todos los repositorios de la App en los que ella puede escribir: en la web de un cliente, quien lleva varias entra mejor con su correo ([por qué](../../docs/cms.md#entrar-sin-github)).
 3. Para entrar con GitHub: `base_url: https://<este worker>` en su `config.yml`. Los paneles de Formularios y Correo aceptan estos tokens desde 0.15.0.
 4. Para entrar sin GitHub, en su Worker, `CMS_TOKEN_URL` (texto, `https://<este worker>/token`) y el secreto `CMS_TOKEN_KEY`. Quita `CMS_GITHUB_TOKEN` si lo tenía. Desde la raíz del motor y con la cuenta **de la web**:
 

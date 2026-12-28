@@ -19,11 +19,25 @@ async function digest (value: string): Promise<string> {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+type Installations = { installations?: { id: number, account?: { login?: string }, permissions?: Record<string, string>, repository_selection?: string, suspended_at?: string | null }[] }
+
+// Is the App of this token installed in this repository, and may it write there?
 async function appWrites (ask: (path: string) => Promise<Response>, repo: string): Promise<boolean> {
-  const response = await ask('/user/installations?per_page=100')
-  const data = response.ok ? await response.json<{ installations?: { account?: { login?: string }, permissions?: Record<string, string>, suspended_at?: string | null }[] }>().catch(() => null) : null
-  const owner = repo.split('/')[0]!.toLowerCase()
-  return (data?.installations ?? []).some(item => item.account?.login?.toLowerCase() === owner && item.permissions?.contents === 'write' && !item.suspended_at)
+  const read = async <T>(path: string) => {
+    const response = await ask(path)
+    return response.ok ? await response.json<T>().catch(() => null) : null
+  }
+  const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase()
+  const { installations = [] } = await read<Installations>('/user/installations?per_page=100') ?? {}
+  const found = installations.find(item => same(item.account?.login, repo.split('/')[0]!) && item.permissions?.contents === 'write' && !item.suspended_at)
+  if (!found) return false
+  if (found.repository_selection === 'all') return true
+  for (let page = 1; page <= 5; page++) {
+    const { repositories = [] } = await read<{ repositories?: { full_name: string }[] }>(`/user/installations/${Number(found.id)}/repositories?per_page=100&page=${page}`) ?? {}
+    if (repositories.some(item => same(item.full_name, repo))) return true
+    if (repositories.length < 100) break
+  }
+  return false
 }
 
 // Resolves true (push access) or false (anything else). Throws Error('github_unavailable')
@@ -54,7 +68,7 @@ export async function hasPushAccess (repo: string, credential: string, { fetch =
   const scopes = response.headers.get('x-oauth-scopes')
   const person = Boolean(permissions.push || permissions.maintain || permissions.admin)
   // A person's token of a GitHub App (`ghu_`) has no scopes: what counts is that the App may write
-  // in this owner's repositories, or any App they once authorised would open the panel.
+  // in this repository, or any App they once authorised would open the panel.
   const scoped = credential.startsWith('ghu_')
     ? person && await appWrites(ask, repo)
     : scopes === null || /(^|[\s,])(public_)?repo([\s,]|$)/.test(scopes)
