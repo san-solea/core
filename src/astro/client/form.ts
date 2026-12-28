@@ -1,4 +1,4 @@
-import { matchesCondition } from './conditions.ts'
+import { matchesCondition, saysSomething } from './conditions.ts'
 import { compressImage } from './images.ts'
 import type { Messages } from './messages.ts'
 import { isPhone, withPrefix } from './phone.ts'
@@ -87,6 +87,23 @@ function validate (form: HTMLFormElement, labels: Messages): Check {
       fail(labels.required, control, nameOf(control))
     }
   })
+  const oneOf = JSON.parse(form.dataset.oneOf || 'null') as { fields: string[], text: string } | null
+  if (oneOf) {
+    const group = ([...form.elements] as Control[]).filter(control => oneOf.fields.includes(control.name))
+    const filled = (control: Control) => {
+      if (!active(control)) return false
+      if (control instanceof HTMLInputElement) {
+        if (control.type === 'checkbox') return control.checked
+        if (control.type === 'file') return Boolean(filesOf.get(control)?.length)
+        if (control.type === 'radio' && !control.checked) return false
+      }
+      return saysSomething(control.type, control.value)
+    }
+    if (!group.some(filled)) {
+      errors.push(textOf(oneOf.text))
+      group.forEach(control => control.closest('[data-field]')?.setAttribute('data-invalid', ''))
+    }
+  }
   form.querySelectorAll<HTMLInputElement>('input[type="email"]').forEach(input => {
     if (active(input) && input.value && !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/.test(input.value)) fail(labels.email, input, nameOf(input))
   })

@@ -7,7 +7,7 @@ import { admin, pruneSubmissions } from './admin.ts'
 import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { relayCallback } from './grants.ts'
 import { FormsError, errorResponse, isSameOrigin, jsonResponse, sha256Hex } from './http.ts'
-import { LIMITS, fileLimits, parseSubmission, parseUpload, readSubmission } from './intake.ts'
+import { LIMITS, fileLimits, missesOneOf, parseSubmission, parseUpload, readSubmission } from './intake.ts'
 import { validateManifest } from './manifest.ts'
 import { errorPage, isNavigation, pageSubmissionId, sentPage } from './page.ts'
 import { clientIp } from '../edge/proxy.ts'
@@ -113,7 +113,7 @@ async function submitPage (input: SubmitRequest) {
     await submit(input, body)
     return sentPage(manifest, body)
   } catch (error) {
-    return errorPage(manifest, body, errorResponse(error).status)
+    return errorPage(manifest, body, errorResponse(error).status, error instanceof FormsError ? error.code : undefined)
   }
 }
 
@@ -138,6 +138,8 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
     if (existing.digest !== parsed.digest) throw new FormsError('submission_conflict', 409)
     return receipt(existing)
   }
+  // Nobody could answer it, and the visitor is still there to complete it: not stored for review.
+  if (missesOneOf(parsed.spec, parsed.fields, parsed.files)) throw new FormsError('one_of_missing', 422)
   const bucket = await ipBucket(request, env, manifest, now)
   if (bucket && await hitRate(db, bucket, now(), RATE.windowMs) > RATE.limit) throw new FormsError('rate_limited', 429)
 

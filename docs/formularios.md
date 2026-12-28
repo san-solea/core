@@ -8,6 +8,15 @@ En un campo `tel`, `prefix: '+34'` añade el prefijo al enviar si el visitante n
 
 En un `select`, `placeholder: 'Elige una opción'` es el texto de la primera opción, la vacía; sin él sale en blanco.
 
+Si basta con uno de varios campos (teléfono o correo), decláralo en el formulario, no en los campos:
+
+```ts
+requireOneOf: ['Teléfono', 'Email'],
+requireOneOfText: 'Déjame tu teléfono o tu correo: con uno me basta'
+```
+
+Son nombres de campo (`name`), dos como mínimo; no valen los de tipo `hidden` o `range` ni los que llevan `showIf`. Sin ninguno relleno, el navegador marca todos y muestra el texto; si el envío llega igualmente (sin JavaScript), el Worker responde 422 con una página que lo explica y **no guarda el mensaje**, a diferencia de `required`, que lo deja en revisión. Un teléfono sin cifras o unos espacios no cuentan. Sin `requireOneOfText` sale un texto general en el idioma del formulario. Los campos no llevan asterisco: di junto al formulario que basta con uno y enlázalo con `attrs: { 'aria-describedby': '…' }`.
+
 Los textos de la interfaz están en español, inglés, alemán, francés y catalán, según `lang`; en otro idioma salen en inglés salvo que los pases en `messages`. La página que responde sin JavaScript usa solo `lang`: `messages` no le llega. El visitante lee qué puede hacer (sin conexión, demasiados envíos, archivo rechazado). El código del fallo va en `detail.errors` del evento `sansolea:form-error`.
 
 ## Si algo falla en el navegador

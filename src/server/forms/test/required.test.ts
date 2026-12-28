@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
-import { missesRequired, parseSubmission } from '../intake.ts'
+import { missesOneOf, missesRequired, parseSubmission } from '../intake.ts'
 import { validateManifest } from '../manifest.ts'
 import { manifest as base } from './helpers.ts'
 import type { FieldSpec, Manifest, StoredFile } from '../../types.ts'
@@ -53,5 +53,41 @@ describe('required fields on the server', () => {
     }
     assert.ok((await parseSubmission(form(''), manifest)).reasons.includes('required_missing'))
     assert.ok(!(await parseSubmission(form('Ana'), manifest)).reasons.includes('required_missing'))
+  })
+})
+
+describe('at least one of several fields', () => {
+  const contact = {
+    fields: [
+      { name: 'Teléfono', type: 'tel' },
+      { name: 'Email', type: 'email' },
+      { name: 'CV', type: 'file' },
+      { name: 'Llamadme', type: 'checkbox' }
+    ] as FieldSpec[],
+    requireOneOf: { fields: ['Teléfono', 'Email', 'CV', 'Llamadme'], text: 'Teléfono o correo' }
+  }
+  const misses = (fields: Array<[string, string]>, files: StoredFile[] = []) => missesOneOf(contact, fields, files)
+
+  test('any of them is enough; spaces and a phone without digits are not', () => {
+    assert.equal(misses([]), true)
+    assert.equal(misses([['Teléfono', ''], ['Email', '']]), true)
+    assert.equal(misses([['Teléfono', 'no tengo'], ['Email', '  ']]), true)
+    assert.equal(misses([['Teléfono', '600 000 000'], ['Email', '']]), false)
+    assert.equal(misses([['Teléfono', ''], ['Email', 'ana@example.test']]), false)
+  })
+
+  test('files and checked boxes count too; without a rule nothing is asked for', () => {
+    assert.equal(misses([['Llamadme', '❌']]), true)
+    assert.equal(misses([['Llamadme', '✅']]), false)
+    assert.equal(misses([], [{ field: 'CV' } as StoredFile]), false)
+    assert.equal(missesOneOf({ fields: contact.fields }, [], []), false)
+  })
+
+  test('the manifest rejects a rule that could never work', () => {
+    const withRule = (requireOneOf: unknown): Manifest => ({ ...base, specs: { ...base.specs, contact: { ...base.specs.contact, fields: [...contact.fields, { name: 'origen', type: 'hidden' }, { name: 'Otro', type: 'text', showIf: '{Email}' }], requireOneOf } as never } })
+    assert.ok(validateManifest(withRule(contact.requireOneOf)))
+    for (const rule of [null, { fields: ['Email'], text: 'x' }, { fields: ['Email', 'Email'], text: 'x' }, { fields: ['Email', 'Fax'], text: 'x' }, { fields: ['Email', 'origen'], text: 'x' }, { fields: ['Email', 'Otro'], text: 'x' }, { fields: ['Email', 'Teléfono'] }]) {
+      assert.throws(() => validateManifest(withRule(rule)), /forms_manifest_invalid_spec/)
+    }
   })
 })

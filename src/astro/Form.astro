@@ -2,6 +2,7 @@
 import { mirror, site } from 'virtual:sansolea/forms'
 import { messagesFor } from './client/messages.ts'
 import type { Messages } from './client/messages.ts'
+import { oneOfRule } from 'sansolea/astro/define'
 import type { FormField } from 'sansolea/astro'
 
 interface Props {
@@ -22,6 +23,7 @@ const fileMaxBytes = Math.min(Astro.props.fileMaxBytes ?? 2 * 1024 * 1024, mirro
 const form = site.forms.find(item => item.id === id)
 if (!form) throw new Error(`sansolea: form "${id}" is not defined in src/forms.ts`)
 const labels = messagesFor(form.lang, overrides)
+const oneOf = oneOfRule(form, labels.oneOf)
 const choice = (option: string | { value: string, label: string }) => typeof option === 'string' ? { value: option, label: option } : option
 const controlId = (field: FormField) => `${id}-${field.name}`
 // The browser checks these when the script does not run (the script turns its check off).
@@ -38,6 +40,7 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
   data-messages={JSON.stringify(labels)}
   data-file-max={fileMaxBytes}
   data-files-max={filesMaxBytes}
+  data-one-of={oneOf && JSON.stringify(oneOf)}
 >
   <input type="hidden" name="_form" value={id} />
   <input type="hidden" name="_page" value={Astro.url.pathname} />

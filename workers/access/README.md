@@ -33,7 +33,7 @@ SITE_KEYS_SECRET=$(cat ~/acceso-site-keys) node workers/access/site-key.ts organ
   CLOUDFLARE_ACCOUNT_ID=<cuenta de la web> wrangler secret put CMS_TOKEN_KEY --name <worker de la web>
 ```
 
-3. Para entrar con Google: `FORMS_GOOGLE_REDIRECT` = `https://<este worker>/api/forms/google/relay` en la web, y su dominio en `FORMS_OAUTH_RELAY_HOSTS` aquí.
+3. Para entrar con Google: `ACCESS_GOOGLE_CLIENT_ID`, `ACCESS_GOOGLE_CLIENT_SECRET` y `ACCESS_GOOGLE_REDIRECT` = `https://<este worker>/api/forms/google/relay` en la web, y su dominio en `FORMS_OAUTH_RELAY_HOSTS` aquí.
 
 ## Quitar una web o cambiar su clave
 

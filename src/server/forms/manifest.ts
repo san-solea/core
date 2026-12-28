@@ -1,7 +1,7 @@
 // The manifest is generated from the rendered Hugo forms (scripts/build-manifest.js)
 // and bundled with the project Worker. It is the only source of delivery policy:
 // visitor input selects a form, never its recipients, texts or account.
-import type { FieldType, FormSpec, Manifest } from '../types.ts'
+import type { FieldSpec, FieldType, FormSpec, Manifest } from '../types.ts'
 
 export const MANIFEST_VERSION = 1
 export const FIELD_TYPES: readonly FieldType[] = Object.freeze(['text', 'email', 'tel', 'number', 'date', 'time', 'range', 'area', 'select', 'radio', 'checkbox', 'file', 'geo', 'hidden'])
@@ -14,6 +14,10 @@ export const ANY_PAGE = '*'
 export function formKey (page: string, id: string): string {
   return `${page}#${id}`
 }
+
+// `hidden` and `range` always travel with a value: the rule would never apply. Without the script
+// nobody sees a field with `showIf`, so they could not fill it in either.
+export const canBeOneOf = ({ type, showIf }: Pick<FieldSpec, 'type' | 'showIf'>): boolean => type !== 'hidden' && type !== 'range' && !showIf
 
 // Checks untrusted JSON: every property is read as `any` on purpose.
 function validSpec (spec: any): spec is FormSpec {
@@ -29,6 +33,10 @@ function validSpec (spec: any): spec is FormSpec {
   // field it reads must be one of the form's own fields.
   if (spec.enrich !== undefined && (typeof spec.enrich !== 'object' || spec.enrich === null || typeof spec.enrich.type !== 'string' ||
     !/^[a-z_]{1,40}$/.test(spec.enrich.type) || !spec.fields.some((field: any) => field?.name === spec.enrich.cart && field.type === 'hidden'))) return false
+  if (spec.requireOneOf !== undefined) {
+    const { fields, text } = spec.requireOneOf ?? {}
+    if (!Array.isArray(fields) || new Set(fields).size < 2 || !fields.every((name: unknown) => spec.fields.some((field: any) => field?.name === name && canBeOneOf(field))) || typeof text !== 'string' || !text.trim() || text.length > 500) return false
+  }
   const condition = (value: unknown) => value === undefined || (typeof value === 'string' && value.length <= 500)
   return spec.fields.every((field: any) => field && typeof field.name === 'string' && field.name && FIELD_TYPES.includes(field.type) &&
     (field.required === undefined || typeof field.required === 'boolean') && condition(field.showIf) && condition(field.reqIf))

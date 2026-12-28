@@ -1,6 +1,6 @@
-import type { Env, FieldSpec, Manifest, ParsedSubmission, StagedUploadRow, StoredFile, Upload } from '../types.ts'
+import type { Env, FieldSpec, FormSpec, Manifest, ParsedSubmission, StagedUploadRow, StoredFile, Upload } from '../types.ts'
 // One condition syntax for the browser and the server (the client ships as source).
-import { matchesCondition } from '../../astro/client/conditions.ts'
+import { matchesCondition, saysSomething } from '../../astro/client/conditions.ts'
 import { spamReasons } from './antispam.ts'
 import { FormsError, sha256Hex } from './http.ts'
 import { findSpec, formKey } from './manifest.ts'
@@ -215,4 +215,10 @@ export function missesRequired (specs: FieldSpec[], fields: Array<[string, strin
     return fields.some(([key, value]) => key === name && value !== '' && !(field.type === 'checkbox' && value === '❌'))
   }
   return specs.some(field => visible(field) && (field.required || matchesCondition(field.reqIf, hasValue)) && !hasValue(field.name))
+}
+
+// None of the fields of `requireOneOf` has a value.
+export function missesOneOf ({ fields: specs, requireOneOf }: Pick<FormSpec, 'fields' | 'requireOneOf'>, fields: Array<[string, string]>, files: StoredFile[]): boolean {
+  return Boolean(requireOneOf) && !specs.some(({ name, type }) => requireOneOf!.fields.includes(name) &&
+    (files.some(file => file.field === name) || fields.some(([key, value]) => key === name && saysSomething(type, value) && !(type === 'checkbox' && value === '❌'))))
 }

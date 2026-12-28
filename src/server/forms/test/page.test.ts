@@ -77,3 +77,31 @@ test('a script without an identifier still gets the JSON error', async () => {
   assert.equal(response.status, 400)
   assert.deepEqual(await response.json(), { result: 'error', error: 'invalid_submission_id' })
 })
+
+test('without any of the fields of `requireOneOf` nothing is stored and the visitor reads why', async () => {
+  const either = structuredClone(manifest)
+  either.specs.contact!.fields.push({ name: 'Teléfono', type: 'tel' })
+  either.specs.contact!.requireOneOf = { fields: ['Teléfono', 'Email'], text: 'Déjame tu <teléfono> o tu correo.' }
+  const answer = async (fields: TestField[], headers: Record<string, string> = { 'sec-fetch-mode': 'navigate' }) => {
+    const { request } = submitRequest(fields, { urlencoded: true, headers })
+    return createFormsWorker(either).fetch(await withLength(request), { FORMS_DB: bindings.db, FORMS_FILES: bindings.kv })
+  }
+  const page = await answer([['Nombre', 'Ana'], ['Email', ''], ['Teléfono', '']])
+  assert.equal(page.status, 422)
+  assert.match(await page.text(), /No se pudo enviar.*Déjame tu &lt;teléfono&gt; o tu correo\. Tu mensaje no se ha enviado: vuelve atrás/)
+  const json = await answer([['Nombre', 'Ana']], { 'sec-fetch-mode': 'cors' })
+  assert.equal(json.status, 422)
+  assert.deepEqual(await json.json(), { result: 'error', error: 'one_of_missing' })
+  assert.equal((await stored()).length, 0)
+  assert.equal((await answer([['Nombre', 'Ana'], ['Email', ''], ['Teléfono', '600 000 000']])).status, 200)
+  assert.equal((await answer([['Nombre', 'Ana'], ['Email', 'ana@example.test'], ['Teléfono', '']])).status, 200)
+  assert.deepEqual((await stored()).map(row => row.status), ['accepted', 'accepted'])
+  // A message stored before the rule existed keeps its receipt when it is retried.
+  const { id, request } = submitRequest([['Nombre', 'Eva']], { urlencoded: true })
+  const retry = await withLength(request)
+  const env: Env = { FORMS_DB: bindings.db, FORMS_FILES: bindings.kv }
+  assert.equal((await createFormsWorker(manifest).fetch(retry.clone(), env)).status, 200)
+  const again = await createFormsWorker(either).fetch(retry, env)
+  assert.equal(again.status, 200)
+  assert.equal((await again.json() as { submissionId: string }).submissionId, id)
+})

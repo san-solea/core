@@ -9,7 +9,7 @@ Requisitos: Node ≥ 24.11, pnpm, Astro 7 con `@astrojs/cloudflare` 15 y la CLI 
 ## Qué incluye
 
 - `sansolea` (`sansolea/astro`): `defineSite` y `defineForm` (fuente única de cada formulario y de su manifiesto) y la integración `sansolea()` de Astro.
-- `sansolea/astro/Form.astro`: formulario sin estilos impuestos, con validación, campos condicionales (`showIf`/`reqIf`), archivos (compresión WebP y subida a KV) y reintento local.
+- `sansolea/astro/Form.astro`: formulario sin estilos impuestos, con validación, campos condicionales (`showIf`/`reqIf`), «al menos uno» (`requireOneOf`), archivos (compresión WebP y subida a KV) y reintento local.
 - `sansolea/astro/worker`: `createSiteWorker({ forms })`, la entrada del Worker (`/api/forms/*`, `/api/mail/*` y el cron; el resto, a Astro).
 - Paneles de administración inyectados por la integración: `/admin/forms/`, `/admin/mail/` y `/admin/` (Sveltia CMS con los paneles en su menú).
 - `sansolea/astro/Analytics.astro`: analítica abierta (ver «Analítica»).
@@ -115,7 +115,7 @@ La integración añade una ruta bajo demanda en `/api/forms/` para que Astro gen
 
 En una página: `<Form id="contacto" />` (importado de `sansolea/astro/Form.astro`). El destinatario nunca llega al navegador.
 
-El `<form>` se marca con `data-form="contacto"` (no con `id`, para no chocar con anclas de sección). `required`, `showIf` y `reqIf` se comprueban también en el servidor: un envío que no las cumple no se pierde, queda en revisión en el panel con el motivo «faltan campos obligatorios».
+El `<form>` se marca con `data-form="contacto"` (no con `id`, para no chocar con anclas de sección). `required`, `showIf` y `reqIf` se comprueban también en el servidor: un envío que no las cumple no se pierde, queda en revisión en el panel con el motivo «faltan campos obligatorios». `requireOneOf: ['Teléfono', 'Email']` exige al menos uno; sin ninguno, el envío se rechaza y se le explica al visitante ([docs/formularios.md](docs/formularios.md)).
 
 `/admin/` carga Sveltia CMS y necesita `public/admin/config.yml` del proyecto (colecciones, medios y backend de GitHub). Si un cambio guardado no se publica, explica en el propio CMS qué campo corregir y lo manda por correo ([docs/cms.md](docs/cms.md#si-un-cambio-no-se-publica)). Si la organización de GitHub tiene restricciones de acceso para aplicaciones OAuth, hay que aprobar la app del relay de inicio de sesión para poder guardar.
 

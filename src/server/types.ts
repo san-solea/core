@@ -27,6 +27,10 @@ export interface Env {
   FORMS_GOOGLE_CLIENT_ID?: string
   FORMS_GOOGLE_CLIENT_SECRET?: string
   FORMS_GOOGLE_REDIRECT?: string
+  // Another client only for entering /admin/ with Google (access/google.ts).
+  ACCESS_GOOGLE_CLIENT_ID?: string
+  ACCESS_GOOGLE_CLIENT_SECRET?: string
+  ACCESS_GOOGLE_REDIRECT?: string
   FORMS_GRANT_KEY?: string
   FORMS_OAUTH_RELAY_HOSTS?: string
   MAIL_ACCOUNTS?: string
@@ -77,6 +81,9 @@ export interface FormSpec {
   account: string
   confirm: ConfirmSpec | null
   fields: FieldSpec[]
+  // At least one of these fields must have a value. Unlike `required_missing`, a submission
+  // without any is rejected (422, nothing is stored) and the visitor reads `text`.
+  requireOneOf?: { fields: string[], text: string }
   // Server-side enrichment (createFormsWorker `enrichers`) reading a hidden field.
   enrich?: { type: string, cart: string, fields?: Record<string, string> }
 }
