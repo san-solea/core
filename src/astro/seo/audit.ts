@@ -20,7 +20,7 @@ export interface AuditOptions {
 export interface AuditIssue {
   level: 'error' | 'warning'
   page: string
-  code: 'lang' | 'link' | 'anchor' | 'title' | 'title-long' | 'title-repeated' | 'description' | 'description-long' | 'description-short' | 'description-repeated' | 'canonical' | 'h1' | 'h1-many' | 'alt' | 'og' | 'hreflang' | 'schema' | 'orphan' | 'deep' | 'nofollow' | 'obfuscated-only'
+  code: 'lang' | 'link' | 'anchor' | 'title' | 'title-long' | 'title-repeated' | 'description' | 'description-long' | 'description-short' | 'description-repeated' | 'canonical' | 'h1' | 'h1-many' | 'alt' | 'og' | 'hreflang' | 'schema' | 'orphan' | 'deep' | 'nofollow' | 'obfuscated-only' | 'noindex-link'
   text: string
   // Link or fragment that fails.
   target?: string

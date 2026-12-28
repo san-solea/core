@@ -25,6 +25,10 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
   const obfuscated = new Set<PageInfo>()
   const next = new Map<PageInfo, Set<PageInfo>>()
   const nofollow = new Map<string, Set<PageInfo>>()
+  const toNoindex = new Map<string, Set<PageInfo>>()
+  const remember = (map: Map<string, Set<PageInfo>>, path: string, page: PageInfo): void => {
+    map.set(path, (map.get(path) ?? new Set()).add(page))
+  }
 
   // A link to a copy counts for its canonical, unless the copy is `noindex`.
   const canonicalTarget = (page: PageInfo): PageInfo =>
@@ -44,17 +48,16 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
     for (const { href, rel } of page.anchors) {
       if (!URL.canParse(href, base)) continue
       const url = new URL(href, base)
-      if (url.origin !== options.origin) continue
-      const found = find(decodePath(url.pathname))
-      // A prefix to ignore may also hold pages of the build.
-      if (found === page || (!found && options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix)))) continue
+      const local = url.origin === options.origin
+      const found = local ? find(decodePath(url.pathname)) : undefined
+      if (local && !found && options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) continue
       const lost = /(?:^|\s)nofollow(?:\s|$)/i.test(rel ?? '')
-      if (lost && indexable.has(page)) {
-        const path = found?.path ?? decodePath(url.pathname)
-        nofollow.set(path, (nofollow.get(path) ?? new Set()).add(page))
-      }
-      const target = found && canonicalTarget(found)
-      if (!target || target === page) continue
+      if (lost) remember(nofollow, local ? found?.path ?? decodePath(url.pathname) : url.href, page)
+      // Fragment-only controls jump within the same document. They do not lead to another page.
+      if (found && !href.trimStart().startsWith('#') && !isIndexable(found)) remember(toNoindex, found.path, page)
+      if (!found || found === page) continue
+      const target = canonicalTarget(found)
+      if (target === page) continue
       linked.add(target)
       if (!lost && !robotsHas(page, 'nofollow')) targets.add(target)
     }
@@ -87,11 +90,16 @@ export function auditLinks (pages: PageInfo[], options: AuditOptions, find: Find
     if (far.length) warnings.push(`páginas indexables a más de ${MAX_CLICKS} clics de la portada (${far.length}): ${some(far.map(page => `${page.path} a ${clicks.get(page)}`))}`)
   }
 
-  if (nofollow.size) {
-    for (const [path, from] of nofollow) for (const page of from) add(page.path, 'nofollow', `enlace interno con rel=nofollow a ${path}`, path)
-    const list = [...nofollow].map(([path, from]) => `${path} (desde ${from.size === 1 ? [...from][0]!.path : `${from.size} páginas`})`)
-    warnings.push(`enlaces internos con rel=nofollow, que pierden su parte de autoridad en vez de repartirla (${list.length}): ${some(list)}`)
+  const reportTargets = (targets: Map<string, Set<PageInfo>>, code: AuditIssue['code'], message: string, summary: string): void => {
+    if (!targets.size) return
+    const list = [...targets].map(([path, from]) => {
+      for (const page of from) add(page.path, code, `${message} ${path}`, path)
+      return `${path} (desde ${from.size === 1 ? [...from][0]!.path : `${from.size} páginas`})`
+    })
+    warnings.push(`${summary} (${list.length}): ${some(list)}`)
   }
+  reportTargets(toNoindex, 'noindex-link', 'enlace normal a página noindex', 'páginas noindex con enlaces normales')
+  reportTargets(nofollow, 'nofollow', 'enlace con rel=nofollow a', 'enlaces internos o externos con rel=nofollow')
   return { warnings, issues }
 }
 

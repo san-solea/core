@@ -66,6 +66,9 @@ export interface OrganizationInput {
   // No ratings either: Google shows no stars for a business's reviews on its own site.
   // Profiles: Instagram, LinkedIn, Google Business Profile...
   sameAs?: string[]
+  // A map of a LocalBusiness, or a place associated with another kind of organization.
+  hasMap?: string
+  location?: { hasMap: string }
   address?: AddressInput
   hours?: HoursInput[]
   /** @deprecated Google reads `hours` (openingHoursSpecification). */
@@ -81,13 +84,14 @@ export interface OrganizationInput {
 
 export function organization (input: OrganizationInput): JsonLd {
   // Dropped even if an untyped caller passes it.
-  const { id, type = 'Organization', address, geo, hours, returns, shipping, email: _email, ...rest } = input as OrganizationInput & { email?: unknown }
+  const { id, type = 'Organization', address, geo, hours, returns, shipping, location, email: _email, ...rest } = input as OrganizationInput & { email?: unknown }
   return clean({
     ...CONTEXT,
     '@id': id,
     '@type': type,
     ...rest,
     address: address && postalAddress(address),
+    location: location && { '@type': 'Place', ...location },
     geo: geo && { '@type': 'GeoCoordinates', latitude: geo.latitude, longitude: geo.longitude },
     openingHoursSpecification: hours?.map(item => clean({
       '@type': 'OpeningHoursSpecification',

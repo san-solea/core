@@ -67,13 +67,16 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
     <footer>
       <div class="mx-auto flex max-w-5xl flex-wrap items-baseline gap-x-6 gap-y-2 p-4">
         <p class="mr-auto">© {new Date().getFullYear()} {site.name}</p>
-        <ObfuscatedLink href="/aviso-legal/" {...footerLink}>{text.legal}</ObfuscatedLink>
-        <ObfuscatedLink href="/privacidad/" {...footerLink}>{text.privacy}</ObfuscatedLink>
+        <ObfuscatedLink href="/aviso-legal/">{text.legal}</ObfuscatedLink>
+        <ObfuscatedLink href="/privacidad/">{text.privacy}</ObfuscatedLink>
         {footer.socials.map(({ href, label }) => (
-          <ObfuscatedLink href={href} {...footerLink}>{label}</ObfuscatedLink>
+          <ObfuscatedLink href={href}>{label}</ObfuscatedLink>
         ))}
-        {footer.maps && <ObfuscatedLink href={footer.maps} {...footerLink}>{text.maps}</ObfuscatedLink>}
-        {footer.reviews && <ObfuscatedLink href={footer.reviews} {...footerLink}>{text.reviews}</ObfuscatedLink>}
+        {footer.maps && <ObfuscatedLink href={footer.maps} target="_blank" aria-label={`${text.maps} (${text.newTab})`}>{text.maps}</ObfuscatedLink>}
+        {footer.reviews && <ObfuscatedLink href={footer.reviews}>{text.reviews}</ObfuscatedLink>}
+        {footer.whatsapp && <ObfuscatedLink href={footer.whatsapp} fallback="message" aria-label={`${text.whatsapp} (${text.newTab})`}>{text.whatsapp}</ObfuscatedLink>}
+        {footer.telegram && <ObfuscatedLink href={footer.telegram} fallback="message" aria-label={`${text.telegram} (${text.newTab})`}>{text.telegram}</ObfuscatedLink>}
+        {footer.storePolicies?.map(({ href, label }) => <ObfuscatedLink href={href} {...footerLink}>{label}</ObfuscatedLink>)}
         <ObfuscatedLink href="https://seacomoseo.com/" {...footerLink}>Sea Como SEO</ObfuscatedLink>
       </div>
     </footer>

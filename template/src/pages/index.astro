@@ -9,7 +9,7 @@ const profiles = footer.socials.map(({ href }) => href)
 <Base
   title={site.name}
   description={site.description}
-  jsonLd={[schema.webSite({ name: site.name, url: origin, lang: 'es' }), schema.organization({ name: site.name, url: origin, sameAs: profiles.length ? profiles : undefined })]}
+  jsonLd={[schema.webSite({ name: site.name, url: origin, lang: 'es' }), schema.organization({ name: site.name, url: origin, sameAs: profiles.length ? profiles : undefined, location: footer.maps ? { hasMap: footer.maps } : undefined })]}
 >
   <section>
     <h1>{site.name}</h1>

@@ -2,6 +2,7 @@
 const KINDS: Array<[RegExp, string]> = [
   [/^tel:\+?/i, 'phone'],
   [/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?phone=)/i, 'whatsapp'],
+  [/^https:\/\/t\.me\//i, 'telegram'],
   [/^mailto:/i, 'email_send'],
   [/^https:\/\/(?:(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|g\.page|maps\.apple\.com|(?:www\.)?bing\.com\/maps|(?:www\.)?openstreetmap\.org)/i, 'address']
 ]

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { messageDestination } from './messaging.ts'
 import type { Logger } from './seo/build.ts'
 import { attrs, REST, tags } from './seo/html.ts'
 
@@ -123,7 +124,11 @@ export function runCspBuild (dir: string, publicDir: string | undefined, origin:
     if (!file.endsWith('.html') || file.startsWith('admin/') || (publicDir && existsSync(join(publicDir, file)))) continue
     const html = readFileSync(join(dir, file), 'utf8')
     if (tags(withoutComments(html), 'meta').some(tag => tag['http-equiv']?.toLowerCase() === 'content-security-policy')) continue
-    const policy = merge(html.includes('googletagmanager.com') ? merge(BASE, GA4) : BASE, options)
+    const contacts = tags(withoutComments(html), 'form')
+      .filter(tag => tag.method?.toLowerCase() === 'get' && tag['data-solea-message'] !== undefined)
+      .flatMap(tag => messageDestination(tag.action ?? '')?.sources ?? [])
+    const base = contacts.length ? merge(BASE, { 'form-action': contacts }) : BASE
+    const policy = merge(html.includes('googletagmanager.com') ? merge(base, GA4) : base, options)
     for (const problem of blocked(html, policy, origin)) if (!warnings.has(problem)) warnings.set(problem, file)
     // With 'unsafe-inline' a hash would cancel it.
     const scripts = policy['script-src']!

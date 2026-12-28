@@ -15,6 +15,9 @@ export const footer: {
   socials: Array<{ label: string, href: string }>
   maps?: string
   reviews?: string
+  whatsapp?: string
+  telegram?: string
+  storePolicies?: Array<{ label: string, href: string }>
 } = { socials: [] }
 
 // Analítica (solo en producción): `ga4` con el ID de medición (G-…) y/o `custom` con el HTML
@@ -33,7 +36,7 @@ export const legal = {
 
 // Textos de la interfaz por idioma. Al añadir un idioma, añadir aquí su bloque.
 export const ui = {
-  es: { home: 'Inicio', blog: 'Blog', contact: 'Contacto', menu: 'Principal', skip: 'Saltar al contenido', legal: 'Aviso legal', privacy: 'Privacidad', maps: 'Google Maps', reviews: 'Reseñas' }
+  es: { home: 'Inicio', blog: 'Blog', contact: 'Contacto', menu: 'Principal', skip: 'Saltar al contenido', legal: 'Aviso legal', privacy: 'Privacidad', maps: 'Abrir la ficha en Google Maps', reviews: 'Leer reseñas', whatsapp: 'Abrir WhatsApp', telegram: 'Abrir Telegram', newTab: 'se abre en otra pestaña' }
 } as const
 
 export type Lang = keyof typeof ui

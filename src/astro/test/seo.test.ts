@@ -254,8 +254,9 @@ test('more than three clicks from the home, through indexable pages only', () =>
   // The shortest way counts.
   assert.deepEqual(advice({ ...chain, '/': ['/1/', '/3/'] }), [])
   const hidden = advice({ '/': ['/etiqueta/'], '/etiqueta/': ['/a/'], '/a/': [] }, { '/etiqueta/': { extra: NOINDEX } })
-  assert.equal(hidden.length, 1)
+  assert.equal(hidden.length, 2)
   assert.match(hidden[0]!, /no se llega desde la portada .*\(1\): \/a\/\. /)
+  assert.match(hidden[1]!, /noindex con enlaces normales \(1\): \/etiqueta\//)
   // The link opens the hidden page, not the one it names as canonical.
   assert.match(advice({ '/': ['/oculta/'], '/oculta/': [], '/a/': [] }, { '/oculta/': { extra: NOINDEX, canonical: `${ORIGIN}/a/` } }).join(), /ninguna otra enlaza \(1\): \/a\//)
   // A link to a copy counts for the original, and the copy is not asked for links.
@@ -270,11 +271,11 @@ test('the home of each language is a way in, and a site without a prerendered ho
   assert.deepEqual(advice({ '/a/': [], '/b/': [] }), [])
 })
 
-test('internal links with nofollow are one warning, whatever their number, and lead nowhere', () => {
+test('internal and external links with nofollow are one warning, whatever their number, and lead nowhere', () => {
   const warnings = advice({ '/': ['/a/', '/b/', '/legal/ nofollow', 'https://otro.com/ nofollow', '/api/x nofollow'], '/a/': ['/legal/ nofollow', '/b/ nofollow'], '/b/': [], '/legal/': [] })
   assert.equal(warnings.length, 2)
   assert.match(warnings[0]!, /no se llega desde la portada .*\(1\): \/legal\/\. /)
-  assert.match(warnings[1]!, /rel=nofollow.*\(2\): \/legal\/ \(desde 2 páginas\), \/b\/ \(desde \/a\/\)$/)
+  assert.match(warnings[1]!, /rel=nofollow.*\(3\): \/legal\/ \(desde 2 páginas\), https:\/\/otro.com\/ \(desde \/\), \/b\/ \(desde \/a\/\)$/)
 })
 
 test('a large site gets one line for each kind, with every page in the report', () => {
@@ -373,4 +374,30 @@ test('llms lists legal documents separately and leaves out utilities and other n
     `${ORIGIN}/aviso-legal/`, `${ORIGIN}/en/privacy/`, `${ORIGIN}/privacidad/`
   ])
   assert.doesNotMatch(sitemap(pages, ORIGIN), /privacidad|aviso-legal|privacy/)
+})
+
+test('the auditor distinguishes normal links to noindex pages from encoded links and local fragments', () => {
+  const hidden = `<button role="link" data-solea-link="${encodeLink('/privacidad/')}">Privacidad</button>`
+  const pages = [
+    parse('/', { body: `<h1>Inicio</h1><a href="/privacidad/">Privacidad</a>${hidden}` }),
+    parse('/privacidad/', { extra: NOINDEX, body: '<h1 id="a">Privacidad</h1><a href="#a">Volver arriba</a><a href="https://otro.example/" rel="nofollow">Fuera</a>' })
+  ]
+  const { issues } = audit(pages, { origin: ORIGIN, assetExists: () => false })
+  assert.deepEqual(issues.filter(issue => ['noindex-link', 'nofollow'].includes(issue.code)).map(({ page, code, target }) => [page, code, target]), [
+    ['/', 'noindex-link', '/privacidad/'], ['/privacidad/', 'nofollow', 'https://otro.example/']
+  ])
+  assert.deepEqual(pages[0]!.obfuscatedLinks, ['/privacidad/'])
+})
+
+test('llms includes only external organization profiles from the home structured data', () => {
+  const pages = [parse('/', {
+    extra: `<script type="application/ld+json">${JSON.stringify(schema.graph(
+      schema.organization({ name: 'Soleá', url: ORIGIN, sameAs: ['https://social.example/solea', 'https://social.example/solea', ORIGIN + '/equipo/', 'javascript:alert(1)'] }),
+      { '@type': 'Person', name: 'Author', sameAs: 'https://social.example/author' }
+    ))}</script>`
+  })]
+  const text = llms(pages, ORIGIN)
+  assert.match(text, /## Perfiles sociales\n\n- \[social.example\]\(https:\/\/social.example\/solea\)/)
+  assert.equal(text.match(/social.example\/solea/g)?.length, 1)
+  assert.doesNotMatch(text, /javascript:|equipo|author/)
 })

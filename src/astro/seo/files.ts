@@ -2,6 +2,7 @@ import { pageLookup } from './audit.ts'
 import { canonicalUrl, decodePath } from './html.ts'
 import type { PageInfo } from './html.ts'
 import { isContent } from './links.ts'
+import { siteProfiles } from './schema-audit.ts'
 
 const escapeXml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
@@ -60,7 +61,7 @@ export function llms (pages: PageInfo[], origin: string, options: LlmsOptions = 
   const home = entries.find(entry => new URL(entry.url).pathname === '/')?.page
   const name = options.name ?? home?.siteName ?? new URL(origin).host
   const summary = options.summary ?? home?.description
-  const paths = new Set(['/aviso-legal', '/privacidad', ...(options.legalPaths ?? [])]
+  const paths = new Set(['/aviso-legal', '/privacidad', '/cookies', ...(options.legalPaths ?? [])]
     .map(path => decodePath(path).replace(/(?:\.html)?\/*$/, '')))
   const isLegal = (page: PageInfo): boolean => paths.has(page.path.replace(/\/+$/, ''))
   const isUtility = (page: PageInfo): boolean =>
@@ -90,5 +91,7 @@ export function llms (pages: PageInfo[], origin: string, options: LlmsOptions = 
     const lines = [...legal].sort(([a], [b]) => a.localeCompare(b)).map(([url, page]) => line(url, page))
     sections.push(`## Legales\n\n${lines.join('\n')}`)
   }
+  const profiles = home ? siteProfiles(home, origin) : []
+  if (profiles.length) sections.push(`## Perfiles sociales\n\n${profiles.map(url => `- [${new URL(url).hostname}](${url})`).join('\n')}`)
   return `# ${name}\n\n${summary ? `> ${summary}\n\n` : ''}${sections.join('\n\n')}\n`
 }

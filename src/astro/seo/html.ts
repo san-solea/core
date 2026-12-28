@@ -96,7 +96,7 @@ export function parsePage (path: string, html: string): PageInfo {
     imagesWithoutAlt: tags(withoutScripts, 'img').filter(item => item.alt === undefined).length,
     links: anchors.map(({ href }) => href),
     anchors,
-    obfuscatedLinks: tags(linkHtml, 'span').flatMap(item =>
+    obfuscatedLinks: tags(linkHtml, '(?:button|span)').flatMap(item =>
       item.role === 'link' && item['data-solea-link'] !== undefined ? [decodeLink(item['data-solea-link'])] : []),
     ids: new Set([...withoutScripts.matchAll(/\s(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi)].map(match => match[1] ?? match[2]!)),
     jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!),
