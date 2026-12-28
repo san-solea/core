@@ -1,3 +1,5 @@
+import { decodeLink } from '../link-target.ts'
+
 // Reads the SEO-relevant parts of a built HTML page. Astro's output is regular, so
 // patterns are enough and the package stays free of an HTML parser.
 
@@ -20,6 +22,7 @@ export interface PageInfo {
   links: string[]
   // The same links with their `rel`.
   anchors: Array<{ href: string, rel: string | undefined }>
+  obfuscatedLinks: Array<string | undefined>
   ids: Set<string>
   jsonLd: string[]
   // What a visitor can read, with a space where each tag was.
@@ -72,7 +75,8 @@ export function parsePage (path: string, html: string): PageInfo {
   const links = tags(head, 'link')
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1]
   const withoutScripts = body.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
-  const anchors = tags(withoutScripts.replace(/<!--[\s\S]*?-->/g, ''), 'a').flatMap(({ href, rel }) => href === undefined ? [] : [{ href, rel }])
+  const linkHtml = withoutScripts.replace(/<!--[\s\S]*?-->/g, '')
+  const anchors = tags(linkHtml, 'a').flatMap(({ href, rel }) => href === undefined ? [] : [{ href, rel }])
   return {
     path,
     lang: attrs(/<html\b[^>]*>/i.exec(html)?.[0] ?? '').lang,
@@ -92,6 +96,8 @@ export function parsePage (path: string, html: string): PageInfo {
     imagesWithoutAlt: tags(withoutScripts, 'img').filter(item => item.alt === undefined).length,
     links: anchors.map(({ href }) => href),
     anchors,
+    obfuscatedLinks: tags(linkHtml, 'span').flatMap(item =>
+      item.role === 'link' && item['data-solea-link'] !== undefined ? [decodeLink(item['data-solea-link'])] : []),
     ids: new Set([...withoutScripts.matchAll(/\s(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi)].map(match => match[1] ?? match[2]!)),
     jsonLd: [...head.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi), ...body.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]!),
     text: unescape(withoutScripts.replace(/<!--[\s\S]*?-->|<(template|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(new RegExp(`</?[a-z]${REST}`, 'gi'), ' ').replace(/<[^>]+>/g, ' '))

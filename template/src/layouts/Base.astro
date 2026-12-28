@@ -1,8 +1,9 @@
 ---
+import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'
 import Analytics from 'sansolea/astro/Analytics.astro'
 import Seo from 'sansolea/astro/Seo.astro'
 import type { JsonLd } from 'sansolea/astro'
-import { analytics, site, t } from '../site'
+import { analytics, footer, site, t } from '../site'
 import '../styles/global.css'
 
 interface Props {
@@ -12,10 +13,11 @@ interface Props {
   published?: string
   modified?: string
   image?: string
+  noindex?: boolean
   jsonLd?: JsonLd | JsonLd[]
 }
 
-const { title, description, type, published, modified, jsonLd } = Astro.props
+const { title, description, type, published, modified, noindex, jsonLd } = Astro.props
 const image = Astro.props.image ?? site.image
 const lang = Astro.currentLocale ?? 'es'
 const text = t(lang)
@@ -38,6 +40,7 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
       siteName={site.name}
       locale={site.locale}
       type={type}
+      noindex={noindex}
       published={published}
       modified={modified}
       image={image || undefined}
@@ -62,8 +65,14 @@ const current = (href: string) => href === '/' ? path === '/' : path.startsWith(
     <footer>
       <div class="mx-auto flex max-w-5xl flex-wrap items-baseline gap-x-6 gap-y-2 p-4">
         <p class="mr-auto">© {new Date().getFullYear()} {site.name}</p>
-        <a href="/aviso-legal/">{text.legal}</a>
-        <a href="/privacidad/">{text.privacy}</a>
+        <ObfuscatedLink href="/aviso-legal/" mode="except-home">{text.legal}</ObfuscatedLink>
+        <ObfuscatedLink href="/privacidad/" mode="except-home">{text.privacy}</ObfuscatedLink>
+        {footer.socials.map(({ href, label }) => (
+          <ObfuscatedLink href={href} mode="except-home">{label}</ObfuscatedLink>
+        ))}
+        {footer.maps && <ObfuscatedLink href={footer.maps} mode="except-home">{text.maps}</ObfuscatedLink>}
+        {footer.reviews && <ObfuscatedLink href={footer.reviews} mode="except-home">{text.reviews}</ObfuscatedLink>}
+        <ObfuscatedLink href="https://seacomoseo.com/" mode="except-home">Sea Como SEO</ObfuscatedLink>
       </div>
     </footer>
   </body>

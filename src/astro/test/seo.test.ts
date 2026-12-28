@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'vitest'
+import { encodeLink } from '../link-target.ts'
 import { audit } from '../seo/audit.ts'
 import type { AuditResult } from '../seo/audit.ts'
 import { runSeoBuild } from '../seo/build.ts'
@@ -336,4 +337,39 @@ test('the build applies _headers and drops from sitemapExtra what is not indexab
   assert.deepEqual([...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), [`${ORIGIN}/`, `${ORIGIN}/catalogo/`])
   assert.deepEqual(warnings.map(warning => warning.split(' ')[1]), ['/gracias/', '/admin/'])
   assert.doesNotThrow(() => runSeoBuild(dir, ORIGIN, { sitemapExtra: ['http://['] }, { info: () => {}, warn: () => {}, error: () => {} }))
+})
+
+test('the audit checks obfuscated destinations without counting them as regular links', () => {
+  const hidden = (href: string) => `<span role="link" data-solea-link="${encodeLink(href)}">Enlace</span>`
+  const pages = [
+    parse('/', { body: `<h1>Inicio</h1>${hidden('/oculta/')}${hidden('/privacidad/#derechos')}${hidden('/privacidad/#falta')}${hidden('/roto/')}${hidden('/a.pdf')}${hidden('/api/action')}${hidden('https://otro.example/r/')}${hidden('java\tscript:alert(1)')}<span role="link" data-solea-link="!">mal</span>` }),
+    parse('/oculta/'),
+    parse('/privacidad/', { extra: '<meta name="robots" content="noindex">', body: '<h1 id="derechos">Privacidad</h1>' })
+  ]
+  const { errors, warnings } = run(pages, ['/a.pdf'])
+  assert.deepEqual(errors, [
+    '/: enlace ofuscado no válido', '/: enlace ofuscado no válido',
+    '/: el ancla «#falta» no existe en /privacidad/', '/: enlace roto «/roto/»'
+  ])
+  assert.match(warnings.join('\n'), /solo por enlaces ofuscados \(1\): \/oculta\//)
+  assert.doesNotMatch(warnings.join('\n'), /ninguna otra enlaza|\/privacidad/)
+  assert.deepEqual(pages[0]!.links, [])
+  pages[0] = parse('/', { body: `<h1>Inicio</h1>${hidden('/oculta/')}<a href="/oculta">Enlace normal</a>` })
+  assert.doesNotMatch(run(pages).warnings.join('\n'), /solo por enlaces ofuscados/)
+})
+
+test('llms lists legal documents separately and leaves out utilities and other noindex pages', () => {
+  const noindex = { extra: '<meta name="robots" content="noindex">' }
+  const pages = [
+    parse('/'), parse('/privacidad/', noindex), parse('/aviso-legal/', noindex), parse('/en/privacy/', noindex),
+    parse('/gracias/', noindex), parse('/en/search/'), parse('/404'), parse('/mapa/'), parse('/admin/ajustes/'),
+    parse('/privacidad-antigua/', { ...noindex, canonical: `${ORIGIN}/privacidad/` })
+  ]
+  const result = llms(pages, ORIGIN, { legalPaths: ['/en/privacy/', '/privacidad-antigua/'] })
+  const [main, legal] = result.split('## Legales')
+  assert.doesNotMatch(main!, /privacidad|aviso-legal|privacy|gracias|search|404|mapa|admin/)
+  assert.deepEqual(legal!.match(/https:\/\/example\.com[^)]+/g), [
+    `${ORIGIN}/aviso-legal/`, `${ORIGIN}/en/privacy/`, `${ORIGIN}/privacidad/`
+  ])
+  assert.doesNotMatch(sitemap(pages, ORIGIN), /privacidad|aviso-legal|privacy/)
 })

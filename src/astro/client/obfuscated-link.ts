@@ -1,0 +1,41 @@
+import { decodeLink, resolveLink } from '../link-target.ts'
+
+export function initObfuscatedLinks (document: Document): void {
+  const selector = 'span[role="link"][data-solea-link]'
+  const linkFrom = (event: Event): HTMLElement | null | undefined =>
+    (event.target as Element | null)?.closest?.<HTMLElement>(selector)
+
+  const activate = (link: HTMLElement, event: MouseEvent | KeyboardEvent, middle = false): void => {
+    const view = document.defaultView
+    if (!view) return
+    const href = decodeLink(link.dataset.soleaLink ?? '')
+    const url = href === undefined ? undefined : resolveLink(href, document.baseURI)
+    event.preventDefault()
+    if (!url) return
+    if (middle || event.ctrlKey || event.metaKey || link.dataset.soleaTarget === '_blank') {
+      view.open(url.href, '_blank', 'noopener')
+    } else {
+      view.location.assign(url.href)
+    }
+  }
+
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0) return
+    const link = linkFrom(event)
+    if (link) activate(link, event)
+  })
+  document.addEventListener('auxclick', event => {
+    if (event.defaultPrevented || event.button !== 1) return
+    const link = linkFrom(event)
+    if (link) activate(link, event, true)
+  })
+  document.addEventListener('mousedown', event => {
+    // Suppress the browser's middle-button autoscroll over a span.
+    if (event.button === 1 && linkFrom(event)) event.preventDefault()
+  })
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.key !== 'Enter' || event.repeat) return
+    const link = linkFrom(event)
+    if (link && event.target === link) activate(link, event)
+  })
+}

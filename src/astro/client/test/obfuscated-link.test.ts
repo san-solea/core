@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest'
+import { encodeLink } from '../../link-target.ts'
+import { initObfuscatedLinks } from '../obfuscated-link.ts'
+
+const baseURI = 'https://example.com/blog/'
+
+function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
+  const open = vi.fn()
+  const assign = vi.fn()
+  const document = Object.assign(new EventTarget(), { baseURI, defaultView: { open, location: { assign } } })
+  initObfuscatedLinks(document as unknown as Document)
+  const link = { dataset: { soleaLink: encodeLink(href), soleaTarget: blank ? '_blank' : undefined }, closest: () => link }
+  const child = { closest: () => link }
+  const dispatch = (type: string, init: object, target = type === 'keydown' ? link : child) => {
+    const event = new Event(type, { cancelable: true })
+    Object.defineProperty(event, 'target', { value: target })
+    Object.assign(event, init)
+    document.dispatchEvent(event)
+    return event
+  }
+  return { open, assign, dispatch, child }
+}
+
+
+describe('obfuscated link activation', () => {
+  const url = 'https://example.com/pol%C3%ADtica/?a=1&b=2#datos'
+
+  it.each([['click', { button: 0 }], ['keydown', { key: 'Enter' }]] as const)('navigates in place on %s', (type, options) => {
+    const { assign, open, dispatch } = linkOnPage()
+    expect(dispatch(type, options).defaultPrevented).toBe(true)
+    expect(assign).toHaveBeenCalledWith(url)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['click', { button: 0, ctrlKey: true }], ['click', { button: 0, metaKey: true }],
+    ['auxclick', { button: 1 }], ['keydown', { key: 'Enter', ctrlKey: true }]
+  ] as const)('opens a new tab without an opener on %s with modifiers %j', (type, options) => {
+    const { assign, open, dispatch } = linkOnPage()
+    expect(dispatch(type, options).defaultPrevented).toBe(true)
+    expect(open).toHaveBeenCalledWith(url, '_blank', 'noopener')
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('can open privacy in a new tab with an ordinary click', () => {
+    const { assign, open, dispatch } = linkOnPage('/privacidad/', true)
+    dispatch('click', { button: 0 })
+    expect(open).toHaveBeenCalledWith('https://example.com/privacidad/', '_blank', 'noopener')
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('ignores context clicks, Space and Enter from a nested element', () => {
+    const { assign, open, dispatch, child } = linkOnPage()
+    expect(dispatch('auxclick', { button: 2 }).defaultPrevented).toBe(false)
+    expect(dispatch('keydown', { key: ' ' }).defaultPrevented).toBe(false)
+    expect(dispatch('keydown', { key: 'Enter' }, child).defaultPrevented).toBe(false)
+    expect(open).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('rejects javascript and other non-web protocols after decoding', () => {
+    for (const href of [' java\nsCript:alert(1)', 'data:text/html,test', 'mailto:a@example.com', '']) {
+      const { assign, open, dispatch } = linkOnPage(href)
+      expect(dispatch('click', { button: 0, ctrlKey: true }).defaultPrevented).toBe(true)
+      expect(open).not.toHaveBeenCalled()
+      expect(assign).not.toHaveBeenCalled()
+    }
+  })
+})

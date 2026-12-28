@@ -1,0 +1,28 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n'
+import type { HTMLAttributes } from 'astro/types'
+import { encodeLink, resolveLink } from './link-target.ts'
+
+interface Props extends Omit<HTMLAttributes<'span'>, 'role' | 'tabindex'> {
+  href: string
+  mode?: 'always' | 'except-home'
+  target?: '_self' | '_blank'
+}
+
+const { href, mode = 'always', target, ...attrs } = Astro.props
+if (!resolveLink(href, Astro.url)) throw new Error('sansolea <ObfuscatedLink>: se esperaba un destino web HTTP(S)')
+const withoutSlash = (path: string) => path.replace(/\/+$/, '')
+const home = mode === 'except-home' && (Astro.currentLocale ? getRelativeLocaleUrl(Astro.currentLocale) : import.meta.env.BASE_URL)
+const plain = home !== false && withoutSlash(Astro.url.pathname) === withoutSlash(home)
+---
+{plain
+  ? <a {...attrs} href={href} target={target} rel={target === '_blank' ? 'noopener' : undefined}><slot /></a>
+  : <span {...attrs} role="link" tabindex="0" data-solea-link={encodeLink(href)} data-solea-target={target}><slot /></span>}
+<script>
+  import { initObfuscatedLinks } from './client/obfuscated-link.ts'
+  initObfuscatedLinks(document)
+</script>
+<style is:global>
+  :where([data-solea-link]) { cursor: pointer; color: LinkText; text-decoration: underline; }
+  :where([data-solea-link]:focus-visible) { outline: 2px solid currentColor; outline-offset: 3px; }
+</style>

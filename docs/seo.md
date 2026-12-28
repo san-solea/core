@@ -10,22 +10,20 @@ En `public/_redirects` escribe cada dirección antigua una vez, con o sin barra 
 
 No pongas en `public/` el archivo `google….html` de Search Console: Workers lo redirige y la verificación puede fallar. Usa el registro DNS o la etiqueta meta.
 
-Decide la indexación de legales por sitio. Conserva rutas existentes o redirígelas y comprueba destino, parámetros y ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
+Conserva las rutas existentes o redirígelas y comprueba el destino, los parámetros y la ausencia de bucles. Si el canonical apunta fuera del sitio, revisa primero `site`.
 
 ## Qué se indexa y qué se enlaza
 
-- **Buscador interno:** no va de serie. Añádelo solo si el cliente lo pide o si hay mucho que buscar: a partir de unas 30 páginas de contenido, o un catálogo. Nunca en una landing o una web de pocas páginas.
-- **Mapa del sitio en HTML:** no, si el menú y el pie ya enlazan todo. Sí, cuando la paginación deja contenidos a más de 3 clics de la portada.
-- **`sitemap.xml`:** solo direcciones indexables. Quedan fuera las páginas con `noindex` (en su `<meta>` o en `X-Robots-Tag` de `public/_headers`) y las que tienen el canonical en otra. La compilación no ve las páginas de servidor: en `seo.sitemapExtra` pon solo las indexables, y comprueba en cada una que ni su HTML ni la cabecera de su respuesta llevan `noindex`.
-- **Categorías, etiquetas y archivos:** si solo listan artículos, `noindex`. Indéxalos si tienen contenido propio que alguien busque. En ambos casos los artículos deben alcanzarse por páginas indexables (listado paginado, relacionados): con el tiempo Google deja de seguir los enlaces de una página `noindex`.
+- **Firma Sea Como SEO, legales, redes, Google Maps y reseñas:** un enlace normal por destino en la portada de cada idioma. En el interior, usa `ObfuscatedLink` con `mode="except-home"`. Mantén las páginas legales en `noindex` y los perfiles sociales en el campo `sameAs` de la organización.
+- **WhatsApp, teléfono y correo:** usa un `<a href>` normal. Así funcionan aunque falle JavaScript. El enlace a privacidad de la casilla de consentimiento se ofusca siempre y abre una pestaña nueva para conservar los datos del formulario.
+- **Categorías, etiquetas y archivos:** si solo listan artículos, ponlos en `noindex` y ofusca sus enlaces. En webs nuevas, usa filtros en el listado cuando sea posible. Las categorías con contenido propio que alguien busque pueden indexarse y enlazarse normalmente. Los artículos deben poder alcanzarse desde páginas indexables.
+- **Buscador interno, mapa del sitio en HTML y otras páginas auxiliares `noindex`:** ofusca sus enlaces también en portada. Añade buscador si el cliente lo pide o hay mucho que buscar, por ejemplo, un catálogo o unas 30 páginas de contenido. El mapa en HTML puede servir si la paginación deja contenidos a más de 3 clics de la portada.
+- **`sitemap.xml`:** solo direcciones indexables. Quedan fuera las páginas con `noindex` (en su `<meta>` o en `X-Robots-Tag` de `public/_headers`) y las que tienen el canonical en otra. La compilación no ve las páginas de servidor. En `seo.sitemapExtra` pon solo las indexables y comprueba el HTML y la cabecera de su respuesta.
+- **`llms.txt`:** incluye aviso legal y privacidad en el apartado «Legales» aunque lleven `noindex`. Para rutas distintas o traducidas, añádelas en `seo.llms.legalPaths`, por ejemplo `['/en/privacy/']`. Las páginas de búsqueda, mapa del sitio, 404 y panel quedan fuera.
 
-La auditoría avisa, en una línea por motivo y sin romper la compilación, de:
+Importa el componente con `import ObfuscatedLink from 'sansolea/astro/ObfuscatedLink.astro'`. Por defecto ofusca siempre y admite destinos HTTP(S), incluidos los relativos. `mode="except-home"` sigue la portada del idioma configurado en Astro. Añade `target="_blank"` cuando sea importante conservar la página de origen, como en el formulario. El componente necesita JavaScript para navegar en las páginas donde ofusca el destino.
 
-- páginas indexables que ninguna otra enlaza: enlázalas o ponles `noindex`;
-- páginas indexables a más de 3 clics de la portada, o a las que solo se llega por páginas `noindex` o enlaces `nofollow`: enlázalas desde más arriba;
-- enlaces internos con `rel="nofollow"`: quítalo. No reserva autoridad para los demás enlaces, la pierde.
-
-Solo cuenta los enlaces `<a href>` del HTML compilado, no los que añade JavaScript ni los de páginas de servidor. Si la portada es de servidor, no mide las dos primeras.
+La auditoría comprueba los destinos internos y sus anclas, incluidos los enlaces ofuscados. Avisa si una página indexable carece de enlaces entrantes, recibe solo enlaces ofuscados, está a más de 3 clics de portada o queda fuera de las rutas indexables desde ella. Para contar los clics usa los `<a href>` del HTML compilado y omite los `nofollow`. Si la portada es de servidor, no puede medir la distancia. Evita `rel="nofollow"` para este reparto.
 
 ## Datos estructurados
 

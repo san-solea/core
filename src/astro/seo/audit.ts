@@ -1,3 +1,4 @@
+import { resolveLink } from '../link-target.ts'
 import { canonicalUrl, isIndexable } from './html.ts'
 import type { PageInfo } from './html.ts'
 import { auditLinks, canonicalOf } from './links.ts'
@@ -19,7 +20,7 @@ export interface AuditOptions {
 export interface AuditIssue {
   level: 'error' | 'warning'
   page: string
-  code: 'lang' | 'link' | 'anchor' | 'title' | 'title-long' | 'title-repeated' | 'description' | 'description-long' | 'description-short' | 'description-repeated' | 'canonical' | 'h1' | 'h1-many' | 'alt' | 'og' | 'hreflang' | 'schema' | 'orphan' | 'deep' | 'nofollow'
+  code: 'lang' | 'link' | 'anchor' | 'title' | 'title-long' | 'title-repeated' | 'description' | 'description-long' | 'description-short' | 'description-repeated' | 'canonical' | 'h1' | 'h1-many' | 'alt' | 'og' | 'hreflang' | 'schema' | 'orphan' | 'deep' | 'nofollow' | 'obfuscated-only'
   text: string
   // Link or fragment that fails.
   target?: string
@@ -49,10 +50,17 @@ const decode = (text: string, how = decodeURI): string => { try { return how(tex
 
 function checkLinks (page: PageInfo, find: ReturnType<typeof pageLookup>, options: AuditOptions, error: Report): void {
   const base = new URL(page.path, options.origin)
+  const urls = new Map<string, URL>()
   for (const href of new Set(page.links)) {
     if (/^(mailto|tel|sms|whatsapp|javascript|data):/i.test(href)) continue
-    let url: URL
-    try { url = new URL(href, base) } catch { error(page, 'link', `enlace no válido «${href}»`, href); continue }
+    try { urls.set(href, new URL(href, base)) } catch { error(page, 'link', `enlace no válido «${href}»`, href) }
+  }
+  for (const href of new Set(page.obfuscatedLinks)) {
+    const url = href === undefined ? undefined : resolveLink(href, base)
+    if (url && href !== undefined) urls.set(href, url)
+    else error(page, 'link', 'enlace ofuscado no válido', href)
+  }
+  for (const [href, url] of urls) {
     if (url.origin !== options.origin) continue
     if (options.ignoreLinks?.some(prefix => url.pathname.startsWith(prefix))) continue
     const target = url.pathname === base.pathname ? page : find(decode(url.pathname))

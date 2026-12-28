@@ -10,6 +10,13 @@ export const site = {
   image: ''
 }
 
+// Perfiles públicos, ficha de Maps y enlace para reseñas. Solo añade destinos aprobados.
+export const footer: {
+  socials: Array<{ label: string, href: string }>
+  maps?: string
+  reviews?: string
+} = { socials: [] }
+
 // Analítica (solo en producción): `ga4` con el ID de medición (G-…) y/o `custom` con el HTML
 // de otro sistema para <head>. Vacío: sin analítica. GA4 solo mide en el dominio de `site` (astro.config.mjs),
 // no en vistas previas; `domain` indica otros. `solea provision --agency` rellena `ga4`.
@@ -26,7 +33,7 @@ export const legal = {
 
 // Textos de la interfaz por idioma. Al añadir un idioma, añadir aquí su bloque.
 export const ui = {
-  es: { home: 'Inicio', blog: 'Blog', contact: 'Contacto', menu: 'Principal', skip: 'Saltar al contenido', legal: 'Aviso legal', privacy: 'Privacidad' }
+  es: { home: 'Inicio', blog: 'Blog', contact: 'Contacto', menu: 'Principal', skip: 'Saltar al contenido', legal: 'Aviso legal', privacy: 'Privacidad', maps: 'Google Maps', reviews: 'Reseñas' }
 } as const
 
 export type Lang = keyof typeof ui
