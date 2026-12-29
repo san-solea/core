@@ -28,7 +28,7 @@ export const isPersisted = (data: Receipt | null | undefined, submissionId: stri
 // it (a mirror published without the /api/* proxy) and the copy is kept, so the
 // submission is recovered once that is fixed.
 export const isDefinitive = (status: number, type: string | null) =>
-  status >= 400 && status < 500 && status !== 408 && status !== 429 && /\bjson\b/i.test(type || '')
+  status >= 400 && status < 500 && status !== 408 && status !== 429 && /^application\/json\b/i.test(type || '')
 
 // Copies without a valid date (older format) count as expired.
 export const isExpired = (item: Pending, now: number) => !(item.createdAt > now - MAX_AGE)

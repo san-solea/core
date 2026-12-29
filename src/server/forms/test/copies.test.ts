@@ -413,6 +413,18 @@ describe('files that Drive never takes', () => {
     assert.equal(google.state.sent.length, 2)
   })
 
+  test('a rejected warning whose backup account is gone is tried again', async () => {
+    google.state.uploadMode = 'quota'
+    await send()
+    clock = START + 77 * DAY
+    google.state.sendMode = '429'
+    env.FORMS_GMAIL_FALLBACK = 'gone'
+    await cron()
+    google.state.sendMode = 'ok'
+    await cron(7 * 3600 * 1000)
+    assert.equal(google.state.sent.length, 2)
+  })
+
   test('two passes at once send one warning', async () => {
     google.state.uploadMode = 'quota'
     await send()

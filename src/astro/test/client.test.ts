@@ -45,7 +45,7 @@ describe('client helpers', () => {
     assert.deepEqual([400, 403, 404, 409, 413, 422].map(status => isDefinitive(status, 'application/json; charset=utf-8')), [true, true, true, true, true, true])
     assert.deepEqual([200, 408, 429, 500, 503].map(status => isDefinitive(status, 'application/json')), [false, false, false, false, false])
     // A 404 from a mirror without the /api/* proxy keeps the copy.
-    assert.deepEqual([isDefinitive(404, 'text/html; charset=UTF-8'), isDefinitive(404, null)], [false, false])
+    assert.deepEqual([isDefinitive(404, 'text/html; charset=UTF-8'), isDefinitive(404, null), isDefinitive(404, 'application/problem+json')], [false, false, false])
     const now = Date.UTC(2026, 11, 16)
     const item = (createdAt: unknown) => ({ submissionId: 'a', action: '/api/forms/submit', body: 'x=1', createdAt }) as never
     assert.equal(isExpired(item(now - 60000), now), false)

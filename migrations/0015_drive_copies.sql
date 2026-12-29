@@ -2,7 +2,8 @@
 -- KV and the copy is tried again on its own; the row goes away when Drive has every file.
 -- `lost`: the bytes expired without a copy. `closed`: a person said they already have the files.
 CREATE TABLE forms_drive_copies (
-  submission_id TEXT PRIMARY KEY REFERENCES forms_submissions (id),
+  -- CASCADE: a Worker from before this table can still delete a submission after a rollback.
+  submission_id TEXT PRIMARY KEY REFERENCES forms_submissions (id) ON DELETE CASCADE,
   authority TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'leased', 'lost', 'closed')),
   attempts INTEGER NOT NULL DEFAULT 0,
