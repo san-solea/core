@@ -250,7 +250,7 @@ async function submit (form: HTMLFormElement, labels: Messages) {
     const response = await post(false)
     const data: Receipt = await response.json().catch(() => ({}))
     // A rejection that will not change (invalid field, unknown form) is not retried later.
-    if (!response.ok && isDefinitive(response.status)) removePending(submissionId)
+    if (!response.ok && isDefinitive(response.status, response.headers.get('content-type'))) removePending(submissionId)
     if (!response.ok || !isPersisted(data, submissionId)) throw new HttpError(response.status, data.error || data.message)
     removePending(submissionId)
     id.remove()

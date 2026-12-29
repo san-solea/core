@@ -24,7 +24,11 @@ export const isPersisted = (data: Receipt | null | undefined, submissionId: stri
   (data.submissionId === submissionId || data.status === 'review')
 
 // 4xx other than timeout / rate limit: the same request will be rejected again.
-export const isDefinitive = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429
+// The Worker always answers JSON: any other 4xx comes from something in front of
+// it (a mirror published without the /api/* proxy) and the copy is kept, so the
+// submission is recovered once that is fixed.
+export const isDefinitive = (status: number, type: string | null) =>
+  status >= 400 && status < 500 && status !== 408 && status !== 429 && /\bjson\b/i.test(type || '')
 
 // Copies without a valid date (older format) count as expired.
 export const isExpired = (item: Pending, now: number) => !(item.createdAt > now - MAX_AGE)
@@ -71,7 +75,7 @@ export async function retryPending () {
           body: item.body,
           signal: AbortSignal.timeout(30000)
         })
-        if (response.ok ? isPersisted(await response.json(), item.submissionId) : isDefinitive(response.status)) removePending(item.submissionId)
+        if (response.ok ? isPersisted(await response.json(), item.submissionId) : isDefinitive(response.status, response.headers.get('content-type'))) removePending(item.submissionId)
       } catch {}
     }
   } finally {

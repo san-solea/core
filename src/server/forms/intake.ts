@@ -176,7 +176,10 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
   const email = emailField ? (fields.find(([name]) => name === emailField.name)?.[1] || '') : ''
   // One text per field, even if it arrives repeated.
   const texts = spec.fields.filter(field => field.type === 'text' || field.type === 'area').map(field => fields.filter(([name]) => name === field.name).map(([, value]) => value).join(' '))
-  reasons.push(...spamReasons({ honeypot: single('_gotcha'), values: fields.map(([, value]) => value), texts, email, validEmail: validAddress }))
+  // Optional one-line fields, once per name (a required one is a name or a subject).
+  const optional = new Set(spec.fields.filter(field => field.type === 'text' && !field.required).map(field => field.name))
+  const singles = [...optional].map(key => fields.find(([name]) => name === key)?.[1] || '')
+  reasons.push(...spamReasons({ honeypot: single('_gotcha'), values: fields.map(([, value]) => value), texts, singles, email, validEmail: validAddress }))
   const key = formKey(page, id)
   const digest = await sha256Hex(JSON.stringify({
     key,
