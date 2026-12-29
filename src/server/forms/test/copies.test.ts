@@ -267,6 +267,19 @@ describe('which account receives old files', () => {
     assert.equal(inDrive()[0]!.owner, credentials.second.account)
   })
 
+  test('changing the account takes every file there, also the ones already copied', async () => {
+    await driveRoute('second')
+    google.state.uploadMode = 'down'
+    const id = await send()
+    // As if a first try had already copied it to the old account.
+    await bindings.db.prepare("UPDATE forms_drive_files SET verified_at = 1, link = 'https://drive.google.com/old'").run()
+    await driveRoute('main')
+    google.state.uploadMode = 'ok'
+    assert.equal((await call(`submissions/${id}/copy/retry`, 'POST', { account: credentials.main.account })).status, 200)
+    assert.equal(await copy(id), null)
+    assert.equal(inDrive()[0]!.owner, credentials.main.account)
+  })
+
   test('while a try is still under way, closing does not let another one in', async () => {
     google.state.uploadMode = 'down'
     const id = await send()
@@ -366,6 +379,23 @@ describe('files that Drive never takes', () => {
     clock = START + 77 * DAY
     await cron()
     assert.equal(google.state.sent.length, 2)
+  })
+
+  test('the account of the site withdrawn: any form of the group that can send, warns', async () => {
+    google.state.uploadMode = 'quota'
+    const first = await send()
+    const second = await send()
+    await bindings.db.prepare('UPDATE forms_drive_copies SET expires_at = expires_at - 1 WHERE submission_id = ?').bind(first).run()
+    // Stored authorities never change: the job is replaced to look like one of another account.
+    const row = (await bindings.db.prepare('SELECT * FROM forms_jobs WHERE submission_id = ?').bind(second).first<Record<string, unknown>>())!
+    row.authority = JSON.stringify({ ...JSON.parse(String(row.authority)), ref: 'second' })
+    await bindings.db.prepare('DELETE FROM forms_jobs WHERE submission_id = ?').bind(second).run()
+    await bindings.db.prepare(`INSERT INTO forms_jobs (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`).bind(...Object.values(row)).run()
+    google.state.revoked.add('rt-main')
+    restart()
+    clock = START + 77 * DAY
+    await cron()
+    assert.equal(google.state.sent.length, 3)
   })
 
   test('two passes at once send one warning', async () => {

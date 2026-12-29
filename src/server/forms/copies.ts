@@ -21,6 +21,8 @@ const WARN_MS = [14 * DAY_MS, 3 * DAY_MS]
 const WARN_RETRY_MS = 6 * 3600000
 const WARN_TIMEOUT_MS = 20000
 const WARN_MAILS = 2
+// Accounts of the forms tried after the one of the site.
+const WARN_SENDERS = 3
 // Problems of one file, not of the account: another copy that works says nothing about them.
 const OWN_ERRORS = "('drive_checksum_mismatch', 'drive_file_trashed', 'files_missing')"
 
@@ -98,14 +100,15 @@ export async function otherAccount ({ env, db, providers }: Pick<CopyContext, 'e
 }
 
 // The new account and the end of the IDs reserved in the old one are noted down together: a cut
-// never leaves IDs of one account with the name of the other.
+// never leaves IDs of one account with the name of the other. Another Google account gets every file,
+// also those that the previous one already had, so that all of them are in one place.
 async function retarget ({ db }: CopyContext, submissionId: string, token: string, target: DriveTarget, current: MailIdentity): Promise<DriveTarget> {
   const next: DriveTarget = { provider: 'gmail', ref: current.ref, account: current.account, fingerprint: current.fingerprint, files: target.files }
   await forgetFolders(db, current.account)
   const [noted] = await db.batch([
     db.prepare("UPDATE forms_drive_copies SET authority = ? WHERE submission_id = ? AND state = 'leased' AND lease_token = ?").bind(JSON.stringify(next), submissionId, token),
-    db.prepare(`DELETE FROM forms_drive_files WHERE submission_id = ?1 AND verified_at IS NULL
-      AND EXISTS (SELECT 1 FROM forms_drive_copies WHERE submission_id = ?1 AND state = 'leased' AND lease_token = ?2)`).bind(submissionId, token)
+    db.prepare(`DELETE FROM forms_drive_files WHERE submission_id = ?1 AND (verified_at IS NULL OR ?3)
+      AND EXISTS (SELECT 1 FROM forms_drive_copies WHERE submission_id = ?1 AND state = 'leased' AND lease_token = ?2)`).bind(submissionId, token, target.account && !sameAccount(target.account, current.account) ? 1 : 0)
   ])
   if (noted!.meta.changes !== 1) throw new DeliveryError('drive_reservation_lost', 'retry')
   return next
@@ -260,9 +263,10 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
   let mails = 0
   for (const group of groups.values()) {
     if (mails === WARN_MAILS) break
-    const { recipients, ref } = group[0]!
-    const own = ref && ref !== general?.ref ? await providers.authority(env, ref).catch(() => null) : null
-    const senders = [general, own].filter(authority => authority !== null)
+    const { recipients } = group[0]!
+    const refs = [...new Set(group.flatMap(row => row.ref ?? []))].filter(ref => ref !== general?.ref).slice(0, WARN_SENDERS)
+    const own = await Promise.all(refs.map(ref => providers.authority(env, ref).catch(() => null)))
+    const senders = [general, ...own].filter(authority => authority !== null)
     // Nobody to send it: the panel still says it. Later again, without taking the turn of others.
     if (!senders.length) {
       await db.prepare('UPDATE forms_drive_copies SET warn_at = ? WHERE submission_id IN (SELECT value FROM json_each(?))').bind(time + WARN_RETRY_MS, JSON.stringify(group.map(row => row.id))).run()
