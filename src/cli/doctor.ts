@@ -19,11 +19,15 @@ export interface DoctorOptions {
   query?: (sql: string) => Promise<Array<Record<string, string | number | null>>>
   fetch?: typeof globalThis.fetch
   gh?: (args: string[]) => { status: number, stdout: string }
+  git?: (args: string[]) => { status: number, stdout: string }
 }
 
 // The same mail that /admin/forms/ marks as needing a person: not the review queue, nor what was discarded.
 const ATTENTION = `((j.state = 'failed' AND IFNULL(j.last_error, '') <> 'discarded')
   OR (j.state = 'held' AND IFNULL(j.last_error, '') NOT IN ('review', 'delivery_disabled')))`
+
+// What each binding sends with, as `forms_jobs` writes it down.
+const SENDS: Record<string, string> = { MAIL_CLOUDFLARE: 'cloudflare', MAIL_SHARED: 'resend', FORMS_GMAIL_DEFAULT: 'gmail' }
 
 const reason = (error: unknown): string => (error as Error).message.split('\n')[0]!.slice(0, 160)
 
@@ -39,6 +43,8 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
   const latest = options.latest ?? (async () => (await (await request('https://registry.npmjs.org/sansolea/latest')).json() as { version: string }).version)
   const query = options.query ?? (async (sql: string) => (await cloudflare<Array<{ results: Array<Record<string, string | number | null>> }>>(`/accounts/${project.account}/d1/database/${project.d1}/query`, { method: 'POST', body: { sql }, signal: AbortSignal.timeout(20_000) }))[0]!.results)
   const gh = options.gh ?? ((args: string[]) => run('gh', args, { capture: true, allowFail: true }))
+  // Never asks for a password: without access, it is said.
+  const git = options.git ?? ((args: string[]) => run('git', args, { cwd: root, capture: true, allowFail: true, env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=10' } }))
   const forms = code(FILES.forms)
   const config = configOf(join(root, 'public'))
   const editing = editable(config)
@@ -89,21 +95,29 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
       else if (chain.length) add('Correo', 'ok', chain.join(' → '))
       else add('Correo', 'missing', 'sin remitente: los avisos se guardan, pero no salen. Conecta uno en /admin/mail/')
       const stuck = Number((await query(`SELECT COUNT(*) AS n FROM forms_jobs j WHERE ${ATTENTION}`))[0]?.n ?? 0)
-      const sent = Number((await query("SELECT COUNT(*) AS n FROM forms_jobs WHERE state = 'sent'"))[0]?.n ?? 0)
-      if ((own || chain.length) && !sent) add('Correo', 'unknown', 'hay remitente, pero aún no ha salido ningún aviso: envía uno de prueba')
+      // An old delivery says nothing about an account chosen later, nor about a sender that is no longer there.
+      const last = (await query("SELECT COALESCE(json_extract(sent_via, '$.provider'), json_extract(authority, '$.provider')) AS provider, updated_at AS at FROM forms_jobs WHERE state = 'sent' ORDER BY updated_at DESC LIMIT 1"))[0]
+      const touched = Number((await query('SELECT MAX(at) AS at FROM (SELECT MAX(updated_at) AS at FROM mail_accounts UNION ALL SELECT MAX(updated_at) FROM mail_routes)'))[0]?.at ?? 0)
+      const declared = chain.map(name => SENDS[name]).filter(Boolean)
+      if (!own && !chain.length) { /* already said */ }
+      else if (!last?.at) add('Correo', 'unknown', 'hay remitente, pero aún no ha salido ningún aviso: envía uno de prueba')
+      else if (touched > Number(last.at)) add('Correo', 'unknown', 'las cuentas han cambiado después del último aviso enviado: envía uno de prueba')
+      else if (!own && !hasBinding(root, 'MAIL_ACCOUNTS') && !declared.includes(String(last.provider))) add('Correo', 'unknown', `el último aviso salió por ${last.provider}, que ya no está en cloudflare.config.ts: envía uno de prueba`)
       if (stuck) add('Correo', 'missing', `${stuck} ${stuck === 1 ? 'aviso no ha salido' : 'avisos no han salido'}: míralos en /admin/forms/`)
     } catch (error) { add('Correo', 'unknown', reason(error)) }
-  } else if (chain.length) add('Correo', 'ok', chain.join(' → '))
+  } else if (chain.length) add('Correo', 'unknown', `${chain.join(' → ')}, sin comprobar que salga: con CLOUDFLARE_API_TOKEN se mira el último aviso`)
   else add('Correo', 'unknown', 'sin remitente en cloudflare.config.ts. Comprueba si hay uno en /admin/mail/')
-  if (/FORMS_PROVIDER:[^,\n]*hold/.test(cloudflareConfig)) add('Correo', 'missing', 'FORMS_PROVIDER es hold: los avisos se guardan y no salen')
+  if (/FORMS_PROVIDER:[^,]*?['"`]hold['"`]/.test(cloudflareConfig)) add('Correo', 'missing', 'FORMS_PROVIDER es hold: los avisos se guardan y no salen')
   if (/FORMS_GMAIL_DEFAULT:\s*bindings\.text\('sansoulsend'\)/.test(cloudflareConfig)) add('Correo', 'missing', 'el último recurso es sansoulsend: pásalo a MAIL_SHARED')
   if (/\bpublish:\s*\{[^}]*\bmaintenance:/.test(forms)) add('Avisos de publicación', 'ok', 'van a mantenimiento')
   else add('Avisos de publicación', 'missing', 'falta publish.maintenance en src/forms.ts: los fallos llegarían al cliente')
 
   // Media
   if (editing) {
-    const limits = JSON.stringify(config?.media_libraries ?? null)
-    if (/"max_file_size":\d+/.test(limits) && /"raster_image":\{/.test(limits)) add('Medios', 'ok', 'el panel limita el tamaño y convierte las fotos')
+    // The library Sveltia uses: the same settings anywhere else do nothing.
+    const library = config?.media_libraries?.default?.config
+    const photo = library?.transformations?.raster_image
+    if (Number(library?.max_file_size) > 0 && photo?.format && Number(photo.width) > 0 && Number(photo.height) > 0) add('Medios', 'ok', 'el panel limita el tamaño y convierte las fotos')
     else add('Medios', 'missing', 'copia media_libraries de template/public/admin/config.yml en tu config.yml')
   }
   const heavy: string[] = []
@@ -125,20 +139,24 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
     else {
       const target = (JSON.parse(list.stdout || '[]') as Array<{ name: string, value: string }>).find(item => item.name === 'GITLAB_REPO')?.value
       if (!target) add('Copia en GitLab', 'missing', 'falta la variable GITLAB_REPO: pnpm exec solea provision --agency --only gitlab')
-      const last = gh(['run', 'list', '-R', project.repo, '--workflow', 'deploy.yml', '--limit', '1', '--json', 'databaseId,status,conclusion,createdAt'])
-      const found = last.status === 0 ? (JSON.parse(last.stdout || '[]') as Array<{ databaseId: number, status: string, conclusion: string, createdAt: string }>)[0] : undefined
+      const last = gh(['run', 'list', '-R', project.repo, '--workflow', 'deploy.yml', '--limit', '1', '--json', 'headSha,status,conclusion,createdAt'])
+      const found = last.status === 0 ? (JSON.parse(last.stdout || '[]') as Array<{ headSha: string, status: string, conclusion: string, createdAt: string }>)[0] : undefined
       if (!found) add('Última publicación', 'unknown', 'no hay ninguna de GitHub Actions')
       else if (found.status !== 'completed') add('Última publicación', 'unknown', 'en marcha')
       else add('Última publicación', found.conclusion === 'success' ? 'ok' : 'missing', `${found.conclusion === 'success' ? 'correcta' : 'ha fallado'} (${found.createdAt.slice(0, 10)})`)
       if (target) {
-        // The copy never turns the run red. Its last step only runs when the copy or the mirror has failed.
-        const view = found?.status === 'completed' ? gh(['run', 'view', String(found.databaseId), '-R', project.repo, '--json', 'jobs']) : undefined
-        const steps = view?.status === 0 ? (JSON.parse(view.stdout || '{}') as { jobs?: Array<{ steps?: Array<{ name: string, conclusion: string }> }> }).jobs?.[0]?.steps ?? [] : []
-        const reported = steps.find(step => step.name.includes('solea report'))?.conclusion
-        const copied = steps.find(step => step.name.includes('mktemp'))?.conclusion
-        if (reported === 'skipped' && copied === 'success') add('Copia en GitLab', 'ok', `la última publicación se copió en ${target}`)
-        else if (reported === 'success' && found?.conclusion === 'success') add('Copia en GitLab', 'missing', `la última publicación acabó con un aviso: mira en Actions si falló la copia en ${target}`)
-        else add('Copia en GitLab', 'unknown', `configurada en ${target}; la última publicación no dice si se hizo`)
+        // Asked to GitLab: the run does not say where it copied to, nor turns red if the copy fails.
+        const remote = git(['-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20', 'ls-remote', `https://gitlab.com/${target}.git`, 'refs/heads/main'])
+        const tip = remote.status === 0 ? /^[0-9a-f]{40}/.exec(remote.stdout)?.[0] : undefined
+        // The copy takes whatever is in GitHub by then: it can be ahead of what was published.
+        const known = (sha: string) => git(['cat-file', '-e', `${sha}^{commit}`]).status === 0
+        if (remote.status === 0 && !tip) add('Copia en GitLab', 'missing', `${target} no tiene la rama main`)
+        else if (!tip) add('Copia en GitLab', 'unknown', `configurada en ${target}; sin acceso desde aquí para mirarla`)
+        else if (!found || found.status !== 'completed') add('Copia en GitLab', 'unknown', `${target} va por ${tip.slice(0, 7)}; no hay una publicación terminada con la que compararla`)
+        else if (tip === found.headSha) add('Copia en GitLab', 'ok', `${target} tiene la última publicación`)
+        else if (!known(tip) || !known(found.headSha)) add('Copia en GitLab', 'unknown', `${target} va por ${tip.slice(0, 7)} y lo publicado es ${found.headSha.slice(0, 7)}: haz git fetch y repite`)
+        else if (git(['merge-base', '--is-ancestor', found.headSha, tip]).status === 0) add('Copia en GitLab', 'ok', `${target} tiene la última publicación`)
+        else add('Copia en GitLab', 'missing', `${target} va por ${tip.slice(0, 7)} y le falta lo publicado (${found.headSha.slice(0, 7)}): mira el paso de la copia en Actions`)
       }
     }
   }

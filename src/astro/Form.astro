@@ -120,6 +120,8 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
 </script>
 <style is:global>
   @layer base {
+    /* `showIf` hides with `hidden`, which any `display` of the site would undo. */
+    .sform [hidden] { display: none !important; }
     :where(.sform__consent--link) { display: flex; align-items: baseline; gap: 0.5em; }
     :where(.sform__consent--link > input) { flex: none; margin: 0; }
     :where(.sform__consent--link > span) { min-width: 0; }

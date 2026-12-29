@@ -93,13 +93,15 @@ describe('solea upgrade', () => {
     const css = (version: string) => version === '0.15.0' ? 'p{margin:0}' : 'p{}'
     const alone = site({ css, sheet: 'panel' })
     assert.deepEqual(upgrade(alone.root, { exec: alone.exec }).changed, [])
-    const rules = site({ guide: '' })
-    assert.deepEqual(upgrade(rules.root, { exec: (command, args) => {
-      const done = rules.exec(command, args)
-      const newer = rules.read('node_modules/sansolea/package.json').includes('0.15.0')
-      if (args[0] === 'build') put(rules.root, { [`${dirname(PAGE)}/_redirects`]: `/a /a/ 301\n${newer ? '/admin/login /admin/login/ 301\n' : ''}/b /b/ 301\n` })
-      return done
-    } }).changed, [])
+    for (const [added, changed] of [['/admin/login /admin/login/ 301', []], ['/admin-soporte /ayuda/ 301', ['/_redirects']], ['/admin/login /otra/ 301', ['/_redirects']]] as const) {
+      const rules = site({ guide: '' })
+      assert.deepEqual(upgrade(rules.root, { exec: (command, args) => {
+        const done = rules.exec(command, args)
+        const newer = rules.read('node_modules/sansolea/package.json').includes('0.15.0')
+        if (args[0] === 'build') put(rules.root, { [`${dirname(PAGE)}/_redirects`]: `/a /a/ 301\n${newer ? `${added}\n` : ''}/b /b/ 301\n` })
+        return done
+      } }).changed, changed)
+    }
     const used = site({ css, sheet: 'panel', html: version => `<link href="/_astro/panel.${version === '0.15.0' ? 'Zz_9-aBc' : 'Ab1_cdEf'}.css">` })
     assert.deepEqual(upgrade(used.root, { exec: used.exec }).changed, ['/_astro/panel.css'])
   })

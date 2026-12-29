@@ -8,7 +8,7 @@ Lo que tiene que cumplir una web antes de dársela al cliente, y después de cad
 pnpm exec solea doctor
 ```
 
-Solo lee. `✓` está bien, `✗` falta y dice cómo se arregla, `?` no se ha podido mirar desde aquí. Termina con error si falta algo. Con `CLOUDFLARE_API_TOKEN` mira además la D1 (personas, cuentas de correo, avisos atascados); con `gh` autenticado, la copia y la última publicación.
+Solo lee. `✓` está bien, `✗` falta y dice cómo se arregla, `?` no se ha podido mirar desde aquí. Termina con error si falta algo. Con `CLOUDFLARE_API_TOKEN` mira además la D1 (personas, cuentas de correo, avisos atascados); con `gh` autenticado, la última publicación, y con acceso a GitLab, la copia.
 
 | Punto | Está bien si |
 |---|---|
@@ -16,11 +16,11 @@ Solo lee. `✓` está bien, `✗` falta y dice cómo se arregla, `?` no se ha po
 | Logo del panel | Icono propio que se distingue sobre claro y oscuro |
 | Ayuda | Dice a quién escribir (`panel.contact`) |
 | Acceso | Alguien puede entrar en `/admin/` y no usa la dirección antigua |
-| Correo | Hay remitente, ya ha salido algún aviso, no queda ninguno atascado y el último recurso no es la cuenta compartida de Gmail |
+| Correo | Hay remitente, ha salido algún aviso desde el último cambio de cuentas, no queda ninguno atascado y el último recurso no es la cuenta compartida de Gmail |
 | Avisos de publicación | Los fallos técnicos van a mantenimiento, no al cliente |
 | Medios | El panel limita el tamaño y ningún archivo pesa demasiado |
 | Guía para agentes | `AGENTS.md` lleva a las guías del motor y `CLAUDE.md` a `AGENTS.md` |
-| Copia en GitLab y última publicación | La última salió bien y se copió |
+| Copia en GitLab y última publicación | La última salió bien y GitLab tiene ese commit |
 | Dominio, portada y panel | `site` es el dominio definitivo y responde |
 
 Un punto que no va con esa web (una copia que el cliente no quiere, un ensayo sin dominio) se deja en `✗` y se anota el motivo en `AGENTS.md`.

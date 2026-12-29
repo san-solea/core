@@ -63,8 +63,8 @@ export function snapshot (root: string): Map<string, string> {
       else if (/\.(html|xml|txt|css)$|^\/_(headers|redirects)$/.test(path)) {
         // Two style sheets can share the name once the hash is gone.
         const name = normal(path).replace(/index\.html$/, '')
-        // The pages of the panel have their own rules for the final slash.
-        const text = path === '/_redirects' ? readFileSync(full, 'utf8').replace(/^\/admin\b.*\n?/gm, '') : normal(readFileSync(full, 'utf8'))
+        // The build adds the pages of the panel to the rules for the final slash. Only those: an own rule counts.
+        const text = path === '/_redirects' ? readFileSync(full, 'utf8').replace(/^(\/admin(?:\/\S*)?) \1\/ 301\n?/gm, '') : normal(readFileSync(full, 'utf8'))
         files.set(name, [files.get(name), text].filter(text => text !== undefined).sort().join('\n'))
       }
     }

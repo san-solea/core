@@ -75,9 +75,13 @@ jobs:
             git push --mirror "git@gitlab.com:${GITLAB_REPO}.git"
 
       # Lo que `solea deploy` no puede contar por sí mismo: la instalación, el espejo y la copia.
+      # Si la instalación ha fallado, el motor se instala aparte, en un paso que no ve ninguna clave.
+      - if: ${{ !cancelled() && job.status == 'failure' }}
+        continue-on-error: true
+        run: node_modules/.bin/solea --help > /dev/null 2>&1 || pnpm add --dir "$RUNNER_TEMP/solea" --ignore-scripts "sansolea@$(jq -r '.dependencies.sansolea' package.json)"
       - if: ${{ !cancelled() && (job.status == 'failure' || steps.mirror.outcome == 'failure' || steps.copy.outcome == 'failure') }}
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           STAGE: ${{ job.status == 'failure' && 'workflow' || steps.mirror.outcome == 'failure' && 'mirror' || 'copy' }}
-        run: pnpm exec solea report "$STAGE" || pnpm --package="sansolea@$(jq -r '.dependencies.sansolea' package.json)" dlx solea report "$STAGE"
+        run: node_modules/.bin/solea report "$STAGE" || "$RUNNER_TEMP/solea/node_modules/.bin/solea" report "$STAGE"
