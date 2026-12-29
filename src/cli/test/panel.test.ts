@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
+import { Script } from 'node:vm'
 import type { TestContext } from 'node:test'
 import { accessOf } from '../../astro/cms-paths.ts'
 import sansolea from '../../astro/integration.ts'
@@ -89,4 +90,9 @@ test('without collections /admin/ is the menu of the panels and nothing can be w
   const broken = project(t, { 'public/admin/config.yml': 'collections: [' })
   assert.equal(entrypoint(broken), 'sansolea/astro/admin/index.astro')
   assert.equal(accessOf(broken), null)
+})
+
+// A repeated name leaves the whole panel blank, and nothing else here runs these files.
+test('the scripts of the panels parse', () => {
+  for (const name of ['forms-panel.js', 'mail-panel.js']) new Script(readFileSync(join(import.meta.dirname, '../../astro/admin', name), 'utf8'))
 })

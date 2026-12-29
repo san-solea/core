@@ -372,7 +372,7 @@ const spamText = code => {
 // Google down, slow or limiting: one text for all its codes.
 const reasonText = code => code ? (REASONS[code] || (/^(drive|gmail)_.*(unreachable|retry_\d+)$/.test(code) ? REASONS.google_down : code)) : ''
 const dateText = time => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(time))
-const dayText = time => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(time))
+const longDay = time => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(time))
 const shortDate = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const dayText = day => new Intl.DateTimeFormat(lang, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
 const sizeText = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1048576).toFixed(1)} MB`
@@ -664,7 +664,7 @@ function banners () {
   if (summary.siteMismatch) list.push(h('div', { class: 'alert alert-error', role: 'alert' }, T.siteMismatch(summary.siteMismatch)))
   if (summary.provider === 'hold') list.push(h('div', { class: 'alert alert-info', role: 'status' }, T.holdBanner))
   if (summary.attention) list.push(h('div', { class: 'alert alert-warning', role: 'status' }, T.attentionBanner(summary.attention)))
-  if (summary.copies?.pending) list.push(h('div', { class: 'alert alert-warning', role: 'status' }, T.copyBanner(summary.copies.pending, dayText(summary.copies.until))))
+  if (summary.copies?.pending) list.push(h('div', { class: 'alert alert-warning', role: 'status' }, T.copyBanner(summary.copies.pending, longDay(summary.copies.until))))
   if (summary.unconfigured) {
     list.push(h('div', { class: 'alert alert-warning alert-dismissible', role: 'status' }, h('span', {}, T.unconfiguredBanner(summary.unconfigured)),
       limited() ? null : h('a', { class: 'button primary', href: '/admin/mail/' }, T.openMail)))
@@ -1005,7 +1005,7 @@ const copyChip = code => h('span', { class: `chip chip-${code === 'lost' ? 'fail
 
 // Files that Drive did not take when they arrived.
 function copyCard (id, copy) {
-  const until = dayText(copy.until)
+  const until = longDay(copy.until)
   const text = { pending: () => T.copyPending(until, dateText(copy.nextAt)), leased: () => T.copyLeased, lost: () => T.copyLost, closed: () => T.copyClosed(until) }[copy.state]()
   const open = copy.state === 'pending' || (copy.state === 'closed' && copy.until > Date.now())
   return h('div', { class: 'card' },
