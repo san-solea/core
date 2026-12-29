@@ -167,10 +167,12 @@ async function deliver ({ env, db, kv, providers, now, job, token, deadline, lat
 export async function dispatch ({ env, db, kv, providers, now = Date.now, submissionId, limit = 2, deadline }: DispatchRequest) {
   await recoverExpiredLeases(db, now())
   if (!submissionId) await expireCopies(db, now())
+  // Then the notices leave their own copy for later instead of taking its turn, and few go out:
+  // the copy needs most of the subrequests.
+  const later = !submissionId && await copyOverdue(db, now())
+  if (later) limit = Math.min(limit, 2)
   const ids = await dueJobs(db, now(), { submissionId, limit })
   let processed = 0
-  // Then the notices leave their own copy for later instead of taking its turn.
-  const later = !submissionId && await copyOverdue(db, now())
   for (const id of ids) {
     const token = crypto.randomUUID()
     const job = await claimJob(db, id, token, now())

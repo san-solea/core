@@ -320,7 +320,7 @@ const REASONS = {
     google_down: 'Google no respondió',
     drive_cut: 'La copia se cortó a medias',
     drive_reservation_lost: 'La copia se cortó a medias',
-    copy_not_waiting: 'La copia ya no está pendiente. Actualiza la página.',
+    copy_not_waiting: 'La copia ya no está pendiente o se está haciendo ahora. Actualiza la página en un par de minutos.',
     mail_unconfigured: 'Espera a que haya una cuenta de correo (página «Correo»)',
     mail_account_missing: 'La cuenta de correo elegida ya no existe',
     brevo_rejected_400: 'Brevo rechazó el aviso. Puedes reintentar con la configuración actual.',
@@ -353,7 +353,7 @@ const REASONS = {
     google_down: 'Google did not answer',
     drive_cut: 'The copy was cut halfway',
     drive_reservation_lost: 'The copy was cut halfway',
-    copy_not_waiting: 'The copy is no longer waiting. Refresh the page.',
+    copy_not_waiting: 'The copy is no longer waiting or is under way. Refresh the page in a couple of minutes.',
     mail_unconfigured: 'Waiting for a mail account (Mail page)',
     mail_account_missing: 'The chosen mail account no longer exists',
     brevo_rejected_400: 'Brevo rejected this notice. You can retry with the current settings.',
@@ -1022,7 +1022,7 @@ function copyCard (id, copy) {
     copy.reason && copy.state !== 'closed' ? h('p', { class: 'muted small' }, reasonText(copy.reason)) : null,
     h('div', { class: 'actions' },
       open ? h('button', { type: 'button', class: 'button primary', disabled: state.busy || state.summary.provider === 'hold', onclick: () => act(`submissions/${id}/copy/retry`, { notice: T.releaseRequested }) }, T.copyRetry) : null,
-      open && copy.other ? h('button', { type: 'button', class: 'button', disabled: state.busy || state.summary.provider === 'hold', onclick: () => confirm(T.copyOtherConfirm(copy.other)) && act(`submissions/${id}/copy/retry`, { notice: T.releaseRequested, body: { account: copy.other } }) }, T.copyOther(copy.other)) : null,
+      open && copy.other && !limited() ? h('button', { type: 'button', class: 'button', disabled: state.busy || state.summary.provider === 'hold', onclick: () => confirm(T.copyOtherConfirm(copy.other)) && act(`submissions/${id}/copy/retry`, { notice: T.releaseRequested, body: { account: copy.other } }) }, T.copyOther(copy.other)) : null,
       limited() || copy.state === 'closed' ? null : h('button', { type: 'button', class: 'button', disabled: state.busy, onclick: () => (copy.state === 'lost' || confirm(T.copyCloseConfirm)) && act(`submissions/${id}/copy/close`) }, copy.state === 'lost' ? T.copyDismiss : T.copyClose)))
 }
 

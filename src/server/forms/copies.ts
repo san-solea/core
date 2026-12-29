@@ -218,7 +218,7 @@ export async function retryByHand (context: CopyContext, submissionId: string, {
   const time = context.now()
   const row = await context.db.prepare(
     `UPDATE forms_drive_copies SET state = 'leased', lease_token = ?1, lease_until = ?2, attempts = attempts + 1, updated_at = ?3
-     WHERE submission_id = ?4 AND state IN ('pending', 'closed') AND expires_at > ?5 RETURNING submission_id, authority, attempts`
+     WHERE submission_id = ?4 AND state IN ('pending', 'closed') AND IFNULL(lease_until, 0) < ?3 AND expires_at > ?5 RETURNING submission_id, authority, attempts`
   ).bind(token, time + LEASE_MS, time, submissionId, gone(time)).first<ClaimedCopy>()
   return row && { work: attempt(context, row, token, timeoutMs, account) }
 }
@@ -233,8 +233,9 @@ export async function expireCopies (db: D1Database, now: number) {
 }
 
 // A person already has the files (or accepts losing them): no more tries or warnings. Deletes nothing.
+// `lease_until` stays: a try under way may still write until then, so another one has to wait.
 export async function closeCopy (db: D1Database, submissionId: string, now: number): Promise<boolean> {
-  const result = await db.prepare("UPDATE forms_drive_copies SET state = 'closed', lease_token = NULL, lease_until = NULL, updated_at = ? WHERE submission_id = ? AND state <> 'closed'").bind(now, submissionId).run()
+  const result = await db.prepare("UPDATE forms_drive_copies SET state = 'closed', lease_token = NULL, updated_at = ? WHERE submission_id = ? AND state <> 'closed'").bind(now, submissionId).run()
   return result.meta.changes === 1
 }
 
@@ -254,7 +255,7 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
   if (!rows.length) return 0
   // The mail account of the site or, without one that works, the one that the form had chosen.
   const general = await providers.resolve(env, 'forms.owner').catch(() => null)
-  const groups = Map.groupBy(rows, row => `${row.recipients} ${row.ref}`)
+  const groups = Map.groupBy(rows, row => general ? row.recipients : `${row.recipients} ${row.ref}`)
   let sent = 0
   let mails = 0
   for (const group of groups.values()) {
@@ -262,8 +263,11 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
     const { recipients, ref } = group[0]!
     const own = ref && ref !== general?.ref ? await providers.authority(env, ref).catch(() => null) : null
     const senders = [general, own].filter(authority => authority !== null)
-    // Nobody to send it: the panel still says it, and the next pass looks again.
-    if (!senders.length) continue
+    // Nobody to send it: the panel still says it. Later again, without taking the turn of others.
+    if (!senders.length) {
+      await db.prepare('UPDATE forms_drive_copies SET warn_at = ? WHERE submission_id IN (SELECT value FROM json_each(?))').bind(time + WARN_RETRY_MS, JSON.stringify(group.map(row => row.id))).run()
+      continue
+    }
     const claimed = (await db.prepare(`UPDATE forms_drive_copies SET warned = ${stage} WHERE submission_id IN (SELECT value FROM json_each(?)) AND ${due} RETURNING submission_id AS id, expires_at, warned`)
       .bind(JSON.stringify(group.map(row => row.id))).all<{ id: string, expires_at: number, warned: number }>()).results
     if (!claimed.length) continue

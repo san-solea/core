@@ -267,6 +267,18 @@ describe('which account receives old files', () => {
     assert.equal(inDrive()[0]!.owner, credentials.second.account)
   })
 
+  test('while a try is still under way, closing does not let another one in', async () => {
+    google.state.uploadMode = 'down'
+    const id = await send()
+    await bindings.db.prepare("UPDATE forms_drive_copies SET state = 'leased', lease_token = 'x', lease_until = ?").bind(clock + 90000).run()
+    google.state.uploadMode = 'ok'
+    assert.equal((await call(`submissions/${id}/copy/close`, 'POST')).status, 200)
+    assert.equal((await call(`submissions/${id}/copy/retry`, 'POST')).status, 409)
+    clock += 91000
+    assert.equal((await call(`submissions/${id}/copy/retry`, 'POST')).status, 200)
+    assert.equal(await copy(id), null)
+  })
+
   test('a cut after changing the account goes on with the new one', async () => {
     await driveRoute('second')
     google.state.uploadMode = 'down'
