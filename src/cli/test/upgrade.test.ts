@@ -75,6 +75,20 @@ describe('solea upgrade', () => {
     assert.deepEqual(upgrade(root, { exec }).changed, ['/_astro/index.css'])
   })
 
+  it('tells apart a change that is only in the scripts, and does not claim to be back when it is not', () => {
+    const { root, exec } = site({ guide: '' })
+    const withScript: typeof exec = (command, args) => {
+      const done = exec(command, args)
+      if (args[0] === 'build') put(root, { [`${dirname(PAGE)}/_astro/form.Ab1_cdEf.js`]: `motor ${JSON.parse(readFileSync(join(root, 'node_modules/sansolea/package.json'), 'utf8')).version}` })
+      return done
+    }
+    const result = upgrade(root, { exec: withScript })
+    assert.deepEqual([result.changed, result.scripts, result.automatic], [[], true, true])
+    assert.match(explainUpgrade(result), /Cambia el JavaScript/)
+    const broken = site({ breaks: true })
+    assert.throws(() => upgrade(broken.root, { exec: (command, args) => args.join(' ') === 'install --frozen-lockfile' ? { status: 1, output: 'sin red' } : broken.exec(command, args) }), /no se ha podido reinstalar/)
+  })
+
   it('ignores the styles of the panel unless a page of the site uses them', () => {
     const css = (version: string) => version === '0.15.0' ? 'p{margin:0}' : 'p{}'
     const alone = site({ css, sheet: 'panel' })

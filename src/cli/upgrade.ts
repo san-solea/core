@@ -20,6 +20,8 @@ export interface UpgradeResult {
   state: 'current' | 'held' | 'ready' | 'failed'
   // What a visitor or a search engine would notice: published pages and files that differ.
   changed: string[]
+  // The engine's scripts differ: only a browser tells whether they work.
+  scripts: boolean
   // Managed files the site has made its own: they stay as they are.
   kept: string[]
   // Notes of docs/migracion.md between both versions.
@@ -73,6 +75,13 @@ export function snapshot (root: string): Map<string, string> {
   return files
 }
 
+// Their text says nothing about whether they still work: that takes a browser.
+function scripts (root: string): Map<string, string> {
+  const dir = join(root, ASSETS, '_astro')
+  const texts = existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith('.js')).map(name => normal(readFileSync(join(dir, name), 'utf8')).replace(/([\w-]+)\.[\w-]{8}\.js/g, '$1.js')) : []
+  return new Map(texts.map(text => [text, '']))
+}
+
 export const differences = (before: Map<string, string>, after: Map<string, string>): string[] =>
   [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path)).sort()
 
@@ -108,7 +117,7 @@ export function upgrade (root: string, { to, exec = command }: UpgradeOptions = 
   const local = to?.startsWith('file:')
   const target = local ? '' : to ?? must('pnpm', ['view', PACKAGE, 'version']).trim()
   if (!local && !/^\d+\.\d+\.\d+$/.test(target)) throw new CliError(`versión no válida: ${target}`)
-  const result: UpgradeResult = { from, to: target, state: 'current', changed: [], kept: [], steps: [], automatic: false }
+  const result: UpgradeResult = { from, to: target, state: 'current', changed: [], scripts: false, kept: [], steps: [], automatic: false }
   if (pkg.solea?.upgrade === false) return { ...result, state: 'held', reason: 'package.json tiene "solea": { "upgrade": false }' }
   if (!local && compareVersions(target, from) <= 0) return result
 
@@ -119,11 +128,13 @@ export function upgrade (root: string, { to, exec = command }: UpgradeOptions = 
   const original = new Map(TOUCHED.map(file => [file, text(join(root, file))]))
   const restore = () => {
     for (const [file, content] of original) if (content) writeFileSync(join(root, file), content)
-    exec('pnpm', ['install', '--frozen-lockfile'], root)
+    const { status } = exec('pnpm', ['install', '--frozen-lockfile'], root)
+    if (status !== 0 || versionOf(root) !== from) throw new CliError(`los archivos vuelven a la ${from}, pero no se ha podido reinstalar. Ejecuta: pnpm install --frozen-lockfile`)
   }
 
   must('pnpm', ['build'])
   const before = snapshot(root)
+  const scriptsBefore = scripts(root)
   if (!before.size) throw new CliError(`la compilación no ha dejado páginas en ${ASSETS}`)
   try {
     const source = original.get('package.json')!
@@ -139,6 +150,7 @@ export function upgrade (root: string, { to, exec = command }: UpgradeOptions = 
   }
   result.kept = result.kept.filter(file => text(join(root, file)) !== text(template(file)))
   result.changed = differences(before, snapshot(root))
+  result.scripts = differences(scriptsBefore, scripts(root)).length > 0
   result.steps = migrationSteps(text(join(installed(root), 'docs', 'migracion.md')), from, result.to)
   result.state = 'ready'
   result.automatic = !result.changed.length && !result.kept.length && !result.steps.some(step => step.byHand)
@@ -152,7 +164,8 @@ export function explainUpgrade (result: UpgradeResult): string {
   if (state === 'failed') return `La web no compila con la ${to}. Sigue en la ${from}, sin cambios.\n\n${reason}`
   const lines = [`Motor ${from} → ${to}: compila. Nada confirmado ni publicado.`]
   if (changed.length) lines.push('', `Cambia lo que se publica en ${changed.length} ${changed.length === 1 ? 'dirección' : 'direcciones'}. Míralas antes de publicar (pnpm preview):`, ...changed.slice(0, 20).map(path => `  ${path}`), ...(changed.length > 20 ? [`  … y ${changed.length - 20} más`] : []))
-  else lines.push('El HTML publicado no cambia.')
+  else lines.push('Las páginas y los estilos publicados no cambian.')
+  if (result.scripts) lines.push('Cambia el JavaScript del motor: prueba formularios, menús y panel en pnpm preview.')
   if (kept.length) lines.push('', `Archivos propios que no se han tocado; compáralos con node_modules/${PACKAGE}/template/:`, ...kept.map(file => `  ${file}`))
   if (steps.length) lines.push('', `Novedades (node_modules/${PACKAGE}/docs/migracion.md):`, ...steps.map(step => `  ${step.version}${step.byHand ? ' · A MANO' : ''}: ${step.text}`))
   lines.push('', 'Si está bien: git add -A && git commit. Para deshacer: git checkout -- . && pnpm install')

@@ -26,8 +26,6 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,6 +43,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Tipos, compilación (con auditoría SEO), migraciones D1 y despliegue.
       - run: pnpm exec solea deploy --message "${{ github.sha }}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       # Desde aquí la web ya está publicada: un fallo no puede marcar el trabajo como fallido, porque
       # el CMS diría que la web no se ha publicado. De avisar se encarga el último paso.
       # Espejo de Netlify (si provision.json tiene `netlify`): lo ya compilado, /api/* al Worker.
@@ -52,6 +52,7 @@ jobs:
         continue-on-error: true
         run: pnpm exec solea mirror
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
 
       # Copia del repositorio en GitLab, también si la publicación falla, si el repositorio tiene
@@ -77,5 +78,6 @@ jobs:
       - if: ${{ !cancelled() && (job.status == 'failure' || steps.mirror.outcome == 'failure' || steps.copy.outcome == 'failure') }}
         continue-on-error: true
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           STAGE: ${{ job.status == 'failure' && 'workflow' || steps.mirror.outcome == 'failure' && 'mirror' || 'copy' }}
         run: pnpm exec solea report "$STAGE" || pnpm --package="sansolea@$(jq -r '.dependencies.sansolea' package.json)" dlx solea report "$STAGE"

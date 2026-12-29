@@ -16,11 +16,11 @@ Solo lee. `✓` está bien, `✗` falta y dice cómo se arregla, `?` no se ha po
 | Logo del panel | Icono propio que se distingue sobre claro y oscuro |
 | Ayuda | Dice a quién escribir (`panel.contact`) |
 | Acceso | Alguien puede entrar en `/admin/` y no usa la dirección antigua |
-| Correo | Hay remitente, no quedan avisos sin salir y el último recurso no es la cuenta compartida de Gmail |
+| Correo | Hay remitente, ya ha salido algún aviso, no queda ninguno atascado y el último recurso no es la cuenta compartida de Gmail |
 | Avisos de publicación | Los fallos técnicos van a mantenimiento, no al cliente |
 | Medios | El panel limita el tamaño y ningún archivo pesa demasiado |
 | Guía para agentes | `AGENTS.md` lleva a las guías del motor y `CLAUDE.md` a `AGENTS.md` |
-| Copia en GitLab y última publicación | Cada publicación se copia y la última salió bien |
+| Copia en GitLab y última publicación | La última salió bien y se copió |
 | Dominio, portada y panel | `site` es el dominio definitivo y responde |
 
 Un punto que no va con esa web (una copia que el cliente no quiere, un ensayo sin dominio) se deja en `✗` y se anota el motivo en `AGENTS.md`.

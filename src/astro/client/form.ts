@@ -29,7 +29,9 @@ const active = (control: Control) => !control.disabled && !control.closest('[hid
 function hasValue (form: HTMLFormElement, name: string, value?: string): boolean {
   return [...form.elements].some(element => {
     const control = element as Control
-    if (control.name !== name || !active(control) || (value !== undefined && control.value !== value)) return false
+    if (control.name !== name || !active(control)) return false
+    if (value !== undefined && control instanceof HTMLSelectElement) return [...control.selectedOptions].some(option => option.value === value)
+    if (value !== undefined && control.value !== value) return false
     if (control instanceof HTMLInputElement) {
       if (control.type === 'radio' || control.type === 'checkbox') return control.checked
       if (control.type === 'file') return Boolean(filesOf.get(control)?.length)

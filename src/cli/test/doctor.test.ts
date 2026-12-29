@@ -11,12 +11,13 @@ import { PACKAGE_VERSION, readProject } from '../project.ts'
 const temp = mkdtempSync(join(tmpdir(), 'solea-doctor-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
 
-const run = JSON.stringify([{ status: 'completed', conclusion: 'success', createdAt: '2026-12-28T10:00:00Z' }])
+const run = JSON.stringify([{ databaseId: 7, status: 'completed', conclusion: 'success', createdAt: '2026-12-28T10:00:00Z' }])
+const jobs = (reported: string) => JSON.stringify({ jobs: [{ steps: [{ name: 'Run dir=$(mktemp -d)', conclusion: 'success' }, { name: 'Run pnpm exec solea report "$STAGE" || pnpm', conclusion: reported }] }] })
 const network: DoctorOptions = {
   env: {},
   latest: async () => PACKAGE_VERSION,
   fetch: async () => new Response('', { status: 200 }),
-  gh: args => ({ status: 0, stdout: args[0] === 'variable' ? '[{"name":"GITLAB_REPO","value":"grupo/web"}]' : run })
+  gh: args => ({ status: 0, stdout: args[0] === 'variable' ? '[{"name":"GITLAB_REPO","value":"grupo/web"}]' : args[1] === 'view' ? jobs('skipped') : run })
 }
 const state = (checks: Check[], name: string) => checks.filter(check => check.name === name).map(check => check.state)
 
@@ -41,9 +42,21 @@ describe('solea doctor', () => {
     writeFileSync(join(root, 'public/favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#b45309"/></svg>')
     edit('src/forms.ts', text => text.replace('  forms: [', "  access: true,\n  panel: { contact: 'ayuda@example.com' },\n  publish: { maintenance: ['web@example.com'] },\n  forms: ["))
     const counts: Record<string, number> = { admin_people: 2, mail_accounts: 1, forms_jobs: 0 }
-    const checks = await doctor(readProject(root), { ...network, query: async sql => [{ n: counts[/FROM (\w+)/.exec(sql)![1]!]! }] })
+    const checks = await doctor(readProject(root), { ...network, query: async sql => [{ n: sql.includes("= 'sent'") ? 5 : counts[/FROM (\w+)/.exec(sql)![1]!]! }] })
     assert.deepEqual(checks.filter(check => check.state !== 'ok'), [])
     assert.match(explainDoctor(checks), /Lista para entregar\.$/)
+  })
+
+  it('does not take for good a copy that failed, a sender that is off or limits in a comment', async () => {
+    const { root, edit } = site('dudosa')
+    edit('cloudflare.config.ts', text => text.replace('ASSETS:', "FORMS_PROVIDER: bindings.text('hold'),\n      ASSETS:"))
+    edit('public/admin/config.yml', text => text.replace(/^media_libraries:[\s\S]+?(?=^\S)/m, block => block.replace(/^/gm, '# ')))
+    const gh = (reported: string): DoctorOptions['gh'] => args => ({ status: 0, stdout: args[1] === 'view' ? jobs(reported) : network.gh!(args).stdout })
+    const failed = await doctor(readProject(root), { ...network, gh: gh('success'), query: async () => [{ n: 0 }] })
+    for (const name of ['Copia en GitLab', 'Medios']) assert.deepEqual(state(failed, name), ['missing'], name)
+    assert.ok(failed.some(check => check.name === 'Correo' && check.state === 'missing' && check.text.includes('hold')))
+    const unread = await doctor(readProject(root), { ...network, gh: args => args[1] === 'view' ? { status: 1, stdout: '' } : network.gh!(args) })
+    assert.deepEqual(state(unread, 'Copia en GitLab'), ['unknown'])
   })
 
   it('sees an old engine, the old way in, the shared Gmail, stuck mail and a failed publication', async () => {
