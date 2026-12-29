@@ -256,7 +256,7 @@ before(async () => { bindings = await createBindings() })
 after(async () => { await bindings.dispose() })
 clock = 1_900_000_000_000
 beforeEach(async () => {
-  for (const table of ['forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_rate', 'forms_grants', 'mail_accounts', 'mail_routes']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
+  for (const table of ['forms_drive_copies', 'forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_rate', 'forms_grants', 'mail_accounts', 'mail_routes']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
   google = createFakeGoogle()
   providers = createFakeProviders()
   providers.state.brevoKey = BREVO_KEY
@@ -619,6 +619,26 @@ describe('files', () => {
     assert.deepEqual([job.state, job.authority.files!.mode, (job.authority.files as DriveFilePlan).drive!.ref], ['sent', 'drive', 'main'])
     assert.ok(google.state.driveCalls.some(call => call.startsWith('PATCH /upload/drive')))
     assert.match(providers.state.brevo[0].htmlContent, /drive\.google\.com/)
+  })
+
+  test('a Drive account that is gone when the form arrives gets the files when it is back', async () => {
+    await call('accounts', { method: 'POST', json: brevoAccount() })
+    await call('routes', { method: 'POST', json: { routes: { 'forms.owner': 'brevo', drive: 'second' } } })
+    const all = env.FORMS_GMAIL_CREDENTIALS!
+    const { second, ...rest } = JSON.parse(all)
+    assert.ok(second)
+    env.FORMS_GMAIL_CREDENTIALS = JSON.stringify(rest)
+    const id = await send([['Nombre', 'Ana'], ['CV', big(1.5 * 1024 * 1024), 'cv.pdf']], { page: '/es/empleo/', form: 'form-cv' })
+    assert.equal((await owner(id)).state, 'sent')
+    assert.match(providers.state.brevo[0].textContent, /example\.test\/admin\/#\/pages\/forms/)
+    const copy = () => bindings.db.prepare('SELECT last_error FROM forms_drive_copies WHERE submission_id = ?').bind(id).first<{ last_error: string }>()
+    assert.equal((await copy())!.last_error, 'drive_account_unavailable')
+    env.FORMS_GMAIL_CREDENTIALS = all
+    clock += 6 * 60000
+    await dispatchNow()
+    assert.equal(await copy(), null)
+    assert.equal([...google.state.drive.values()].find(file => !file.folder)!.owner, 'other@example.test')
+    assert.equal(providers.state.brevo.length, 1)
   })
 
   test('an explicit Drive account keeps a copy of a small file still attached by Brevo', async () => {

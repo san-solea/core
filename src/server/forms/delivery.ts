@@ -90,7 +90,9 @@ export async function filesPlan ({ env, mailer, authority, files, manifest, spec
   if (driveEnabled(env)) {
     // Hold: nothing is sent; keep the historical plan.
     if (authority.provider === 'hold') return { ...base, mode: small ? 'inline' : 'drive' }
-    const drive = await mailer.driveAuthority(env, authority, routes)
+    // An account chosen for Drive that cannot be used now still gets the files when it is back.
+    const drive = await mailer.driveAuthority(env, authority, routes) ||
+      (routes[DRIVE_KIND] ? { provider: 'gmail', ref: routes[DRIVE_KIND], account: '', fingerprint: '' } : null)
     if (drive) return {
       ...base, mode: small ? 'inline' : 'drive',
       ...(small ? { archive: true } : {}),

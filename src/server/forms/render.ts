@@ -78,21 +78,43 @@ function footerOf (submission: RenderSubmission, authority: OwnerContent) {
   return { url, label, id: submission.id }
 }
 
+export const panelUrl = (site: string) => `https://${site}/admin/#/pages/forms`
+// Unambiguous in every language.
+const day = (time: number) => new Date(time).toISOString().slice(0, 10)
+
 // `links` (Map index → Drive URL) replaces inline attachments for large files.
+// `pending`: Drive failed; those without a link are in the panel until then.
 // `panel`: files too large to attach without Drive stay in the site's panel.
 // `authority.lead` ({ html, text }, built and escaped by an enricher such as
 // commerce/quote-request.js) goes first; `leadHide` drops the fields it already shows.
-export function renderOwner ({ submission, authority, links = null, panel = false, missingFiles = false }: { submission: RenderSubmission, authority: OwnerContent, links?: Map<number, string | null> | null, panel?: boolean, missingFiles?: boolean }) {
-  if (panel) links = new Map(submission.files.map(file => [file.index, `https://${authority.site}/admin/#/pages/forms`]))
+export function renderOwner ({ submission, authority, links = null, panel = false, pending = null, missingFiles = false }: { submission: RenderSubmission, authority: OwnerContent, links?: Map<number, string | null> | null, panel?: boolean, pending?: { until: number } | null, missingFiles?: boolean }) {
+  const inPanel = panelUrl(authority.site)
+  if (panel) links = new Map(submission.files.map(file => [file.index, inPanel]))
+  else if (pending) links = new Map(submission.files.map(file => [file.index, links?.get(file.index) || inPanel]))
   const hidden = new Set(authority.lead ? authority.leadHide || [] : [])
   const list = rows(submission.fields.filter(([name]) => !hidden.has(name)), submission.files, links)
   const footer = footerOf(submission, authority)
   const lead = authority.lead || { html: '', text: '' }
-  const notice = missingFiles ? 'Los adjuntos originales que ya no están guardados no se incluyen en este reenvío. / Original attachments that are no longer stored are omitted from this resend.' : ''
+  const notice = pending
+    ? `No se han podido copiar todos los archivos a Google Drive. La web lo seguirá intentando sola. Mientras tanto están en el panel, en Formularios, hasta el ${day(pending.until)}: ${inPanel} / Some files could not be copied to Google Drive. The site will keep trying. Meanwhile they are in the panel, under Forms, until ${day(pending.until)}.`
+    : missingFiles ? 'Los adjuntos originales que ya no están guardados no se incluyen en este reenvío. / Original attachments that are no longer stored are omitted from this resend.' : ''
   return {
     subject: authority.subject,
     text: `${lead.text ? `${lead.text}\n\n` : ''}${textTable(list)}${notice ? `\n\n${notice}` : ''}\n\n--\n${footer.label}\n${footer.url}\n${footer.id}\n`,
     html: `${lead.html}${table(list)}${notice ? `<p>${notice}</p>` : ''}<p style="color:#777;font-size:12px"><a href="${escapeHtml(footer.url)}" style="color:#777">${escapeHtml(footer.label)}</a><br>${escapeHtml(footer.url)}<br>${escapeHtml(footer.id)}</p>`
+  }
+}
+
+// Files that Drive never took and are about to be deleted from the site.
+export function renderExpiry ({ site, count, until }: { site: string, count: number, until: number }) {
+  const url = panelUrl(site)
+  const es = `${count === 1 ? 'Un envío' : `${count} envíos`} de los formularios de ${site} ${count === 1 ? 'tiene' : 'tienen'} archivos que no se han podido copiar a Google Drive. La web los borrará a partir del ${day(until)}.`
+  const steps = ['Entra en el panel, en Formularios, y abre la pestaña Atención.', 'Descarga los archivos de cada envío, o vuelve a conectar la cuenta de Google y pulsa «Reintentar la copia».']
+  const en = `${count === 1 ? 'One form submission' : `${count} form submissions`} of ${site} ${count === 1 ? 'has' : 'have'} files that could not be copied to Google Drive. The site will delete them from ${day(until)}. Download them from the panel (Forms, Attention) or reconnect the Google account.`
+  return {
+    subject: `Descarga estos archivos antes del ${day(until)} · ${site}`,
+    text: `${es}\n\n${steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\n${url}\n\n--\n${en}\n`,
+    html: `<p>${escapeHtml(es)}</p><ol>${steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol><p><a href="${escapeHtml(url)}">Abrir Formularios</a></p><hr><p>${escapeHtml(en)}</p>`
   }
 }
 

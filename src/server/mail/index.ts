@@ -37,13 +37,8 @@ export function promote (authority: Authority, failure?: unknown): Authority | n
   return { ...content, ...next, ...(rest.length ? { fallbacks: rest } : {}), failover }
 }
 
-const holdProvider: MailProvider & {
-  storeFiles: (...args: Parameters<ReturnType<typeof createGmailProvider>['storeFiles']>) => Promise<never>
-} = {
+const holdProvider: MailProvider = {
   name: 'hold',
-  async storeFiles () {
-    throw new DeliveryError('delivery_disabled', 'hold')
-  },
   async send () {
     throw new DeliveryError('delivery_disabled', 'hold')
   }

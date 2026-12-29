@@ -120,7 +120,7 @@ const jobState = async (id: string, channel = 'owner') => (await bindings.db.pre
 before(async () => { bindings = await createBindings() })
 after(async () => { await bindings.dispose() })
 beforeEach(async () => {
-  for (const table of ['forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_labels', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
+  for (const table of ['forms_drive_copies', 'forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_labels', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
   google = createFakeGoogle()
   github = { calls: [], down: false }
   clock += 3_600_000 // a new hour per test: the GitHub cache never leaks between tests

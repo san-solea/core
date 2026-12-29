@@ -48,6 +48,17 @@ const T = {
     download: 'Descargar',
     driveOpen: 'Abrir en Drive',
     drivePending: 'Drive: pendiente de subir',
+    copyTitle: 'Copia en Drive',
+    copyStates: { pending: 'Sin copiar', leased: 'Copiando', lost: 'Caducado', closed: 'Cerrada' },
+    copyPending: (until, next) => `Los archivos aún no están en Drive. La web lo vuelve a intentar sola (próximo intento: ${next}). Descárgalos aquí si los necesitas: se borran el ${until}.`,
+    copyLeased: 'La web está copiando los archivos a Drive.',
+    copyLost: 'Los archivos que no llegaron a Drive han caducado y ya no se pueden recuperar.',
+    copyClosed: until => `Ya no se intenta copiar a Drive. Los archivos siguen aquí hasta el ${until}.`,
+    copyRetry: 'Reintentar la copia',
+    copyClose: 'Ya tengo los archivos',
+    copyDismiss: 'Entendido',
+    copyCloseConfirm: 'La web dejará de intentar la copia en Drive y de avisarte. Comprueba antes que has descargado los archivos. ¿Seguir?',
+    copyBanner: (n, until) => `${n} ${n === 1 ? 'envío tiene' : 'envíos tienen'} archivos sin copiar a Drive. La web lo sigue intentando. ${n === 1 ? 'Se borran' : 'Los primeros se borran'} el ${until}.`,
     purged: 'Ya no está guardado en la web',
     signin: 'Entra en el panel para ver los formularios.',
     enter: 'Entrar',
@@ -174,6 +185,17 @@ const T = {
     download: 'Download',
     driveOpen: 'Open in Drive',
     drivePending: 'Drive: upload pending',
+    copyTitle: 'Copy in Drive',
+    copyStates: { pending: 'Not copied', leased: 'Copying', lost: 'Expired', closed: 'Closed' },
+    copyPending: (until, next) => `The files are not in Drive yet. The site tries again on its own (next try: ${next}). Download them here if you need them: they are deleted on ${until}.`,
+    copyLeased: 'The site is copying the files to Drive.',
+    copyLost: 'The files that did not reach Drive have expired and cannot be recovered.',
+    copyClosed: until => `The site no longer tries to copy them to Drive. The files stay here until ${until}.`,
+    copyRetry: 'Try the copy again',
+    copyClose: 'I have the files',
+    copyDismiss: 'Understood',
+    copyCloseConfirm: 'The site will stop trying to copy them to Drive and warning you. Make sure you have downloaded the files. Continue?',
+    copyBanner: (n, until) => `${n} ${n === 1 ? 'submission has' : 'submissions have'} files not copied to Drive. The site keeps trying. ${n === 1 ? 'They are deleted' : 'The first ones are deleted'} on ${until}.`,
     purged: 'No longer stored on the site',
     signin: 'Sign in to the panel to see the forms.',
     enter: 'Sign in',
@@ -287,6 +309,12 @@ const REASONS = {
     drive_scope_missing: 'La cuenta no tiene permiso de Drive',
     drive_storage_full: 'El Drive de la cuenta está lleno',
     drive_root_missing: 'La carpeta de Drive configurada no existe',
+    drive_file_trashed: 'El archivo está en la papelera de Drive',
+    drive_account_unavailable: 'La cuenta de Drive ya no está conectada',
+    drive_account_changed: 'Drive usa ahora otra cuenta. «Reintentar la copia» la manda a la nueva',
+    gmail_grant_invalid: 'Google ya no acepta el permiso: vuelve a conectar la cuenta',
+    google_down: 'Google no respondió',
+    copy_not_waiting: 'La copia ya no está pendiente. Actualiza la página.',
     mail_unconfigured: 'Espera a que haya una cuenta de correo (página «Correo»)',
     mail_account_missing: 'La cuenta de correo elegida ya no existe',
     brevo_rejected_400: 'Brevo rechazó el aviso. Puedes reintentar con la configuración actual.',
@@ -312,6 +340,12 @@ const REASONS = {
     drive_scope_missing: 'The account has no Drive permission',
     drive_storage_full: 'The Drive of the account is full',
     drive_root_missing: 'The configured Drive folder does not exist',
+    drive_file_trashed: 'The file is in the Drive trash',
+    drive_account_unavailable: 'The Drive account is no longer connected',
+    drive_account_changed: 'Drive uses another account now. “Try the copy again” sends it to the new one',
+    gmail_grant_invalid: 'Google no longer accepts the permission: connect the account again',
+    google_down: 'Google did not answer',
+    copy_not_waiting: 'The copy is no longer waiting. Refresh the page.',
     mail_unconfigured: 'Waiting for a mail account (Mail page)',
     mail_account_missing: 'The chosen mail account no longer exists',
     brevo_rejected_400: 'Brevo rejected this notice. You can retry with the current settings.',
@@ -335,8 +369,10 @@ const spamText = code => {
   const [name, detail] = code.split(/:(.*)/)
   return `${SPAM[name] || name}${detail ? ` (${detail.split('|').join(', ')})` : ''}`
 }
-const reasonText = code => code ? (REASONS[code] || code) : ''
+// Google down, slow or limiting: one text for all its codes.
+const reasonText = code => code ? (REASONS[code] || (/^(drive|gmail)_.*(unreachable|retry_\d+)$/.test(code) ? REASONS.google_down : code)) : ''
 const dateText = time => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(time))
+const dayText = time => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(time))
 const shortDate = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const dayText = day => new Intl.DateTimeFormat(lang, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
 const sizeText = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1048576).toFixed(1)} MB`
@@ -628,6 +664,7 @@ function banners () {
   if (summary.siteMismatch) list.push(h('div', { class: 'alert alert-error', role: 'alert' }, T.siteMismatch(summary.siteMismatch)))
   if (summary.provider === 'hold') list.push(h('div', { class: 'alert alert-info', role: 'status' }, T.holdBanner))
   if (summary.attention) list.push(h('div', { class: 'alert alert-warning', role: 'status' }, T.attentionBanner(summary.attention)))
+  if (summary.copies?.pending) list.push(h('div', { class: 'alert alert-warning', role: 'status' }, T.copyBanner(summary.copies.pending, dayText(summary.copies.until))))
   if (summary.unconfigured) {
     list.push(h('div', { class: 'alert alert-warning alert-dismissible', role: 'status' }, h('span', {}, T.unconfiguredBanner(summary.unconfigured)),
       limited() ? null : h('a', { class: 'button primary', href: '/admin/mail/' }, T.openMail)))
@@ -874,7 +911,7 @@ function cell (item, col) {
   if (col.id === 'files') return h('td', { class: 'col-files' }, item.files ? [icon(ICONS.clip), String(item.files)] : '—')
   if (col.id === 'state') {
     const owner = item.jobs.find(job => job.channel === 'owner') || item.jobs[0]
-    return h('td', { class: 'col-state' }, stateChip(itemState(item), owner?.reason))
+    return h('td', { class: 'col-state' }, stateChip(itemState(item), owner?.reason), item.copy && item.copy !== 'closed' ? [' ', copyChip(item.copy)] : null)
   }
   return h('td', { class: 'col-field' }, fieldValue(item, col.id.slice(2)) || '—')
 }
@@ -964,6 +1001,22 @@ function tablePane () {
         h('p', {}, T.retention(footer.retentionDays)))))
 }
 
+const copyChip = code => h('span', { class: `chip chip-${code === 'lost' ? 'failed' : code === 'closed' ? 'discarded' : 'held'}`, title: T.copyTitle }, T.copyStates[code])
+
+// Files that Drive did not take when they arrived.
+function copyCard (id, copy) {
+  const until = dayText(copy.until)
+  const text = { pending: () => T.copyPending(until, dateText(copy.nextAt)), leased: () => T.copyLeased, lost: () => T.copyLost, closed: () => T.copyClosed(until) }[copy.state]()
+  const open = copy.state === 'pending' || (copy.state === 'closed' && copy.until > Date.now())
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('strong', {}, T.copyTitle), copyChip(copy.state)),
+    h('p', {}, text),
+    copy.reason && copy.state !== 'closed' ? h('p', { class: 'muted small' }, reasonText(copy.reason)) : null,
+    h('div', { class: 'actions' },
+      open ? h('button', { type: 'button', class: 'button primary', disabled: state.busy || state.summary.provider === 'hold', onclick: () => act(`submissions/${id}/copy/retry`, { notice: T.releaseRequested }) }, T.copyRetry) : null,
+      limited() || copy.state === 'closed' ? null : h('button', { type: 'button', class: 'button', disabled: state.busy, onclick: () => (copy.state === 'lost' || confirm(T.copyCloseConfirm)) && act(`submissions/${id}/copy/close`) }, copy.state === 'lost' ? T.copyDismiss : T.copyClose)))
+}
+
 function jobCard (job) {
   const actionable = job.state === 'held' || job.state === 'failed'
   const review = job.reason === 'review'
@@ -1050,6 +1103,7 @@ function detailPane () {
           file.drive && !file.drive.verified ? h('span', { class: 'muted small' }, T.drivePending) : null,
           file.stored ? h('button', { type: 'button', class: 'button', onclick: () => downloadFile(file) }, T.download) : (!file.drive?.link ? h('span', { class: 'muted small' }, T.purged) : null)))))
       : null,
+    detail.copy ? copyCard(detail.id, detail.copy) : null,
     organizationPane(detail),
     h('h3', {}, T.delivery),
     detail.jobs.map(jobCard),
@@ -1084,7 +1138,7 @@ function fail (error) {
   if (error.status === 401) return fullScreenMessage(T.denied, h('a', { class: 'button', href: '/admin/', target: '_top' }, T.openCms))
   if (error.code === 'not_enabled' || error.code === 'not_found') return fullScreenMessage(T.notEnabled)
   if (!state.summary) return fullScreenMessage(T.unavailable)
-  state.message = ['delivery_disabled', 'mail_unconfigured', 'resend_unavailable', 'resend_account_changed'].includes(error.code)
+  state.message = ['delivery_disabled', 'mail_unconfigured', 'resend_unavailable', 'resend_account_changed', 'copy_not_waiting'].includes(error.code)
     ? reasonText(error.code)
     : `${T.error} (${error.code || error.status}).`
   render()
@@ -1171,7 +1225,7 @@ async function refresh () {
   if (state.exporting) return
   state.forms = null
   state.next = null
-  if (state.summary?.queued) await api('dispatch', { method: 'POST' }).catch(() => {})
+  if (state.summary?.queued || state.summary?.copies?.pending) await api('dispatch', { method: 'POST' }).catch(() => {})
   load({ withSummary: true })
 }
 

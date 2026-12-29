@@ -54,6 +54,10 @@ Los textos de la interfaz están en español, inglés, alemán, francés y catal
 - **Sin conexión:** un mensaje sin archivos queda en `localStorage` (`sansolea.form.pending.*`) y sale solo al recuperar la conexión o al volver a abrir una página con formulario, durante siete días como máximo. La política de privacidad debe decirlo: la plantilla ya lo hace.
 - **Sin JavaScript** (o antes de que cargue): el navegador valida lo obligatorio y el consentimiento, y el Worker responde con una página en el idioma del formulario. De un archivo solo llega el nombre: el dueño recibe el resto del envío y al visitante se le avisa.
 
+## Si Google Drive falla
+
+El aviso sale igual y dice que los archivos están en `/admin/forms/` y hasta qué día. La web reintenta la copia sola y no manda otro correo cuando lo consigue. Si no lo consigue, el envío aparece en Atención y quien recibe el formulario tiene dos avisos, 14 y 3 días antes de que los archivos se borren (a los 90 días). Para arreglarlo, vuelve a conectar la cuenta de Google o libera espacio. Necesita el cron de `cloudflare.config.ts` (`triggers.scheduled`). Quien reciba el aviso debe poder entrar en el panel: dale acceso con [`solea access`](cms.md#entrar-sin-github).
+
 ## Traer el histórico de la web anterior
 
 `pnpm exec solea import-forms --from <ID de su D1> --form form-contacto=contacto` lee la D1 de SanSoul (o de otra Soleá), dice cuántos envíos hay por formulario y qué no se puede traer. Con `--apply` los copia con sus notas, etiquetas y enlaces de Drive. No reenvía avisos. Pásalo al preparar la web y otra vez después del cambio de dominio: al repetir solo entra lo que no se copió antes, así que lo borrado en el panel nuevo no vuelve (`--all` lo repasa entero). No se copian las cuentas de correo conectadas ni los adjuntos que solo estén en la KV antigua. El token necesita permiso de D1 en las dos cuentas. Los ID se leen del texto de `src/forms.ts`: si los crea una función, anótalos ahí en un comentario (`// id: 'contacto'`).

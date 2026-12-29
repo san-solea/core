@@ -129,7 +129,7 @@ todo funciona como antes con las variables de abajo.
 ## Drive (archivos de formularios)
 
 Drive está activo salvo `FORMS_DRIVE = "false"`. La cuenta Gmail que se elige
-explícitamente para `drive` guarda los archivos antes de enviar el aviso,
+explícitamente para `drive` guarda los archivos,
 incluidos los que viajan adjuntos. Sin esa asignación, el aviso usa el Drive
 de su cuenta Gmail para los archivos que no se puedan adjuntar. Los enlaces
 en el aviso son privados: el propietario del Drive comparte la carpeta con
@@ -145,18 +145,44 @@ lo que crea ella: las carpetas de GAS no se reutilizan.
   stream desde KV) se puede repetir sin duplicar, así que los fallos de red o
   5xx de Drive se reintentan solos.
 - Tras subir, Drive debe devolver el mismo tamaño, la carpeta y el SHA-256 que
-  declaró el navegador; si no coincide, `held` (`drive_checksum_mismatch`) sin
-  correo. Grant sin `drive.file` (`drive_scope_missing`) o Drive lleno
-  (`drive_storage_full`): `held` antes de subir o enviar.
+  declaró el navegador (`drive_checksum_mismatch` si no). Ni eso ni ningún otro
+  fallo de Drive frena el aviso: ver «Si Drive falla».
 - Las carpetas se buscan o crean una vez por cuenta y se guardan en D1. Si
   desaparece una carpeta guardada se vuelve a resolver; si desaparece
-  `FORMS_DRIVE_FOLDER`, `held` (`drive_root_missing`).
-- Tiempos: tras el envío, `waitUntil` da 25 s a Drive (el runtime corta a los
-  30 s); lo que no termine lo completa `POST /api/forms/admin/dispatch` (Action
+  `FORMS_DRIVE_FOLDER`, `drive_root_missing`.
+- Tiempos: tras el envío, `waitUntil` da 17 s a Drive (el runtime corta a los
+  30 s) para que el aviso quepa después; lo que no termine lo completa `POST /api/forms/admin/dispatch` (Action
   programada) o el cron. Un trabajo Drive por invocación: puede gastar ~40 de
   las 50 subpeticiones de Free.
 - KV es eventualmente consistente entre ubicaciones: si los bytes no aparecen y
-  el envío tiene menos de 5 minutos, se reintenta; después, `held`.
+  el envío tiene menos de 5 minutos, se reintenta; después, `held`. (Si iban
+  a Drive, el aviso sale y es la copia la que se reintenta.)
+
+### Si Drive falla
+
+El aviso sale igual, en el acto: dice que la copia está pendiente, enlaza el
+panel y da la fecha hasta la que están los archivos. Los bytes se quedan en KV y
+la copia se apunta en `forms_drive_copies` (`copies.ts`):
+
+- Se reintenta sola a los 5 min, 30 min, 2 h, 6 h y después cada 12 h, una por
+  pasada del cron, mientras duren los bytes. En cuanto una funciona, o al
+  reconectar Gmail, las demás de esa cuenta van en las pasadas siguientes.
+- No se manda otro correo cuando se arregla: el panel ya enlaza Drive.
+- Tras tres reintentos fallidos (unas 3 h) el envío sale en **Atención**. En su
+  detalle, «Reintentar la copia» y «Ya tengo los archivos» (deja de intentarlo y
+  de avisar; no borra nada).
+- Dos correos a quien recibe el formulario, 14 y 3 días antes de que caduquen,
+  uno por destinatario con todos los suyos. Si ese correo falla con seguridad se
+  repite a las 6 h; si la respuesta es dudosa, no.
+- Caducan a los 89,5 días del envío (la subida puede ser 12 h anterior). Entonces
+  queda `lost` y sigue en Atención hasta que alguien lo cierre.
+- La misma cuenta de Google con otro cliente OAuth sigue sola. Otra cuenta, no
+  (`drive_account_changed`): solo con «Reintentar la copia».
+- La retención no borra un envío con la copia pendiente o perdida.
+
+Sin Drive (`panel`), los archivos caducan igual a los 90 días y no hay aviso
+previo: nada ha fallado y el correo ya dice dónde están. Si lo que falla es la
+única cuenta de correo, tampoco puede salir el aviso: queda en Atención.
 
 ## Cuenta de Gmail de la agencia
 
@@ -225,7 +251,7 @@ de la retención y de una D1 compartida con otra web.
 
 Rutas (`/api/forms/admin/…`): `GET summary`, `GET forms`, `GET submissions`,
 `GET submissions/<id>`, `GET submissions/<id>/files/<n>`, `POST submissions/<id>/delete`,
-`POST submissions/delete` (`{ ids }`, hasta 50; responde `deleted`, `busy` y
+`POST submissions/<id>/copy/retry|close`, `POST submissions/delete` (`{ ids }`, hasta 50; responde `deleted`, `busy` y
 `missing`), `POST jobs/<id>:<canal>/release|discard` (release intenta enviar en
 el acto; un trabajo descartado no se reabre), `POST dispatch` (devuelve también
 `attention` y `pruned`) y `POST retention`.

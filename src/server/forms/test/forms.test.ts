@@ -56,7 +56,7 @@ const adminRequest = (path: string, token = ADMIN_TOKEN) => new Request(`https:/
 before(async () => { bindings = await createBindings() })
 after(async () => { await bindings.dispose() })
 beforeEach(async () => {
-  for (const table of ['forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
+  for (const table of ['forms_drive_copies', 'forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
   google = createFakeGoogle()
   clock = 1_800_000_000_000
   worker = createFormsWorker(manifest, { fetch: google.fetch, now })
@@ -583,45 +583,6 @@ describe('raw uploads and Drive', () => {
     const { response, body } = await send([['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
     assert.equal(response.status, 413)
     assert.equal(body.error, 'file_too_large')
-  })
-
-  test('a lost Drive upload is retried on the same reserved file ID', async () => {
-    env.FORMS_DRIVE = 'true'
-    google.state.uploadMode = 'network'
-    const { id } = await send([['Nombre', 'Ana'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
-    assert.deepEqual([(await job(id, 'owner')).state, (await job(id, 'owner')).last_error], ['pending', 'drive_upload_unreachable'])
-    assert.equal(ownerMail(), undefined)
-    clock += 61000
-    await worker.fetch(adminRequest('dispatch'), env, null)
-    assert.equal((await job(id, 'owner')).state, 'sent')
-    assert.deepEqual(driveFiles().map(file => file.id), ['gen1'])
-    assert.equal(google.state.driveCalls.filter(call => call === 'GET /drive/v3/files/generateIds').length, 1)
-  })
-
-  test('a declared checksum that Drive does not confirm holds the job', async () => {
-    env.FORMS_DRIVE = 'true'
-    const id = crypto.randomUUID()
-    const bytes = big()
-    const upload = await worker.fetch(await uploadRequest(new Blob([bytes], { type: 'application/pdf' }), { ...cvPage, id, field: 'CV', index: 0, fileName: 'a.pdf', sha256: 'a'.repeat(64) }), env, null)
-    assert.equal(upload.status, 200)
-    const { request } = submitRequest([['Nombre', 'Ana'], ['CV', '0']], { ...cvPage, id })
-    await worker.fetch(await withLength(request), env, null)
-    assert.deepEqual([(await job(id, 'owner')).state, (await job(id, 'owner')).last_error], ['held', 'drive_checksum_mismatch'])
-    assert.equal(ownerMail(), undefined)
-  })
-
-  test('a grant without drive.file or a full Drive holds the job before mailing', async () => {
-    env.FORMS_DRIVE = 'true'
-    google.state.driveScope = false
-    const first = await send([['Nombre', 'Ana'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
-    assert.deepEqual([(await job(first.id, 'owner')).state, (await job(first.id, 'owner')).last_error], ['held', 'drive_scope_missing'])
-    assert.equal(google.state.driveCalls.length, 0)
-    google.state.driveScope = true
-    google.state.uploadMode = 'quota'
-    worker = createFormsWorker(manifest, { fetch: google.fetch, now })
-    const second = await send([['Nombre', 'Bo'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'b.pdf']], { ...cvPage, ip: '203.0.113.9' })
-    assert.deepEqual([(await job(second.id, 'owner')).state, (await job(second.id, 'owner')).last_error], ['held', 'drive_storage_full'])
-    assert.equal(ownerMail(), undefined)
   })
 
   test('FORMS_DRIVE_FOLDER replaces the Forms base folder', async () => {

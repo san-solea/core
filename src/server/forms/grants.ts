@@ -1,6 +1,7 @@
 // Google grants connected from the panel (OAuth web flow). The refresh token is
 // stored encrypted; the OAuth `state` is signed and carries a PKCE verifier
 // derived from it, so the flow needs no server-side session.
+import { wakeCopies } from './copies.ts'
 import type { Env, Fetch, GoogleCredential, GoogleTokenInfo, Now } from '../types.ts'
 import { FormsError, sha256Hex, timingSafeEqual } from './http.ts'
 
@@ -293,6 +294,8 @@ export async function finishConnect ({ request, env, fetch, now }: { request: Re
       .bind(payload.r, account, granted.join(' '), encrypted, (await sha256Hex(env.FORMS_GOOGLE_CLIENT_ID)).slice(0, 16), now()),
     env.FORMS_DB.prepare("DELETE FROM forms_meta WHERE key = 'gmail_fallback'")
   ])
+  // Files left behind while Google refused go to Drive on the next pass.
+  await wakeCopies(env.FORMS_DB, payload.r, now()).catch(() => {})
   // The first account a project connects becomes its default (mail/accounts.js
   // adoptDefault), unless FORMS_GMAIL_DEFAULT or a default route already decide.
   if (!env.FORMS_GMAIL_DEFAULT) {
