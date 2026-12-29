@@ -24,7 +24,7 @@ Lo mínimo, en orden. Todo lo demás es opcional y se añade después en `src/sh
 
 Después, `solea provision`, `solea migrate`, `solea deploy` y una compra de prueba.
 
-1. `src/shop.ts`, con la moneda, los destinos y las tarifas. Los importes van en euros y los tipos en tanto por ciento:
+1. `src/shop.ts`, con la moneda, los destinos y las tarifas. Los importes van en la moneda de la tienda (euros en el ejemplo) y los tipos en tanto por ciento. La compilación rechaza las monedas que Stripe cuenta con otros decimales (ISK, UGX, HUF o las de tres, como KWD):
 
    ```ts
    import { defineShop } from 'sansolea/shop'

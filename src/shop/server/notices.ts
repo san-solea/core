@@ -116,8 +116,8 @@ async function buildMessage (context: NoticeContext, row: OutboxRow, now: number
   const { env, db, catalog } = context
   if (row.queue === 'quote_outbox') return quoteMessage(context, row)
   if (row.event_type === RECOVERY) {
-    const { to, notice } = await recoveryMail(db, catalog, row.order_id, new URL(catalog.origin).hostname, now)
-    return toBuyer(context, row, to, notice, env.COMMERCE_ENV !== 'live')
+    const { to, test, notice } = await recoveryMail(db, catalog, row.order_id, new URL(catalog.origin).hostname, now)
+    return toBuyer(context, row, to, notice, test || env.COMMERCE_ENV !== 'live')
   }
   const document = row.event_type === 'invoice.buyer' ? await documentOf(db, row) : null
   const kind = Object.hasOwn(BUYER_EVENTS, row.event_type) ? BUYER_EVENTS[row.event_type] : null

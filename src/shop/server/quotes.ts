@@ -210,14 +210,16 @@ export function readQuote (value: unknown, catalog: QuotesCatalog): QuoteData {
     const { type, value: size } = onlyKeys(body.discount, ['type', 'value'], 'discount')
     if (!['amount', 'percent'].includes(type) || !Number.isSafeInteger(size) || size < 0 || size > (type === 'percent' ? 10000 : subtotalMinor)) invalid('invalid_quote', 'discount')
     const taken = type === 'percent' ? roundHalfUp(subtotalMinor * size, 10000) : size
-    if (taken) discount = { type, value: size, ...split(taken, tax) }
+    // The tax of the lines was rounded one by one: a discount of nearly everything takes neither more tax nor more base than they have.
+    const linesTax = lines.reduce((sum, line) => sum + line.taxMinor, 0)
+    const inclusive = tax.mode === 'inclusive'
+    const taxMinor = Math.min(linesTax, Math.max(split(taken, tax).taxMinor, inclusive ? taken - (subtotalMinor - linesTax) : 0))
+    if (taken) discount = { type, value: size, totalMinor: taken, netMinor: inclusive ? taken - taxMinor : taken, taxMinor }
   }
   const shippingMinor = amount(body.shipping_minor ?? 0, 'shipping_minor')
   const shipping = shippingMinor ? split(shippingMinor, tax) : null
   const sum = (key: 'netMinor' | 'taxMinor') => lines.reduce((total, line) => total + line[key], 0) - (discount?.[key] ?? 0) + (shipping?.[key] ?? 0)
   const [netMinor, taxMinor] = [sum('netMinor'), sum('taxMinor')]
-  // Rounding a discount of nearly everything could leave a cent below zero.
-  if (netMinor < 0 || taxMinor < 0) invalid('invalid_quote', 'discount')
   return {
     version: 1,
     language,

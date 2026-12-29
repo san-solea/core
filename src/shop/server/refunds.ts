@@ -1,6 +1,7 @@
 import type { OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
 import { ShopError } from './http.ts'
 import { PRODUCT_ID as UUID } from './limits.ts'
+import { spread } from './money.ts'
 import { paymentStatements } from './orders.ts'
 import { lineKey } from './quotes.ts'
 import { INTENT_ID, stripeRequest } from './stripe.ts'
@@ -39,15 +40,8 @@ export interface RefundableLine {
 export function refundableLines (snapshot: OrderSnapshot, items: Array<Pick<RefundItemRow, 'item' | 'quantity'>>): RefundableLine[] {
   const { totals } = snapshot
   // What the discount of a quote took from each line, in proportion; its cents add up to the whole discount.
-  const discount = (totals.discountNetMinor ?? 0) + (totals.discountTaxMinor ?? 0)
-  let [seen, taken] = [0, 0]
-  const charged = (total: number) => {
-    seen += total
-    const share = discount ? Math.round(discount * seen / totals.merchandiseTotalMinor) - taken : 0
-    taken += share
-    return total - share
-  }
-  const lines = totals.lines.map((line, index) => ({ item: lineKey(snapshot, line, index), quantity: line.quantity, total: charged(line.totalMinor) }))
+  const discounts = spread((totals.discountNetMinor ?? 0) + (totals.discountTaxMinor ?? 0), totals.lines.map(line => line.totalMinor))
+  const lines = totals.lines.map((line, index) => ({ item: lineKey(snapshot, line, index), quantity: line.quantity, total: line.totalMinor - discounts[index] }))
   if (totals.shippingTotalMinor > 0) lines.push({ item: SHIPPING, quantity: 1, total: totals.shippingTotalMinor })
   return lines.map(({ item, quantity, total }) => {
     const refunded = Math.min(quantity, items.filter(row => row.item === item).reduce((sum, row) => sum + row.quantity, 0))

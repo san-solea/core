@@ -16,7 +16,7 @@ import { localDate } from './time-zones.ts'
 const TEXT = {
   es: {
     title: 'FACTURA PROFORMA',
-    validUntil: 'Válida hasta',
+    validUntil: 'Vence el',
     delivery: 'Plazo de envío',
     subtotal: 'Subtotal',
     shipping: 'Envío',

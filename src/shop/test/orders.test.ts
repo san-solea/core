@@ -466,6 +466,7 @@ describe('refunds', () => {
     const order = await shop.paid([{ id: PLAIN, quantity: 2 }])
     for (const total of [500, 1200]) await shop.webhook(refundEvent(order, total))
     await shop.dispatch()
+    await shop.settle()
     const texts = mails.filter(mail => mail.subject.includes('devuelto')).map(mail => mail.text_body)
     assert.equal(texts.length, 2)
     for (const amount of ['5,00', '7,00']) assert.equal(texts.filter(text => text.includes(`Devuelto: ${amount}`)).length, 1, amount)

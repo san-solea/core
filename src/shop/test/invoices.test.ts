@@ -643,6 +643,13 @@ describe('Drive', () => {
 })
 
 describe('shop.ts', () => {
+  test('a currency Stripe counts in another way is refused', () => {
+    for (const currency of ['isk', 'ugx', 'huf', 'kwd']) assert.throws(() => catalogWith({ currency }), /currency/)
+    for (const currency of ['usd', 'gbp']) catalogWith({ currency })
+    // Accepted; what it does not take is the 12.5 of the product.
+    assert.throws(() => catalogWith({ currency: 'jpy' }), /decimales/)
+  })
+
   const fails = (invoices: unknown, message: RegExp, shop: Partial<ShopDefinition> = {}) => assert.throws(() => catalogWith({ seller, invoices: invoices as InvoicesDefinition, ...shop }), message)
 
   test('what decides the accountant has no value by itself', () => {

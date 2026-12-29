@@ -91,7 +91,7 @@ const contactBody = (contact: ContactRow, listId: number) => ({
 })
 
 // `at`: when they left. Whoever accepted again after that stays.
-const leave = (db: D1Database, email: string, now: number, at = now) => db.prepare('UPDATE contacts SET unsubscribed_at = ?1, updated_at = ?2 WHERE email = ?3 AND unsubscribed_at IS NULL AND COALESCE(consent_at, 0) <= ?1').bind(at, now, email)
+const leave = (db: D1Database, email: string, now: number, at = now) => db.prepare('UPDATE contacts SET unsubscribed_at = ?1, updated_at = ?2 WHERE email = ?3 AND COALESCE(unsubscribed_at, 0) < ?1 AND COALESCE(consent_at, 0) <= ?1').bind(at, now, email)
 
 // POST /api/commerce/audience/brevo: Brevo tells who unsubscribed in one of its mails. It cannot sign, so the secret
 // goes in the address (`?s=`) or as a Bearer. It repeats its events and may be late: `ts_event` is when it happened. From
@@ -105,7 +105,13 @@ export async function handleBrevo (request: Request, env: ShopEnv, catalog: Cata
   const email = typeof value?.email === 'string' ? value.email.trim().toLowerCase() : ''
   if (!['unsubscribe', 'unsubscribed', 'spam', 'complaint'].includes(String(value?.event).toLowerCase()) || !validAddress(email)) return jsonResponse({ ignored: true })
   const now = Math.floor(Date.now() / 1000)
-  await leave(requireDatabase(env), email, now, Number.isSafeInteger(value.ts_event) && value.ts_event > 0 ? Math.min(value.ts_event, now) : now).run()
+  const at = Number.isSafeInteger(value.ts_event) && value.ts_event > 0 ? Math.min(value.ts_event, now) : now
+  const db = requireDatabase(env)
+  await db.batch([
+    leave(db, email, now, at),
+    // Not here yet: perhaps they ticked the box, left, and are about to pay. It is not listed as a contact.
+    db.prepare("INSERT OR IGNORE INTO contacts (email, source, consent_promotions, unsubscribed_at, created_at, updated_at) VALUES (?1, 'order', 0, ?2, ?3, ?3)").bind(email, at, now)
+  ])
   return jsonResponse({ ok: true })
 }
 
@@ -124,10 +130,14 @@ export async function listContacts (db: D1Database, catalog: Catalog, url: URL) 
 export async function unsubscribeContact (db: D1Database, catalog: Catalog, body: any, now: number): Promise<void> {
   if (!catalog.contacts) throw new ShopError('contacts_disabled', 404)
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-  const contact = await db.prepare('SELECT consent_ref FROM contacts WHERE email = ?').bind(email).first<{ consent_ref: string | null }>()
-  if (!contact) throw new ShopError('contact_not_found', 404)
-  await db.batch([
+  // The order it hangs from is read in the same batch: another purchase may be changing it.
+  const [, , known] = await db.batch([
     leave(db, email, now),
-    db.prepare(`${queued} WHERE id = ?4 AND changes() > 0`).bind(`${contact.consent_ref}:${UNSUBSCRIBE}:${now}`, UNSUBSCRIBE, now, contact.consent_ref)
+    db.prepare(`
+      INSERT OR IGNORE INTO outbox (event_key, order_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
+      SELECT consent_ref || ':${UNSUBSCRIBE}:' || ?1, consent_ref, '${UNSUBSCRIBE}', '{}', 'pending', 0, ?1, ?1, ?1 FROM contacts WHERE email = ?2 AND consent_ref IS NOT NULL AND changes() > 0
+    `).bind(now, email),
+    db.prepare('SELECT 1 FROM contacts WHERE email = ?').bind(email)
   ])
+  if (!known.results.length) throw new ShopError('contact_not_found', 404)
 }

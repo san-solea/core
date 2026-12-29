@@ -27,9 +27,10 @@ test('the total that is seen while writing is the one the Worker saves', () => {
   const next = (max: number) => { seed = (seed * 48271) % 2147483647; return seed % max }
   for (let round = 0; round < 300; round++) {
     const lines = Array.from({ length: 1 + next(4) }, () => ({ product_id: null, description: 'x', quantity: 1 + next(9), unit_minor: next(20000) }))
-    const discount = [null, { type: 'percent', value: next(5000) }, { type: 'amount', value: Math.min(...lines.map(line => line.unit_minor)) }][round % 3]
+    const discount = [null, { type: 'percent', value: next(5000) }, { type: 'amount', value: Math.min(...lines.map(line => line.unit_minor)) }, { type: 'percent', value: 9990 + next(11) }, { type: 'amount', value: lines.reduce((sum, line) => sum + line.quantity * line.unit_minor, 0) - next(2) }][round % 5]
     const body = { lines, discount, shipping_minor: next(3000), tax: taxes[round % 2] }
     const saved = readQuote(body, catalog)
+    assert.ok(saved.netMinor >= 0 && saved.taxMinor >= 0 && saved.netMinor + saved.taxMinor === saved.totalMinor, JSON.stringify(body))
     const seen = totals(body)
     assert.deepEqual([seen.total, seen.tax, seen.less], [saved.totalMinor, saved.taxMinor, saved.discount?.totalMinor ?? 0], JSON.stringify(body))
   }

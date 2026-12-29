@@ -1,6 +1,7 @@
 import type { InvoicesConfig, OrderSnapshot, Seller } from '../types.ts'
 import { invoiceNumber, labelsFor, rateText } from './invoice-pdf.ts'
 import type { InvoiceCustomer, InvoiceData, InvoiceLine, InvoiceRow, TaxGroup } from './invoice-pdf.ts'
+import { spread } from './money.ts'
 import { regionName } from './regions.ts'
 import { localDate } from './time-zones.ts'
 
@@ -188,17 +189,33 @@ export interface RefundedUnits {
 // refund did (refunds.ts), so returning it unit by unit adds up to the line.
 export function buildItemCreditNoteData (context: CreditContext, units: RefundedUnits[]): InvoiceData {
   const data = creditSource(context.invoice)
-  const part = (line: InvoiceLine, { quantity, before }: RefundedUnits): InvoiceLine => {
+  const share = (total: number, { quantity, before }: RefundedUnits, of: number) => Math.round(total * (before + quantity) / of) - Math.round(total * before / of)
+  const amounts = (line: InvoiceLine, grossMinor: number, taxMinor: number) => ({ totalMinor: line.taxMode === 'exclusive' ? grossMinor - taxMinor : grossMinor, netMinor: grossMinor - taxMinor, taxMinor })
+  const part = (line: InvoiceLine, entry: RefundedUnits): InvoiceLine => {
     const of = line.quantity || 1
-    const share = (total: number) => Math.round(total * (before + quantity) / of) - Math.round(total * before / of)
-    const taxMinor = share(line.taxMinor)
-    const netMinor = share(line.netMinor + line.taxMinor) - taxMinor
-    return { ...line, ...(line.quantity ? { quantity } : {}), totalMinor: line.taxMode === 'exclusive' ? netMinor : netMinor + taxMinor, netMinor, taxMinor }
+    return { ...line, ...(line.quantity ? { quantity: entry.quantity } : {}), ...amounts(line, share(line.netMinor + line.taxMinor, entry, of), share(line.taxMinor, entry, of)) }
   }
-  const lines = units.filter(entry => entry.line !== 'shipping').map(entry => part(data.lines[entry.line as number], entry))
+  const chosen = units.filter(entry => entry.line !== 'shipping')
+  const lines = chosen.map(entry => part(data.lines[entry.line as number], entry))
   const returned = units.find(entry => entry.line === 'shipping')
   const shipping = returned && data.shipping ? part(data.shipping, returned) : null
-  return creditNote(context, lines.map(negate), shipping && negate(shipping), groupTaxes([...lines, ...(shipping ? [shipping] : [])]).map(negateGroup))
+  let discount: InvoiceLine | null = null
+  if (data.discount) {
+    // What it had taken from these units (refunds.ts).
+    const gross = data.lines.map(line => line.netMinor + line.taxMinor)
+    const less = spread(-(data.discount.netMinor + data.discount.taxMinor), gross)
+    const lessTax = spread(-data.discount.taxMinor, gross)
+    let [grossMinor, taxMinor] = [0, 0]
+    for (const entry of chosen) {
+      const index = entry.line as number
+      const of = data.lines[index].quantity || 1
+      grossMinor += share(gross[index] - less[index], entry, of) - share(gross[index], entry, of)
+      taxMinor -= share(lessTax[index], entry, of)
+    }
+    if (grossMinor) discount = { ...data.discount, ...amounts(data.discount, grossMinor, taxMinor) }
+  }
+  const entries = [...lines, ...(discount ? [discount] : []), ...(shipping ? [shipping] : [])]
+  return creditNote(context, lines.map(negate), shipping && negate(shipping), groupTaxes(entries).map(negateGroup), discount ? negate(discount) : undefined)
 }
 
 // What each rate of the invoice has not had returned yet.

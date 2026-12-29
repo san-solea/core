@@ -26,8 +26,9 @@ export async function settleWithStripe (db: D1Database, env: ShopEnv, order: Due
   assertSession(session, JSON.parse(order.snapshot_json) as OrderSnapshot, env.COMMERCE_ENV === 'live')
   if (session.sessionStatus === 'complete') {
     const paid = session.paymentStatus !== 'unpaid'
-    // A bank debit that has not arrived in this long is not coming.
-    if (!paid && now - session.expiresAt > DELAYED_PAYMENT_SECONDS) return expired()
+    // A bank debit that has not arrived in this long is hardly coming: the units go back. But only Stripe can say that it
+    // failed, so a quote stays blocked.
+    if (!paid && now - session.expiresAt > DELAYED_PAYMENT_SECONDS) return expired(false)
     return applyPaymentState(db, order, { state: paid ? 'paid' : 'pending', sessionId, paymentIntentId: session.paymentIntentId, deliveryDetails: session.deliveryDetails }, now)
   }
   if (session.sessionStatus === 'open' && !await expireSession(env, sessionId)) throw new ShopError('payment_provider_unavailable', 502)

@@ -3,7 +3,7 @@ import type { Catalog, ShopEnv } from '../types.ts'
 import { ShopError, requireDatabase, requireSameOrigin, shopOrigin } from './http.ts'
 import { displayDate } from './invoice-pdf.ts'
 import { applyPaymentState, persistCheckoutSession } from './orders.ts'
-import { createSession, expireSession } from './payment.ts'
+import { createSession, expireSession, retrieveSession } from './payment.ts'
 import { closeAttempt, createAttempt, discardAttempt, isCharged, isExpired, quoteByToken, reusableAttempt } from './quote-attempts.ts'
 import type { QuoteWithAttempt } from './quote-attempts.ts'
 import { paymentWays, quoteMoney, quoteRows, quoteText, transferRows } from './quote-document.ts'
@@ -101,6 +101,8 @@ async function pay (request: Request, env: ShopEnv, catalog: QuotesCatalog, toke
     if (catalog.checkout.termsRequired && !accepted) return quotePage(catalog, env, row, token, origin, t.acceptFirst, 400)
 
     let attempt = reusableAttempt(row, env, now)
+    // Its address was stored: it is handed out again only if this account of Stripe still has it open.
+    if (attempt?.checkoutUrl && (await retrieveSession(env, row.order_session_id!)).sessionStatus !== 'open') attempt = null
     if (!attempt) {
       try {
         await closeAttempt(db, env, row.order_id, now)

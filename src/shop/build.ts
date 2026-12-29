@@ -369,6 +369,9 @@ function carrierOf (value: CarrierDefinition | undefined, where: string): Carrie
   return { provider: value.provider, company: text(value.company, 60, `${where}.company`), dropOff: value.dropOff !== false, from: { country: value.from.country, postalCode }, boxCm: [...value.boxCm] }
 }
 
+// Currencies Stripe charges without decimals. With three, or written one way and charged another (ISK, UGX, MGA), the
+// amount would be wrong.
+const STRIPE_WHOLE = ['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'vnd', 'vuv', 'xaf', 'xof', 'xpf']
 const SHOP_KEYS = ['currency', 'version', 'legalVersion', 'terms', 'country', 'destinations', 'carrier', 'euSalesLimit', 'faceInvoices', 'sessionMinutes', 'deliveryRetentionDays', 'taxId', 'phone', 'fields', 'returnPath', 'notices', 'documents', 'seller', 'invoices', 'quotes', 'recovery', 'contacts', 'products']
 
 export function compileShop ({ shop, products: files, origin, defaultLocale, root = '.' }: ShopSource): Catalog {
@@ -378,6 +381,7 @@ export function compileShop ({ shop, products: files, origin, defaultLocale, roo
   for (const field of ['version', 'legalVersion'] as const) if (typeof shop[field] !== 'string' || !VERSION.test(shop[field])) fail(at(field), 'falta o tiene caracteres que no valen (letras, cifras, punto y guiones)')
   for (const flag of ['terms', 'taxId', 'phone', 'documents', 'faceInvoices'] as const) if (shop[flag] !== undefined && typeof shop[flag] !== 'boolean') fail(at(flag), 'es true o false')
   const minorUnit = new Intl.NumberFormat('en', { style: 'currency', currency: shop.currency }).resolvedOptions().maximumFractionDigits ?? 2
+  if (minorUnit !== (STRIPE_WHOLE.includes(shop.currency) ? 0 : 2)) fail(at('currency'), 'Stripe cuenta los decimales de esta moneda de otra forma, y se cobraría mal')
   const minutes = shop.sessionMinutes ?? DEFAULT_SESSION_MINUTES
   if (!Number.isInteger(minutes) || minutes * 60 < SESSION_MIN_SECONDS || minutes * 60 > SESSION_MAX_SECONDS) fail(at('sessionMinutes'), 'entre 30 y 1440')
   const retention = shop.deliveryRetentionDays ?? DEFAULT_RETENTION_DAYS

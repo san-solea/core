@@ -38,7 +38,7 @@ interface RecoveryRow { email: string | null, created_at: number, payment_status
 
 // The address and the mail, or `Skip` with the reason. It is decided when it leaves, so a purchase made meanwhile
 // always wins. One that may have arrived counts as sent.
-export async function recoveryMail (db: D1Database, catalog: Catalog, orderId: string, site: string, now: number): Promise<{ to: string, notice: RenderedNotice }> {
+export async function recoveryMail (db: D1Database, catalog: Catalog, orderId: string, site: string, now: number): Promise<{ to: string, test: boolean, notice: RenderedNotice }> {
   if (!catalog.recovery) throw new Skip('disabled')
   // By the moment it was paid: an older page may be paid after leaving a newer one.
   const paidAt = "COALESCE((SELECT MIN(created_at) FROM outbox WHERE event_key >= o.id || ':payment.' AND event_key < o.id || ':payment/'), o.created_at)"
@@ -58,7 +58,7 @@ export async function recoveryMail (db: D1Database, catalog: Catalog, orderId: s
   if (row.later) throw new Skip('later_attempt')
   if (row.recent) throw new Skip('recent_reminder')
   if (row.unsubscribed) throw new Skip('unsubscribed')
-  const { items, totals, locale, minorUnit } = JSON.parse(row.snapshot_json) as OrderSnapshot
+  const { items, totals, locale, minorUnit, test } = JSON.parse(row.snapshot_json) as OrderSnapshot
   const language = locale ?? catalog.defaultLocale
   const t = buyerText(language)
   const r = t.recovery
@@ -67,6 +67,7 @@ export async function recoveryMail (db: D1Database, catalog: Catalog, orderId: s
   const link = `${catalog.origin}${catalog.returnPath}?commerce=cart&cart=${items.map(item => `${item.productId}.${item.quantity}`).join('_')}`
   return {
     to: row.email,
+    test: test === true,
     notice: compose(`${r.subject} · ${site}`, [
       { text: t.greeting('') },
       { text: r.intro },

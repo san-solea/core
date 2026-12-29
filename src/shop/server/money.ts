@@ -22,3 +22,15 @@ export function decimal (minor: number, minorUnit: number): string {
   const digits = String(Math.abs(minor)).padStart(minorUnit + 1, '0')
   return `${minor < 0 ? '-' : ''}${digits.slice(0, digits.length - minorUnit)}${minorUnit ? `.${digits.slice(-minorUnit)}` : ''}`
 }
+
+// An amount over several lines, in proportion to them. The parts add up to it exactly.
+export function spread (amount: number, lines: number[]): number[] {
+  const total = lines.reduce((sum, line) => sum + line, 0)
+  let [seen, taken] = [0, 0]
+  return lines.map(line => {
+    seen += line
+    const share = total ? Math.round(amount * seen / total) - taken : 0
+    taken += share
+    return share
+  })
+}

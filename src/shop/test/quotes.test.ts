@@ -173,7 +173,12 @@ describe('from the panel to the payment', () => {
     }
     assert.equal(refunded, 6916)
     await shop.dispatch(10)
-    assert.equal((await rows("SELECT SUM(total_minor) AS n FROM invoices WHERE order_id = ? AND reference <> 'order'", order.id))[0].n, -6916)
+    const notes = (await rows("SELECT total_minor, data_json FROM invoices WHERE order_id = ? AND reference <> 'order' ORDER BY rowid", order.id)).map(row => ({ ...JSON.parse(row.data_json), total: row.total_minor }))
+    assert.equal(notes.length, 3)
+    // Each note takes its part of the discount, to the cent in base and tax.
+    const all = (list: any[], key: string) => list.reduce((sum, entry) => sum + entry[key], 0)
+    for (const note of notes) assert.deepEqual([note.discount.totalMinor > 0, all(note.lines, 'totalMinor') + note.discount.totalMinor, all(note.taxes, 'baseMinor') + all(note.taxes, 'taxMinor')], [true, note.total, note.total])
+    assert.deepEqual([all(notes, 'total'), all(notes.flatMap(note => note.taxes), 'baseMinor'), all(notes.flatMap(note => note.taxes), 'taxMinor')], [-6916, -all(data.taxes, 'baseMinor'), -all(data.taxes, 'taxMinor')])
   })
 
   test('what is missing is said box by box, and an exemption needs a reason of the accountant', async () => {
@@ -281,6 +286,35 @@ describe('one payment for each version', () => {
     for (const action of ['cancel', 'transfer']) assert.equal((await shop.act(quote.id, action)).body.error, 'quote_payment_unknown')
     assert.equal((await shop.pay(quote.link)).status, 503)
     assert.equal(stripe.sessions.size, 0)
+  })
+
+  test('the stored page is only handed out again if this account of Stripe still has it open', async () => {
+    const shop = site()
+    const quote = await shop.sent()
+    const { location } = await shop.pay(quote.link)
+    const order = await shop.attempt(quote.id)
+    const page = stripe.sessions.get(order.session_id!)!
+    stripe.sessions.delete(order.session_id!)
+    assert.deepEqual([(await shop.pay(quote.link)).status, stripe.sessions.size], [503, 0])
+    stripe.sessions.set(order.session_id!, page)
+    assert.equal((await shop.pay(quote.link)).location, location)
+    // Closed there by hand: another one takes its place.
+    page.status = 'expired'
+    const other = await shop.pay(quote.link)
+    assert.deepEqual([other.status, other.location === location, openPages()], [303, false, 1])
+  })
+
+  test('a bank payment that never ends gives the units back, and the quote stays blocked', async () => {
+    const shop = site()
+    const quote = await shop.sent()
+    await shop.pay(quote.link)
+    const order = await shop.attempt(quote.id)
+    Object.assign(stripe.sessions.get(order.session_id!)!, { status: 'complete' })
+    await maintain(shop.env, db, shop.catalog, now() + 40 * DAY)
+    assert.deepEqual([await stateOf(order.id), (await shop.attempt(quote.id)).session_closed_at], ['expired/awaiting_payment', null])
+    assert.notEqual((await shop.act(quote.id, 'transfer')).status, 200)
+    assert.notEqual((await shop.pay(quote.link)).status, 303)
+    assert.deepEqual([stripe.sessions.size, await charged()], [1, 0])
   })
 
   test('a transfer noted over an older screen is refused, though the quote says the same again', async () => {
@@ -591,6 +625,22 @@ describe('contacts', () => {
     assert.equal((await shop.call('contacts/unsubscribe', { email: 'compra@example.invalid' })).status, 200)
     assert.deepEqual(await list(shop), [['compra@example.invalid', true]])
     assert.equal((await shop.call('contacts/unsubscribe', { email: 'nadie@example.invalid' })).body.error, 'contact_not_found')
+  })
+
+  test('whoever left Brevo between ticking the box and paying is not signed up', async () => {
+    const shop = site(contacts, quoteEnv({ BREVO_WEBHOOK_SECRET: secret }))
+    const created = await shop.checkout(await shop.checkoutBody([{ id: PLAIN, quantity: 1 }], undefined, { promotions_accepted: true }))
+    const order = await orderRow(created.body.order_id)
+    assert.equal((await hook(shop, secret, { event: 'unsubscribe', email: 'compra@example.invalid', ts_event: now() + 5 })).status, 200)
+    // Whoever never accepted here is not a contact.
+    assert.deepEqual(await list(shop), [])
+    await shop.webhook(sessionEvent(order))
+    await shop.settle()
+    assert.equal((await rows('SELECT unsubscribed_at FROM contacts'))[0].unsubscribed_at > 0, true)
+    assert.ok((await list(shop)).every(([, left]: [string, boolean]) => left))
+    await db.prepare('UPDATE contacts SET unsubscribed_at = unsubscribed_at - 100').run()
+    await accept(shop)
+    assert.deepEqual(await list(shop), [['compra@example.invalid', false]])
   })
 
   test('Brevo learns both, and never of a test order', async () => {
