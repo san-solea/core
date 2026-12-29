@@ -155,7 +155,7 @@ const ACTIONS: Record<string, (context: Context, row: QuoteRow, body: any) => Pr
       db.prepare(`
         INSERT INTO quote_outbox (event_key, quote_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
         SELECT ?1, ?2, 'quote.send', ?3, 'pending', 0, ?4, ?4, ?4 WHERE changes() > 0
-      `).bind(key, row.id, JSON.stringify({ version }), now)
+      `).bind(key, row.id, JSON.stringify({ version, ...(env.COMMERCE_ENV !== 'live' ? { test: true } : {}) }), now)
     ])
     if (!updated.meta.changes) throw new ShopError('quote_changed', 409)
   },

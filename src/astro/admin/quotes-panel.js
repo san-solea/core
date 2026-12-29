@@ -69,7 +69,7 @@ globalThis.soleaQuotes = function ({ h, icon, button, api, lang, render, fail, d
     const subtotal = amounts.reduce((sum, amount) => sum + amount, 0)
     const less = !discount ? 0 : discount.type === 'percent' ? half(subtotal * discount.value, 10000) : discount.value
     const linesTax = amounts.reduce((sum, amount) => sum + taxOf(amount), 0)
-    const taxMinor = linesTax - Math.min(linesTax, Math.max(taxOf(less), tax.mode === 'inclusive' ? less - (subtotal - linesTax) : 0)) + taxOf(shipping)
+    const taxMinor = linesTax - Math.min(linesTax, Math.max(taxOf(less), tax.mode === 'inclusive' ? less - (subtotal - linesTax) : less === subtotal ? linesTax : 0)) + taxOf(shipping)
     return { subtotal, less, shipping, tax: taxMinor, total: subtotal - less + shipping + (tax.mode === 'exclusive' ? taxMinor : 0) }
   }
 

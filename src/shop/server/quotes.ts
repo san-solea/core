@@ -213,7 +213,7 @@ export function readQuote (value: unknown, catalog: QuotesCatalog): QuoteData {
     // The tax of the lines was rounded one by one: a discount of nearly everything takes neither more tax nor more base than they have.
     const linesTax = lines.reduce((sum, line) => sum + line.taxMinor, 0)
     const inclusive = tax.mode === 'inclusive'
-    const taxMinor = Math.min(linesTax, Math.max(split(taken, tax).taxMinor, inclusive ? taken - (subtotalMinor - linesTax) : 0))
+    const taxMinor = Math.min(linesTax, Math.max(split(taken, tax).taxMinor, inclusive ? taken - (subtotalMinor - linesTax) : taken === subtotalMinor ? linesTax : 0))
     if (taken) discount = { type, value: size, totalMinor: taken, netMinor: inclusive ? taken - taxMinor : taken, taxMinor }
   }
   const shippingMinor = amount(body.shipping_minor ?? 0, 'shipping_minor')

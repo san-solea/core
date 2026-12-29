@@ -417,6 +417,18 @@ describe('sending', () => {
     if ((now() + 3600) % DAY > 7300) assert.equal((await shop.open(link)).status, 200)
   })
 
+  test('one sent while testing goes to the shop, though its mail leaves once the shop is live', async () => {
+    const shop = site()
+    const answer = stripe.others['api.smtp2go.com']
+    stripe.others['api.smtp2go.com'] = async () => Response.json({}, { status: 503 })
+    await shop.sent()
+    stripe.others['api.smtp2go.com'] = answer
+    await db.prepare("UPDATE quote_outbox SET status = 'pending', next_attempt_at = 0, last_error = NULL").run()
+    mails.length = 0
+    await site({}, quoteEnv({ COMMERCE_ENV: 'live', STRIPE_SECRET_KEY: 'rk_live_local' })).dispatch()
+    assert.deepEqual(mails.map(mail => mail.to), [[OWNER]])
+  })
+
   test('a mail that waited while the quote changed is not sent', async () => {
     const shop = site({}, quoteEnv({ MAIL_ACCOUNTS: '', COMMERCE_NOTIFY_ACCOUNT: '' }))
     const quote = await shop.sent()

@@ -64,8 +64,8 @@ export async function syncContact (env: ShopEnv, db: D1Database, catalog: Catalo
     db.prepare("SELECT snapshot_json ->> '$.test' AS test FROM orders WHERE id = ?").bind(orderId)
   ])
   const contact: ContactRow | undefined = contacts.results[0]
-  // Nobody of a test shop reaches the real list.
-  if (env.COMMERCE_ENV !== 'live' || orders.results[0]?.test) throw new Skip('test')
+  // Nobody of a test shop reaches the real list. Leaving it is always obeyed.
+  if (env.COMMERCE_ENV !== 'live' || (orders.results[0]?.test && type !== UNSUBSCRIBE)) throw new Skip('test')
   // Accepted again in another order, or left meanwhile: that event says it.
   if (!contact || Boolean(contact.unsubscribed_at) !== (type === UNSUBSCRIBE)) throw new Skip('outdated')
   if (!env.BREVO_API_KEY) throw new Hold('brevo_key_missing')

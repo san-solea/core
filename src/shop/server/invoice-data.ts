@@ -191,29 +191,29 @@ export function buildItemCreditNoteData (context: CreditContext, units: Refunded
   const data = creditSource(context.invoice)
   const share = (total: number, { quantity, before }: RefundedUnits, of: number) => Math.round(total * (before + quantity) / of) - Math.round(total * before / of)
   const amounts = (line: InvoiceLine, grossMinor: number, taxMinor: number) => ({ totalMinor: line.taxMode === 'exclusive' ? grossMinor - taxMinor : grossMinor, netMinor: grossMinor - taxMinor, taxMinor })
-  const part = (line: InvoiceLine, entry: RefundedUnits): InvoiceLine => {
-    const of = line.quantity || 1
-    return { ...line, ...(line.quantity ? { quantity: entry.quantity } : {}), ...amounts(line, share(line.netMinor + line.taxMinor, entry, of), share(line.taxMinor, entry, of)) }
-  }
-  const chosen = units.filter(entry => entry.line !== 'shipping')
-  const lines = chosen.map(entry => part(data.lines[entry.line as number], entry))
+  const part = (line: InvoiceLine, entry: RefundedUnits, taxMinor = share(line.taxMinor, entry, line.quantity || 1)): InvoiceLine =>
+    ({ ...line, ...(line.quantity ? { quantity: entry.quantity } : {}), ...amounts(line, share(line.netMinor + line.taxMinor, entry, line.quantity || 1), taxMinor) })
   const returned = units.find(entry => entry.line === 'shipping')
   const shipping = returned && data.shipping ? part(data.shipping, returned) : null
-  let discount: InvoiceLine | null = null
-  if (data.discount) {
-    // What it had taken from these units (refunds.ts).
-    const gross = data.lines.map(line => line.netMinor + line.taxMinor)
-    const less = spread(-(data.discount.netMinor + data.discount.taxMinor), gross)
-    const lessTax = spread(-data.discount.taxMinor, gross)
-    let [grossMinor, taxMinor] = [0, 0]
-    for (const entry of chosen) {
-      const index = entry.line as number
-      const of = data.lines[index].quantity || 1
-      grossMinor += share(gross[index] - less[index], entry, of) - share(gross[index], entry, of)
-      taxMinor -= share(lessTax[index], entry, of)
-    }
-    if (grossMinor) discount = { ...data.discount, ...amounts(data.discount, grossMinor, taxMinor) }
-  }
+  // What the discount had taken from each line (refunds.ts), and from its tax.
+  const less = spread(-(data.discount ? data.discount.netMinor + data.discount.taxMinor : 0), data.lines.map(line => line.netMinor + line.taxMinor))
+  const lessTax = spread(-(data.discount?.taxMinor ?? 0), data.lines.map(line => line.taxMinor))
+  let [grossMinor, discountTax] = [0, 0]
+  const lines = units.filter(entry => entry.line !== 'shipping').map(entry => {
+    const index = entry.line as number
+    const line = data.lines[index]
+    const of = line.quantity || 1
+    // The tax that is really returned is rounded once, on what was paid: it is never negative nor loses a cent.
+    const taxMinor = share(line.taxMinor - lessTax[index], entry, of)
+    const gross = line.netMinor + line.taxMinor
+    const taken = share(gross - less[index], entry, of) - share(gross, entry, of)
+    if (!taken) return part(line, entry, taxMinor)
+    const full = part(line, entry)
+    grossMinor += taken
+    discountTax += taxMinor - full.taxMinor
+    return full
+  })
+  const discount = data.discount && grossMinor ? { ...data.discount, ...amounts(data.discount, grossMinor, discountTax) } : null
   const entries = [...lines, ...(discount ? [discount] : []), ...(shipping ? [shipping] : [])]
   return creditNote(context, lines.map(negate), shipping && negate(shipping), groupTaxes(entries).map(negateGroup), discount ? negate(discount) : undefined)
 }

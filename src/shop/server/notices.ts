@@ -99,13 +99,14 @@ async function quoteMessage (context: NoticeContext, row: OutboxRow): Promise<Bu
   const { env, db } = context
   const catalog = requireQuotes(context.catalog)
   const quote = await db.prepare('SELECT * FROM quotes WHERE id = ?').bind(row.quote_id!).first<QuoteRow>()
-  if (!quote || quote.status !== 'sent' || quote.version !== JSON.parse(row.payload_json).version) throw new Skip('outdated')
+  const { version, test } = JSON.parse(row.payload_json)
+  if (!quote || quote.status !== 'sent' || quote.version !== version) throw new Skip('outdated')
   const token = await currentToken(env, quote)
   if (!token) throw new Hold('link_changed')
   const data = JSON.parse(quote.data_json) as QuoteData
   const ways = paymentWays(catalog, env, data)
   const notice = quoteMail(quote, data, catalog, quoteUrl(catalog.origin, token), ways, new URL(catalog.origin).hostname)
-  return toBuyer(context, row, data.customer.email, notice, env.COMMERCE_ENV !== 'live', [{ name: quoteFilename(quote), type: 'application/pdf', bytes: renderQuotePdf(quote, data, catalog, quote.sent_at!, ways) }])
+  return toBuyer(context, row, data.customer.email, notice, test === true || env.COMMERCE_ENV !== 'live', [{ name: quoteFilename(quote), type: 'application/pdf', bytes: renderQuotePdf(quote, data, catalog, quote.sent_at!, ways) }])
 }
 
 // Always the same for the same notice, whatever the attempt.

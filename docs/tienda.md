@@ -397,7 +397,7 @@ El navegador solo manda productos y cantidades: los nombres y los precios los po
 - **Ha pagado por transferencia** crea el pedido pagado, igual que uno con tarjeta.
 - **Cancelar** apaga el enlace.
 
-**Nunca se cobra dos veces.** Cada versión tiene un único pago posible: dos pestañas o dos clics llegan a la misma página de Stripe. Antes de cambiar, cancelar o marcar la transferencia se cierra el pago abierto, y se comprueba. Si el cliente ya ha pagado, o Stripe no contesta, no se cambia nada y el panel lo dice. Si la tienda cambia de cuenta de Stripe, un presupuesto con un pago abierto en la antigua se queda bloqueado: haz uno nuevo.
+**Nunca se cobra dos veces.** Cada versión tiene un único pago posible: dos pestañas o dos clics llegan a la misma página de Stripe. Antes de cambiar, cancelar o marcar la transferencia se cierra el pago abierto, y se comprueba. Si el cliente ya ha pagado, o Stripe no contesta, no se cambia nada y el panel lo dice. Si la tienda cambia de cuenta de Stripe, un presupuesto con un pago abierto en la antigua se queda bloqueado: haz uno nuevo. Lo mismo si un cargo bancario se queda semanas sin respuesta: Stripe es quien puede decir si ha fallado.
 
 Lo que la web no puede impedir es que el cliente pague con tarjeta y además ordene la transferencia en su banco. El presupuesto le pide que use solo una; si llegan las dos, devuelve la transferencia.
 
