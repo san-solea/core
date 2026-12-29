@@ -78,7 +78,11 @@ jobs:
       # Si la instalación ha fallado, el motor se instala aparte, en un paso que no ve ninguna clave.
       - if: ${{ !cancelled() && job.status == 'failure' }}
         continue-on-error: true
-        run: node_modules/.bin/solea --help > /dev/null 2>&1 || pnpm add --dir "$RUNNER_TEMP/solea" --ignore-scripts "sansolea@$(jq -r '.dependencies.sansolea' package.json)"
+        run: |
+          node_modules/.bin/solea --help > /dev/null 2>&1 && exit
+          mkdir "$RUNNER_TEMP/solea" && jq '{ dependencies: { sansolea: .dependencies.sansolea }, packageManager }' package.json > "$RUNNER_TEMP/solea/package.json"
+          cp pnpm-workspace.yaml "$RUNNER_TEMP/solea/"
+          cd "$RUNNER_TEMP/solea" && pnpm install --ignore-scripts --no-frozen-lockfile
       - if: ${{ !cancelled() && (job.status == 'failure' || steps.mirror.outcome == 'failure' || steps.copy.outcome == 'failure') }}
         continue-on-error: true
         env:
