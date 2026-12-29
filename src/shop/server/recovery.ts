@@ -3,6 +3,7 @@ import { formatMoney } from './money.ts'
 import { compose } from './notice-mail.ts'
 import type { RenderedNotice, Row } from './notice-mail.ts'
 import { buyerText } from './notice-texts.ts'
+import { DELAYED_PAYMENT_SECONDS } from './orders.ts'
 import { Skip } from './outcomes.ts'
 
 // One reminder of an unfinished purchase, to whoever left their address for it in the cart. The address lives only in
@@ -36,16 +37,19 @@ export function reminderStatements (db: D1Database, orderId: string, now: number
 interface RecoveryRow { email: string | null, created_at: number, payment_status: string, snapshot_json: string, currency: string, amount_total_minor: number, bought: number, later: number, recent: number, unsubscribed: number }
 
 // The address and the mail, or `Skip` with the reason. It is decided when it leaves, so a purchase made meanwhile
-// always wins.
+// always wins. One that may have arrived counts as sent.
 export async function recoveryMail (db: D1Database, catalog: Catalog, orderId: string, site: string, now: number): Promise<{ to: string, notice: RenderedNotice }> {
   if (!catalog.recovery) throw new Skip('disabled')
-  const other = 'o.id <> r.order_id AND o.created_at >= r.created_at'
+  // By the moment it was paid: an older page may be paid after leaving a newer one.
+  const paidAt = "COALESCE((SELECT MIN(created_at) FROM outbox WHERE event_key >= o.id || ':payment.' AND event_key < o.id || ':payment/'), o.created_at)"
+  const other = `o.id <> r.order_id AND o.created_at >= r.created_at - ${DELAYED_PAYMENT_SECONDS} AND ${paidAt} >= r.created_at`
   const theirs = '(EXISTS (SELECT 1 FROM checkout_recoveries c WHERE c.order_id = o.id AND c.email = r.email) OR EXISTS (SELECT 1 FROM order_delivery_details d WHERE d.order_id = o.id AND lower(trim(d.buyer_email)) = r.email))'
   const row = await db.prepare(`
     SELECT r.email, r.created_at, own.payment_status, own.snapshot_json, own.currency, own.amount_total_minor,
       EXISTS (SELECT 1 FROM orders o WHERE ${other} AND o.payment_status IN ('paid', 'partially_refunded', 'refunded') AND ${theirs}) AS bought,
       EXISTS (SELECT 1 FROM checkout_recoveries c WHERE c.email = r.email AND c.order_id <> r.order_id AND (c.created_at, c.order_id) > (r.created_at, r.order_id) AND c.status IN ('waiting', 'queued')) AS later,
-      EXISTS (SELECT 1 FROM checkout_recoveries c WHERE c.email = r.email AND c.status = 'sent' AND c.notified_at > ?1) AS recent,
+      (EXISTS (SELECT 1 FROM checkout_recoveries c WHERE c.email = r.email AND c.status = 'sent' AND c.notified_at > ?1)
+        OR EXISTS (SELECT 1 FROM checkout_recoveries c JOIN outbox n ON n.event_key = c.order_id || ':${RECOVERY}' WHERE c.email = r.email AND c.order_id <> r.order_id AND c.status = 'queued' AND n.updated_at > ?1 AND (n.last_error = 'sending' OR n.last_error LIKE 'maybe_sent:%'))) AS recent,
       EXISTS (SELECT 1 FROM contacts WHERE contacts.email = r.email AND contacts.unsubscribed_at IS NOT NULL) AS unsubscribed
     FROM checkout_recoveries r JOIN orders own ON own.id = r.order_id WHERE r.order_id = ?2
   `).bind(now - QUIET_DAYS * DAY, orderId).first<RecoveryRow>()

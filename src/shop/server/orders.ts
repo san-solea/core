@@ -146,6 +146,7 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
     ? ` AND EXISTS (SELECT 1 FROM webhook_events WHERE event_id = ? AND status = 'processed' AND processed_at = ${WEBHOOK_CLAIMED_AT})`
     : ''
   const guardArgs = eventId ? [eventId] : []
+  const closed = target.sessionClosed ?? (target.state === 'expired' && sessionId !== null)
   const statements: D1PreparedStatement[] = []
   const notice = (value: Notice) => statements.push(noticeStatement(db, order.id, value, now, guard, guardArgs))
 
@@ -183,7 +184,7 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
       session_closed_at = CASE WHEN ?8 THEN COALESCE(session_closed_at, ?6) ELSE session_closed_at END,
       updated_at = ?6
     WHERE id = ?7${guard.replace('?', '?9')}
-  `).bind(sessionId, intentId, refundAmount, target.state, trackedItems(snapshot).length, now, order.id, target.sessionClosed || (target.state === 'expired' && sessionId) ? 1 : 0, ...guardArgs))
+  `).bind(sessionId, intentId, refundAmount, target.state, trackedItems(snapshot).length, now, order.id, closed ? 1 : 0, ...guardArgs))
 
   statements.push(...destinationStatements(db, order.id, snapshot.totals?.destination, now, guard, guardArgs))
 
@@ -226,7 +227,7 @@ export function paymentStatements (db: D1Database, order: Pick<OrderRow, 'id' | 
       WHERE order_id = ? AND status = 'held'
         AND EXISTS (SELECT 1 FROM orders WHERE id = stock_reservations.order_id AND payment_status = ?)${guard}
     `).bind(target.state === 'expired' ? 'expired' : 'released', now, order.id, target.state, ...guardArgs))
-    if (target.state === 'expired' && sessionId && snapshot.recovery) statements.push(...reminderStatements(db, order.id, now, guard, guardArgs))
+    if (target.state === 'expired' && closed && snapshot.recovery) statements.push(...reminderStatements(db, order.id, now, guard, guardArgs))
   } else if (target.state === 'refund') {
     const key = `${order.id}:payment.refund:${refundAmount}`
     statements.push(db.prepare(`

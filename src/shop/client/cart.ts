@@ -296,6 +296,12 @@ export function createCart ({ storefront, locale, storage, fetch, go, wait = ms 
     if (result === 'cart') {
       // The one here wins: it is newer, or the same.
       const saved = readCartLink(search.get('cart')).filter(item => products.has(item.id))
+      // Another tab may have filled it since this one opened.
+      const stored = readItems(read(CART_KEY))
+      if (!items.length && stored.length) {
+        items = stored
+        return emit()
+      }
       if (items.length || !saved.length) return
       items = saved
       write(CART_KEY, JSON.stringify({ items }))

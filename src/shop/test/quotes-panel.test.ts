@@ -15,6 +15,7 @@ test('amounts are read as people write them', () => {
   const es = panel('es')
   const en = panel('en')
   assert.deepEqual(['12,50', '1.234,5', '12.50', '7', '', '12,505', 'doce', '-3', ' 1.234 € '].map(text => es.parse(text)), [1250, 123450, 1250, 700, 0, null, null, null, 123400])
+  for (const read of [es, en]) assert.deepEqual(['12 50', '1 2', '1 234', '1 234 567', '12.34.56', '1.2345,00', '1,,5', '1234567890'].map(text => read.parse(text)), [null, null, 123400, 123456700, null, null, null, null])
   assert.deepEqual(['12.50', '1,234.5', '1,234', '12.505'].map(text => en.parse(text)), [1250, 123450, 123400, null])
 })
 

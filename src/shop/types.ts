@@ -361,6 +361,7 @@ export interface PaymentTarget {
   state: 'paid' | 'pending' | 'failed' | 'expired' | 'refund'
   sessionId?: string | null
   // The page is closed although the order did not expire: its bank payment failed.
+  // By default, when it expired. `false`: given up, without Stripe confirming that nobody paid.
   sessionClosed?: boolean
   // Page this one was copied from: the recovery links of Stripe that SanSoul sent, which this engine does not use.
   recoveredFrom?: string | null

@@ -335,6 +335,12 @@ describe('quotes, the reminder and the promotions', () => {
     assert.equal(cart.state.notice!.key, 'restored')
     await cart.comeBack(link(`${HEAVY}.1`))
     assert.equal(cart.state.lines.length, 2)
+    // Filled in another tab after this one opened empty.
+    const { load: open } = browser()
+    const [late, other] = [open(), open()]
+    await other.add(PLAIN)
+    await late.comeBack(link(`${HEAVY}.1`))
+    assert.deepEqual([late.state.lines.map(line => line.id), open().state.lines.map(line => line.id)], [[PLAIN], [PLAIN]])
   })
 })
 

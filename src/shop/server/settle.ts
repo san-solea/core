@@ -13,14 +13,14 @@ type Due = Pick<OrderRow, 'id' | 'session_id' | 'snapshot_json' | 'created_at'>
 // as the event would, so the event finds nothing to do when it arrives.
 export async function settleWithStripe (db: D1Database, env: ShopEnv, order: Due, now: number): Promise<void> {
   const sessionId = order.session_id!
-  const expired = () => applyPaymentState(db, order, { state: 'expired', sessionId }, now)
+  const expired = (sessionClosed = true) => applyPaymentState(db, order, { state: 'expired', sessionId, sessionClosed }, now)
   let session
   try {
     session = await retrieveSession(env, sessionId)
   } catch (error) {
     // Not known to this account: perhaps the shop changed to another one, and it was paid in the first. The
-    // units wait as long as any payment could take.
-    if (error instanceof ShopError && error.providerStatus === 404 && now - order.created_at > DELAYED_PAYMENT_SECONDS) return expired()
+    // units wait as long as any payment could take. A quote stays blocked: nobody confirmed it was not paid.
+    if (error instanceof ShopError && error.providerStatus === 404 && now - order.created_at > DELAYED_PAYMENT_SECONDS) return expired(false)
     throw error
   }
   assertSession(session, JSON.parse(order.snapshot_json) as OrderSnapshot, env.COMMERCE_ENV === 'live')

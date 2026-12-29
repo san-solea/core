@@ -69,19 +69,33 @@ export async function syncContact (env: ShopEnv, db: D1Database, catalog: Catalo
   // Accepted again in another order, or left meanwhile: that event says it.
   if (!contact || Boolean(contact.unsubscribed_at) !== (type === UNSUBSCRIBE)) throw new Skip('outdated')
   if (!env.BREVO_API_KEY) throw new Hold('brevo_key_missing')
-  if (type === UNSUBSCRIBE) return brevo(env, `/contacts/lists/${listId}/contacts/remove`, { emails: [contact.email] })
-  await brevo(env, '/contacts', {
-    email: contact.email,
-    updateEnabled: true,
-    listIds: [listId],
-    attributes: { NOMBRE: contact.name ?? '', IDIOMA: contact.locale ?? '', ORIGEN: 'order', FECHA_CONSENTIMIENTO: new Date(contact.consent_at! * 1000).toISOString(), VERSION_CONSENTIMIENTO: contact.consent_version ?? '' }
-  })
+  // Brevo may answer two calls in another order than they were made. So after each one the contact is looked at again,
+  // and the last word is always what is stored here.
+  let wanted = contact
+  for (let round = 0; round < SYNC_ROUNDS; round++) {
+    const out = Boolean(wanted.unsubscribed_at)
+    await (out ? brevo(env, `/contacts/lists/${listId}/contacts/remove`, { emails: [wanted.email] }) : brevo(env, '/contacts', contactBody(wanted, listId)))
+    const stored: ContactRow | null = await db.prepare('SELECT * FROM contacts WHERE email = ?').bind(contact.email).first<ContactRow>()
+    if (!stored || Boolean(stored.unsubscribed_at) === out) return
+    wanted = stored
+  }
+  throw new Error('contact_changing')
 }
 
-const leave = (db: D1Database, email: string, now: number) => db.prepare('UPDATE contacts SET unsubscribed_at = ?1, updated_at = ?1 WHERE email = ?2 AND unsubscribed_at IS NULL').bind(now, email)
+const SYNC_ROUNDS = 3
+const contactBody = (contact: ContactRow, listId: number) => ({
+  email: contact.email,
+  updateEnabled: true,
+  listIds: [listId],
+  attributes: { NOMBRE: contact.name ?? '', IDIOMA: contact.locale ?? '', ORIGEN: 'order', FECHA_CONSENTIMIENTO: new Date(contact.consent_at! * 1000).toISOString(), VERSION_CONSENTIMIENTO: contact.consent_version ?? '' }
+})
+
+// `at`: when they left. Whoever accepted again after that stays.
+const leave = (db: D1Database, email: string, now: number, at = now) => db.prepare('UPDATE contacts SET unsubscribed_at = ?1, updated_at = ?2 WHERE email = ?3 AND unsubscribed_at IS NULL AND COALESCE(consent_at, 0) <= ?1').bind(at, now, email)
 
 // POST /api/commerce/audience/brevo: Brevo tells who unsubscribed in one of its mails. It cannot sign, so the secret
-// goes in the address (`?s=`) or as a Bearer.
+// goes in the address (`?s=`) or as a Bearer. It repeats its events and may be late: `ts_event` is when it happened. From
+// whichever list they left, they do not want these mails either.
 export async function handleBrevo (request: Request, env: ShopEnv, catalog: Catalog): Promise<Response> {
   if (!catalog.contacts?.brevoListId || !env.BREVO_WEBHOOK_SECRET || env.BREVO_WEBHOOK_SECRET.length < 20) throw new ShopError('not_found', 404)
   if (request.method !== 'POST') return methodNotAllowed(['POST'])
@@ -90,7 +104,8 @@ export async function handleBrevo (request: Request, env: ShopEnv, catalog: Cata
   const { value } = await readJsonBody(request, 64 * 1024)
   const email = typeof value?.email === 'string' ? value.email.trim().toLowerCase() : ''
   if (!['unsubscribe', 'unsubscribed', 'spam', 'complaint'].includes(String(value?.event).toLowerCase()) || !validAddress(email)) return jsonResponse({ ignored: true })
-  await leave(requireDatabase(env), email, Math.floor(Date.now() / 1000)).run()
+  const now = Math.floor(Date.now() / 1000)
+  await leave(requireDatabase(env), email, now, Number.isSafeInteger(value.ts_event) && value.ts_event > 0 ? Math.min(value.ts_event, now) : now).run()
   return jsonResponse({ ok: true })
 }
 

@@ -40,14 +40,8 @@ export async function discardAttempt (db: D1Database, orderId: string, now: numb
   return result.meta.changes === 1
 }
 
-// Stripe does not know the page: the shop changed to another account. It repeats its events for three days, so a page
-// that ended a week ago without a trace of a payment was not paid.
-const FORGOTTEN_AFTER_SECONDS = 7 * 24 * 60 * 60
-const isForgotten = (order: OrderRow, error: unknown, now: number) => error instanceof ShopError && error.providerStatus === 404 &&
-  order.payment_status === 'expired' && !order.payment_intent_id && order.expires_at < now - FORGOTTEN_AFTER_SECONDS
-
 // The state in the database is not enough: a declined card leaves the page open, and a late event leaves a paid order
-// as pending or expired.
+// as pending or expired. A page Stripe does not know (the shop changed to another account) may have been paid there.
 async function closeSession (db: D1Database, env: ShopEnv, order: OrderRow, now: number): Promise<void> {
   const live = env.COMMERCE_ENV === 'live'
   const id = order.session_id!
@@ -61,8 +55,7 @@ async function closeSession (db: D1Database, env: ShopEnv, order: OrderRow, now:
       await expireSession(env, id).catch(() => false)
       session = await retrieveSession(env, id)
     }
-  } catch (error) {
-    if (isForgotten(order, error, now)) return
+  } catch {
     throw new ShopError('quote_payment_unknown', 503)
   }
   const snapshot = JSON.parse(order.snapshot_json) as OrderSnapshot
@@ -157,5 +150,5 @@ export async function createAttempt (db: D1Database, env: ShopEnv, catalog: Quot
 // The statements of a sale paid by transfer. The payment itself is added by whoever calls.
 export async function transferSale (db: D1Database, env: ShopEnv, catalog: QuotesCatalog, row: QuoteRow, data: QuoteData, paymentText: string, now: number): Promise<{ snapshot: OrderSnapshot, statements: D1PreparedStatement[] }> {
   const snapshot = quoteSnapshot(row, data, catalog, env, newSale('transfer', now, now, { termsAccepted: false, paymentText }))
-  return { snapshot, statements: await saleStatements(db, env, snapshot, data, now, "status IN ('draft', 'sent') AND data_json = ? AND order_id IS ?", [row.data_json, row.order_id]) }
+  return { snapshot, statements: await saleStatements(db, env, snapshot, data, now, "status IN ('draft', 'sent') AND version = ? AND updated_at = ? AND data_json = ? AND order_id IS ?", [row.version, row.updated_at, row.data_json, row.order_id]) }
 }

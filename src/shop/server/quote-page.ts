@@ -74,7 +74,7 @@ function quotePage (catalog: QuotesCatalog, env: ShopEnv, row: QuoteWithAttempt,
     card
       ? `<form method="post" action="${escapeHtml(`${quoteUrl(origin, token)}/pay`)}">${terms}<button type="submit">${escapeHtml(t.pay(quoteMoney(data, data.totalMinor)))}</button></form><p class="m">${escapeHtml(t.page.secure)}</p>`
       : !transfer && `<p>${escapeHtml(t.page.cardOff)} ${escapeHtml(t.noPayment)}</p>`,
-    transfer && `<h2>${escapeHtml(card ? t.transfer : t.transferAlone)}</h2>${table(transferRows(data, reference, transfer))}<p class="m">${escapeHtml(t.transferAfter)}</p>`
+    transfer && `<h2>${escapeHtml(card ? t.transfer : t.transferAlone)}</h2>${table(transferRows(data, reference, transfer))}<p class="m">${escapeHtml([card && t.onlyOne, t.transferAfter].filter(Boolean).join(' '))}</p>`
   ].filter(Boolean).join(''), status)
 }
 

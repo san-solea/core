@@ -5,7 +5,7 @@ globalThis.soleaCsv = function (rows, lang) {
   const cell = value => {
     const text = String(value ?? '')
     // The buyer writes some of these: nothing runs as a formula when the file is opened.
-    const safe = /^[=+\-@\t\r]/.test(text) && !/^\+[\d\s().-]+$/.test(text) && !/^-?\d+([.,]\d+)?$/.test(text) ? `'${text}` : text
+    const safe = /^\s*[=+\-@\t\r＝＋－＠]/.test(text) && !/^\+[\d\s().-]+$/.test(text) && !/^-?\d+([.,]\d+)?$/.test(text) ? `'${text}` : text
     return safe.includes(separator) || /["\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
   }
   return `\ufeff${rows.map(row => row.map(cell).join(separator)).join('\r\n')}\r\n`
@@ -27,7 +27,7 @@ globalThis.soleaOrdersCsv = function (orders, { lang, states }) {
     const refunded = JSON.parse(order.refunded_items)
     const back = item => refunded.filter(row => row.item === item).reduce((sum, row) => sum + row.amount_minor, 0)
     const lines = totals.lines.map((line, index) => [line.sku, items[index]?.name, line.quantity, line.netMinor, line.taxRateBps, line.taxMinor, line.totalMinor, back(order.quote ? `line-${index + 1}` : line.productId)])
-    if (totals.discountMinor) lines.push(['', es ? 'Descuento' : 'Discount', 1, -totals.discountNetMinor, totals.discountTax.rateBps, -totals.discountTaxMinor, -totals.discountMinor, 0])
+    if (totals.discountMinor) lines.push(['', es ? 'Descuento' : 'Discount', 1, -totals.discountNetMinor, totals.discountTax.rateBps, -totals.discountTaxMinor, -(totals.discountNetMinor + totals.discountTaxMinor), 0])
     if (totals.shippingTotalMinor) lines.push(['', es ? 'Envío' : 'Shipping', 1, totals.shippingNetMinor, totals.shippingTax.rateBps, totals.shippingTaxMinor, totals.shippingTotalMinor, back('shipping')])
     // Returned from Stripe, or without saying for what.
     const loose = order.refund_amount_minor - lines.reduce((sum, line) => sum + line[7], 0)

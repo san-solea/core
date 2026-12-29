@@ -397,7 +397,9 @@ El navegador solo manda productos y cantidades: los nombres y los precios los po
 - **Ha pagado por transferencia** crea el pedido pagado, igual que uno con tarjeta.
 - **Cancelar** apaga el enlace.
 
-**Nunca se cobra dos veces.** Cada versión tiene un único pago posible: dos pestañas o dos clics llegan a la misma página de Stripe. Antes de cambiar, cancelar o marcar la transferencia se cierra el pago abierto, y se comprueba. Si el cliente ya ha pagado, o Stripe no contesta, no se cambia nada y el panel lo dice.
+**Nunca se cobra dos veces.** Cada versión tiene un único pago posible: dos pestañas o dos clics llegan a la misma página de Stripe. Antes de cambiar, cancelar o marcar la transferencia se cierra el pago abierto, y se comprueba. Si el cliente ya ha pagado, o Stripe no contesta, no se cambia nada y el panel lo dice. Si la tienda cambia de cuenta de Stripe, un presupuesto con un pago abierto en la antigua se queda bloqueado: haz uno nuevo.
+
+Lo que la web no puede impedir es que el cliente pague con tarjeta y además ordene la transferencia en su banco. El presupuesto le pide que use solo una; si llegan las dos, devuelve la transferencia.
 
 **Límites.** Un solo tipo de IVA por presupuesto, de los que ya usa la tienda. Al quitar el IVA los precios no cambian solos: hay un botón para quitárselo a los del catálogo. Lo presupuestado no reserva ni descuenta existencias. Con tarjeta, desde 0,50 €. Devolver un pedido cobrado por transferencia solo lo apunta (y emite la rectificativa): el dinero se devuelve desde el banco.
 
@@ -411,7 +413,7 @@ recovery: { consentVersion: 'v1', delayMinutes: 60 }
 
 - Hace falta la casilla del carrito (`data-shop-reminder`), sin marcar. `consentVersion` es la versión de ese texto y se guarda con el pedido: cámbiala si cambia el texto.
 - La espera (60 minutos si no se dice, hasta una semana) empieza cuando el pago caduca (`sessionMinutes`) o se cierra. El cron pasa cada media hora. Con `0` sale al momento, también a quien solo ha vuelto atrás para cambiar algo: vale para probar.
-- No sale si esa persona compró después o abrió otro pago, si recibió otro en los últimos 7 días o si está de baja en los contactos.
+- No sale si esa persona compró después o abrió otro pago, si recibió otro en los últimos 7 días (o puede que lo recibiera) o si está de baja en los contactos.
 - El enlace abre la web con el mismo carrito. Si ese navegador ya tiene otro, no lo cambia.
 - El correo y el enlace se borran a los 30 días. Queda solo si se envió.
 
@@ -426,8 +428,8 @@ contacts: { consentVersion: 'v1', brevoListId: 7 } // sin `brevoListId`, solo se
 La pestaña «Contactos» los enseña, los descarga y los da de baja. Con `brevoListId` y `BREVO_API_KEY` se copian a esa lista:
 
 - **Baja en la tienda**: sale de la lista de Brevo.
-- **Baja en Brevo**: llega por un aviso (webhook) que se crea en Brevo, de tipo marketing y con el suceso `unsubscribed`, hacia `https://<web>/api/commerce/audience/brevo?s=<BREVO_WEBHOOK_SECRET>`.
-- Quien se dio de baja solo vuelve marcando otra vez la casilla.
+- **Baja en Brevo**: llega por un aviso (webhook) que se crea en Brevo, de tipo marketing y con el suceso `unsubscribed` (vale la baja de cualquiera de sus listas), hacia `https://<web>/api/commerce/audience/brevo?s=<BREVO_WEBHOOK_SECRET>`.
+- Quien se dio de baja solo vuelve marcando otra vez la casilla. Si se dio de baja en Brevo, allí sigue bloqueado: hay que desbloquearlo en Brevo.
 - Los pedidos de prueba no van nunca a Brevo.
 
 ## Rutas

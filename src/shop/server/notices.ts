@@ -168,6 +168,7 @@ const codeOf = (error: unknown) => String((error as { code?: unknown })?.code ??
 async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, now: () => number): Promise<string> {
   const { env, db } = context
   let sending = false
+  let late: Skip | null = null
   try {
     if (isIssue(row.event_type)) {
       await issueDocuments(db, context.catalog, row, now())
@@ -194,6 +195,13 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       // Written before the mail leaves: if the Worker is cut here, nobody knows whether it arrived.
       beforeSend: async () => {
+        // Connecting takes a while, and in that time they may have bought.
+        if (row.event_type === RECOVERY) {
+          await recoveryMail(db, context.catalog, row.order_id, '', now()).catch(error => {
+            if (error instanceof Skip) late = error
+            throw error
+          })
+        }
         const mark = await db.prepare(`UPDATE ${row.queue} SET last_error = 'sending', updated_at = ? WHERE event_key = ? AND status = 'processing' AND claimed_at = ? AND attempts = ?`).bind(now(), row.event_key, row.claimed_at, row.attempts).run()
         if (!mark.meta.changes) throw new DeliveryError('claim_lost', 'hold')
         sending = true
@@ -201,7 +209,9 @@ async function deliver (context: NoticeContext, row: OutboxRow, mailer: Mailer, 
     })
     await finish(db, row, 'delivered', now(), null, now(), row.event_type === 'invoice.buyer' ? [deliveryStatement(db, row, null, now())] : row.event_type === RECOVERY ? [recoveryDone(db, row.order_id, null, now())] : [])
     return 'sent'
-  } catch (error) {
+  } catch (caught) {
+    // The mail provider may have wrapped it.
+    const error = late ?? caught
     const code = codeOf(error)
     if (error instanceof Skip) {
       await finish(db, row, 'delivered', now(), `skipped:${code}`, now(), row.event_type === RECOVERY ? [recoveryDone(db, row.order_id, code, now())] : [])

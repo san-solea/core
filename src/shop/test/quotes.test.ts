@@ -270,6 +270,45 @@ describe('one payment for each version', () => {
     assert.equal(openPages(), 0)
   })
 
+  test('a page Stripe does not know is never replaced: it may have been paid in another account', async () => {
+    const shop = site()
+    const quote = await shop.sent()
+    await shop.pay(quote.link)
+    const order = await shop.attempt(quote.id)
+    stripe.sessions.clear()
+    await maintain(shop.env, db, shop.catalog, now() + 15 * DAY)
+    assert.equal(await stateOf(order.id), 'expired/awaiting_payment')
+    for (const action of ['cancel', 'transfer']) assert.equal((await shop.act(quote.id, action)).body.error, 'quote_payment_unknown')
+    assert.equal((await shop.pay(quote.link)).status, 503)
+    assert.equal(stripe.sessions.size, 0)
+  })
+
+  test('a transfer noted over an older screen is refused, though the quote says the same again', async () => {
+    const shop = site()
+    const quote = await shop.sent()
+    const prepare = db.prepare.bind(db)
+    // Between reading the quote and writing the sale, somebody edits it, puts it back and sends it.
+    let meddled = false
+    const slow = new Proxy(db, {
+      get (target, key) {
+        if (key === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            if (!meddled) {
+              meddled = true
+              await prepare("UPDATE quotes SET version = version + 1, updated_at = updated_at + 5 WHERE id = ?").bind(quote.id).run()
+            }
+            return target.batch(statements)
+          }
+        }
+        const value = Reflect.get(target, key)
+        return typeof value === 'function' ? value.bind(target) : value
+      }
+    })
+    const other = site({}, quoteEnv({ COMMERCE_DB: slow }))
+    assert.equal((await other.call(`quotes/${quote.id}/transfer`, { seen: quote.updated_at })).body.error, 'quote_changed')
+    assert.deepEqual([meddled, await charged()], [true, 0])
+  })
+
   test('a cut while opening the page is retried with the same one; a refusal starts over', async () => {
     const shop = site()
     const { link } = await shop.sent()
@@ -469,6 +508,45 @@ describe('an unfinished purchase', () => {
     assert.deepEqual((await state()).sort(), ['bought', 'later_attempt', 'recent_reminder', 'sent', 'unsubscribed'])
   })
 
+  test('none when an older page is paid after leaving a newer one, nor when one may have arrived', async () => {
+    const shop = site(recovery)
+    const older = await buy(shop, {})
+    const newer = await buy(shop)
+    await expire(shop, newer)
+    await shop.webhook(sessionEvent(older))
+    // First opened, then left the other one, then paid.
+    await db.prepare('UPDATE checkout_recoveries SET created_at = created_at + 5 WHERE order_id = ?').bind(newer.id).run()
+    await db.prepare("UPDATE outbox SET created_at = created_at + 10 WHERE event_key LIKE ? || ':payment.%'").bind(older.id).run()
+    await db.prepare("UPDATE outbox SET status = 'delivered' WHERE event_type NOT LIKE 'buyer.recovery'").run()
+    assert.deepEqual(await shop.dispatch(), { skipped: 1 })
+    // The provider took it and its answer was lost.
+    const answer = stripe.others['api.smtp2go.com']
+    stripe.others['api.smtp2go.com'] = async request => { await answer(request); throw new TypeError('network') }
+    await expire(shop, await buy(shop, { recovery_email: 'duda@example.invalid' }))
+    assert.deepEqual(await shop.dispatch(), { held: 1 })
+    stripe.others['api.smtp2go.com'] = answer
+    await expire(shop, await buy(shop, { recovery_email: 'duda@example.invalid' }))
+    assert.deepEqual(await shop.dispatch(), { skipped: 1 })
+    assert.equal(mails.length, 1)
+  })
+
+  test('bought while the mail was leaving: it stays', async () => {
+    const shop = site(recovery)
+    await expire(shop, await buy(shop))
+    const second = await buy(shop, {})
+    const { createMailer } = await import('../../server/mail/index.ts')
+    const mailer = createMailer()
+    // The provider hides the reason, like SMTP does.
+    const send: typeof mailer.send = async request => {
+      await shop.webhook(sessionEvent(second))
+      await request.beforeSend!().catch(() => { throw new TypeError('connection lost') })
+      throw new Error('it left')
+    }
+    const row = "SELECT status, last_error FROM outbox WHERE event_type = 'buyer.recovery'"
+    assert.deepEqual(await dispatchNotices({ env: shop.env, db, catalog: shop.catalog, mailer: { ...mailer, send } }, { limit: 1 }), { skipped: 1 })
+    assert.deepEqual(await rows(row), [{ status: 'delivered', last_error: 'skipped:bought' }])
+  })
+
   test('another address is another purchase, and a wrong one is said', async () => {
     const shop = site(recovery)
     const body = await shop.checkoutBody([{ id: PLAIN, quantity: 1 }], undefined, { recovery_email: 'una@example.invalid' })
@@ -507,6 +585,9 @@ describe('contacts', () => {
     await db.prepare('UPDATE contacts SET unsubscribed_at = unsubscribed_at - 100').run()
     await accept(shop)
     assert.deepEqual(await list(shop), [['compra@example.invalid', false]])
+    // The first unsubscription again, late: it is older than the consent.
+    assert.equal((await hook(shop, secret, { event: 'unsubscribe', email: 'compra@example.invalid', ts_event: now() - 50 })).status, 200)
+    assert.deepEqual(await list(shop), [['compra@example.invalid', false]])
     assert.equal((await shop.call('contacts/unsubscribe', { email: 'compra@example.invalid' })).status, 200)
     assert.deepEqual(await list(shop), [['compra@example.invalid', true]])
     assert.equal((await shop.call('contacts/unsubscribe', { email: 'nadie@example.invalid' })).body.error, 'contact_not_found')
@@ -534,6 +615,17 @@ describe('contacts', () => {
     await live.dispatch(5)
     assert.deepEqual(calls[1], ['/v3/contacts/lists/7/contacts/remove', { emails: ['compra@example.invalid'] }])
     assert.ok(!JSON.stringify(await rows("SELECT * FROM outbox WHERE order_id = ? AND event_type LIKE 'audience.%'", order.id)).includes('@'))
+    // Unsubscribed while Brevo was still adding it: the last call takes it out.
+    await db.prepare('UPDATE contacts SET unsubscribed_at = NULL').run()
+    await db.prepare("UPDATE outbox SET status = 'pending', next_attempt_at = 0 WHERE event_type = 'audience.sync'").run()
+    calls.length = 0
+    const brevo = stripe.others['api.brevo.com']
+    stripe.others['api.brevo.com'] = async request => {
+      if (!calls.length) await db.prepare('UPDATE contacts SET unsubscribed_at = ?').bind(now()).run()
+      return brevo(request)
+    }
+    assert.deepEqual(await live.dispatch(1), { synced: 1 })
+    assert.deepEqual(calls.map(([path]) => path), ['/v3/contacts', '/v3/contacts/lists/7/contacts/remove'])
   })
 })
 

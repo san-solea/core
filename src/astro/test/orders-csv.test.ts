@@ -39,6 +39,8 @@ test('what a buyer wrote never runs as a formula', () => {
   assert.match(item, /,"'=HYPERLINK\(""https:\/\/mala.example""\)",/)
   assert.match(item, /,'@SUM\(1\),'-1\+2,08001,/)
   assert.match(item, /,\+34 600 000 000,/)
+  const [, wide] = csv([{ ...order, buyer_name: '＝1+1', recipient_name: ' =1+1' }], { lang: 'en', states: {} }).split('\r\n')
+  assert.match(wide, /,'＝1\+1,.*,' =1\+1,/)
   assert.match(item, /,20.66,21,4.34,25.00,12.50,EUR,/)
 })
 
@@ -55,5 +57,8 @@ test('a quote paid by transfer: its lines have no product, and the discount is a
   const [, item, discount, end] = csv([quoted], { lang: 'es', states: {} }).split('\r\n')
   assert.match(item, /;Diseño;1;100,00;21;21,00;121,00;10,00;EUR;.*;Transferencia;.*;P-2026-0001$/)
   assert.match(discount, /;Descuento;1;-10,00;21;-2,10;-12,10;0,00;EUR;/)
+  // Prices without tax: the discount keeps its own as well.
+  const added = { ...quoted, totals: quoted.totals.replace('"discountMinor":1210', '"discountMinor":1000') }
+  assert.match(csv([added], { lang: 'es', states: {} }).split('\r\n')[2], /;-10,00;21;-2,10;-12,10;/)
   assert.equal(end, '')
 })

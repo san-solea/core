@@ -53,13 +53,13 @@ globalThis.soleaQuotes = function ({ h, icon, button, api, lang, render, fail, d
   const written = (minor, digits = own.setup.minor_unit) => (minor / 10 ** digits).toFixed(digits).replace('.', comma ? ',' : '.')
   // «1.234,50», «1234.5» or nothing. `null`: it is not an amount.
   function parse (text, digits = own.setup.minor_unit) {
-    let plain = text.replace(/[\s€$£%]/g, '')
+    const plain = text.replace(/[€$£%]/g, '').trim()
     if (!plain) return 0
-    // «1.234» is a thousand and something in Spanish, and «1,234» in English.
-    if (comma && /^\d{1,3}(\.\d{3})+$/.test(plain)) plain = plain.replaceAll('.', '')
-    if (!comma && /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(plain)) plain = plain.replaceAll(',', '')
-    const [, whole, fraction = ''] = (plain.includes(',') && (comma || !plain.includes('.')) ? plain.replaceAll('.', '').replace(',', '.') : plain.replaceAll(',', '')).match(/^(\d{1,9})(?:\.(\d*))?$/) ?? []
-    return whole === undefined || fraction.length > digits ? null : Number(whole + fraction.padEnd(digits, '0'))
+    // Thousands only in threes: «12 50» is a slip, not 1250. «1.234» is a thousand and something in Spanish, and
+    // «1,234» in English.
+    const [, grouped, , cents] = plain.match(comma ? /^(\d{1,3}(?:([.\s])\d{3})(?:\2\d{3})*)(?:,(\d*))?$/ : /^(\d{1,3}(?:([,\s])\d{3})(?:\2\d{3})*)(?:\.(\d*))?$/) ?? []
+    const [, whole, fraction = ''] = grouped ? [null, grouped.replace(/\D/g, ''), cents] : plain.match(/^(\d+)(?:[.,](\d*))?$/) ?? []
+    return whole === undefined || whole.length > 9 || fraction.length > digits ? null : Number(whole + fraction.padEnd(digits, '0'))
   }
   const half = (numerator, denominator) => Math.floor((2 * numerator + denominator) / (2 * denominator))
 
@@ -392,7 +392,11 @@ globalThis.soleaQuotes = function ({ h, icon, button, api, lang, render, fail, d
     await load()
   })
 
-  const again = mail => act(async () => { build(await api(`quotes/${own.edit.quote.id}/mail`, { event_key: mail.event_key })) })
+  // Only the list of mails: what is being written stays.
+  const again = mail => act(async () => {
+    const { edit } = own
+    edit.quote = { ...edit.quote, mails: (await api(`quotes/${edit.quote.id}/mail`, { event_key: mail.event_key })).quote.mails }
+  })
 
   async function open (what, { quiet = false } = {}) {
     if (!quiet && !mayLeave()) return
