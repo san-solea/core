@@ -26,9 +26,9 @@ const network: DoctorOptions = {
   gh: args => ({ status: 0, stdout: args[0] === 'variable' ? '[{"name":"GITLAB_REPO","value":"grupo/web"}]' : run }),
   git: gitlab(SHA)
 }
-// The three questions about the mail: accounts, last delivery and last change of the accounts.
-const mail = ({ own = 0, stuck = 0, sent = null, touched = 0 }: { own?: number, stuck?: number, sent?: { provider: string, at: number } | null, touched?: number }): DoctorOptions['query'] => async sql =>
-  sql.includes("= 'sent'") ? sent ? [sent] : [] : sql.includes('mail_routes') ? [{ at: touched }] : [{ n: sql.includes('admin_people') ? 2 : sql.includes('forms_jobs') ? stuck : own }]
+// What the D1 says about the mail: accounts, chosen one, stuck notices and last delivery.
+const mail = ({ accounts = [], chosen, stuck = 0, sent }: { accounts?: Array<{ ref: string, at: number }>, chosen?: { account: string, at: number }, stuck?: number, sent?: { ref: string, provider: string, at: number } }): DoctorOptions['query'] => async sql =>
+  sql.includes("= 'sent'") ? sent ? [sent] : [] : sql.includes('mail_routes') ? chosen ? [{ kind: 'default', ...chosen }] : [] : sql.includes('mail_accounts') ? accounts : [{ n: sql.includes('admin_people') ? 2 : stuck }]
 const state = (checks: Check[], name: string) => checks.filter(check => check.name === name).map(check => check.state)
 
 function site (name: string) {
@@ -51,7 +51,7 @@ describe('solea doctor', () => {
     const { root, edit } = site('lista')
     writeFileSync(join(root, 'public/favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#b45309"/></svg>')
     edit('src/forms.ts', text => text.replace('  forms: [', "  access: true,\n  panel: { contact: 'ayuda@example.com' },\n  publish: { maintenance: ['web@example.com'] },\n  forms: ["))
-    const checks = await doctor(readProject(root), { ...network, query: mail({ own: 1, sent: { provider: 'resend', at: 20 }, touched: 10 }) })
+    const checks = await doctor(readProject(root), { ...network, query: mail({ accounts: [{ ref: 'resend-1', at: 10 }], sent: { ref: 'resend-1', provider: 'resend', at: 20 } }) })
     assert.deepEqual(checks.filter(check => check.state !== 'ok'), [])
     assert.match(explainDoctor(checks), /Lista para entregar\.$/)
   })
@@ -62,14 +62,16 @@ describe('solea doctor', () => {
     edit('cloudflare.config.ts', text => text.replace('ASSETS:', "MAIL_SHARED: bindings.secret(),\n      ASSETS:"))
     const texts = async (query: DoctorOptions['query']) => (await doctor(readProject(root), { ...network, query })).filter(check => check.name === 'Correo').map(check => `${check.state} ${check.text}`).join('|')
     assert.match(await texts(mail({})), /^unknown .*aún no ha salido/)
-    assert.match(await texts(mail({ sent: { provider: 'gmail', at: 20 } })), /^unknown .*salió por gmail/)
-    assert.match(await texts(mail({ own: 1, sent: { provider: 'smtp', at: 20 }, touched: 30 })), /^unknown .*han cambiado después/)
-    assert.match(await texts(mail({ sent: { provider: 'resend', at: 20 } })), /^ok /)
+    assert.match(await texts(mail({ sent: { ref: 'viejo', provider: 'gmail', at: 20 } })), /^unknown .*salió por viejo/)
+    assert.match(await texts(mail({ accounts: [{ ref: 'smtp-1', at: 30 }], sent: { ref: 'smtp-1', provider: 'smtp', at: 20 } })), /^unknown .*han cambiado después/)
+    assert.match(await texts(mail({ accounts: [{ ref: 'smtp-1', at: 10 }], sent: { ref: 'borrada', provider: 'smtp', at: 20 } })), /^unknown .*salió por borrada/)
+    assert.match(await texts(mail({ accounts: [{ ref: 'a', at: 10 }, { ref: 'b', at: 10 }], chosen: { account: 'b', at: 11 }, sent: { ref: 'a', provider: 'smtp', at: 20 } })), /^unknown .*\(b\)/)
+    assert.match(await texts(mail({ sent: { ref: 'shared', provider: 'resend', at: 20 } })), /^ok /)
     edit('cloudflare.config.ts', text => text.replace('ASSETS:', "FORMS_PROVIDER: bindings.text(\n        'hold',\n      ),\n      ASSETS:"))
-    assert.match(await texts(mail({ sent: { provider: 'resend', at: 20 } })), /^missing FORMS_PROVIDER es hold/)
+    assert.match(await texts(mail({ sent: { ref: 'shared', provider: 'resend', at: 20 } })), /^missing FORMS_PROVIDER es hold/)
     const wrong = await doctor(readProject(root), network)
     assert.deepEqual(state(wrong, 'Medios'), ['missing'])
-    edit('public/admin/config.yml', text => text.replace('  otra:', '  default:').replace(/raster_image:\n(?: {10}.*\n)+/, 'raster_image: {}\n'))
+    edit('public/admin/config.yml', text => text.replace('  otra:', '  default:').replace(/raster_image:\n(?: {10}.*\n)+/, 'raster_image: { format: jpg, width: 2048, height: 2048 }\n'))
     assert.deepEqual(state(await doctor(readProject(root), network), 'Medios'), ['missing'])
   })
 
@@ -78,6 +80,9 @@ describe('solea doctor', () => {
     for (const [tip, expected] of [[SHA, 'ok'], [AHEAD, 'ok'], [OLD, 'missing'], ['', 'unknown']] as const) {
       assert.deepEqual(state(await doctor(readProject(root), { ...network, git: gitlab(tip) }), 'Copia en GitLab'), [expected], tip)
     }
+    // Copied, but its publication failed: the live one is the one before.
+    const gh: DoctorOptions['gh'] = args => args[0] === 'run' ? { status: 0, stdout: JSON.stringify([{ headSha: SHA, status: 'completed', conclusion: 'failure', createdAt: '2026-12-28T11:00:00Z' }, { headSha: AHEAD, status: 'completed', conclusion: 'success', createdAt: '2026-12-28T10:00:00Z' }]) } : network.gh!(args)
+    assert.deepEqual(state(await doctor(readProject(root), { ...network, gh }), 'Copia en GitLab'), ['missing'])
   })
 
   it('sees an old engine, the old way in, the shared Gmail, stuck mail and a failed publication', async () => {
@@ -87,7 +92,7 @@ describe('solea doctor', () => {
     const checks = await doctor(readProject(root), {
       ...network,
       latest: async () => '99.0.0',
-      query: mail({ stuck: 3, sent: { provider: 'gmail', at: 20 } }),
+      query: mail({ stuck: 3, sent: { ref: 'sansoulsend', provider: 'gmail', at: 20 } }),
       fetch: async url => new Response('', { status: String(url).endsWith('/admin/') ? 404 : 200 }),
       gh: args => ({ status: 0, stdout: args[0] === 'variable' ? '[]' : run.replace('success', 'failure') })
     })

@@ -20,6 +20,6 @@ Guarda en Git solo lo que usa la web y conserva los originales pesados fuera del
 
 Usa pnpm 12.30.1, nunca npm ni npx; pnpm descarga el Node que hace falta (≥24.11). Ejecuta `pnpm install`, `pnpm db:migrate:local` y `pnpm dev` (se para con `pnpm exec astro dev stop`). Antes de entregar, pasa `pnpm check` y `pnpm build` y prueba la ruta afectada.
 
-Tras publicar cambios visuales, mide la velocidad con `pnpm exec solea lighthouse`: 95 como mínimo en móvil. La nota que vale es la de Google: automática con `PAGESPEED_API_KEY` o, sin clave ni cuenta, pegando la URL publicada en https://pagespeed.web.dev.
+Tras publicar cambios de diseño, fotos o scripts, mide la velocidad con `pnpm exec solea lighthouse`: 95 como mínimo en móvil. La nota que vale es la de Google: automática con `PAGESPEED_API_KEY` o, sin clave ni cuenta, pegando la URL publicada en https://pagespeed.web.dev.
 
 La web publicada es la de `site` en `astro.config.mjs`. Un push a `main` la publica con `.github/workflows/deploy.yml`, si Actions y sus secretos están configurados; comprueba después el cambio en esa dirección. Revisa el diff y confirma el destino antes de publicar. Sin autorización, limita las pruebas a local y evita envíos reales, cambios de DNS, migraciones remotas y despliegues. Mantén las claves fuera del repositorio.

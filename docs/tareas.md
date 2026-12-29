@@ -45,8 +45,8 @@ Solo en `src/forms.ts`: la página y el servidor salen de ahí. Tipos, campos qu
 ## Publicar y comprobar que ha salido
 
 1. Con permiso para publicar, `git pull` en `main` y, si trabajaste en una rama, únela. `git status` limpio y `git log origin/main..main`: tiene que salir solo tu cambio.
-2. `pnpm check` y `pnpm build` sin errores, ya con todo unido: es lo que se va a publicar. Después, `git push origin main` (si lo rechaza, alguien ha subido algo: vuelve al paso 1); saca también lo que el cliente haya guardado en el panel sin publicar, así que avísale si `git log` de `origin/main` muestra guardados `[skip ci]` recientes. GitHub Actions compila y publica en 1 o 2 minutos.
-3. Compruébalo en la dirección pública (`site` en `astro.config.mjs`): busca el texto nuevo. El push por sí solo no lo demuestra. `gh run list --workflow deploy.yml --commit $(git rev-parse HEAD)` dice cómo ha terminado la de tu commit; sin `gh`, está en la pestaña «Actions» del repositorio.
+2. `pnpm check` y `pnpm build` sin errores, ya con todo unido: es lo que se va a publicar. Apunta el commit (`sha=$(git rev-parse HEAD)`) y haz `git push origin main` (si lo rechaza, alguien ha subido algo: vuelve al paso 1); saca también lo que el cliente haya guardado en el panel sin publicar, así que avísale si `git log` de `origin/main` muestra guardados `[skip ci]` recientes. GitHub Actions compila y publica en 1 o 2 minutos.
+3. Compruébalo en la dirección pública (`site` en `astro.config.mjs`): busca el texto nuevo. El push por sí solo no lo demuestra. `gh run list --workflow deploy.yml --commit $sha` dice cómo ha terminado la de tu commit; sin `gh`, está en la pestaña «Actions» del repositorio.
 
 `pnpm exec solea doctor` dice si a la web le falta algo: motor, panel, correo, copia, última publicación.
 

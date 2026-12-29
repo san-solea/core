@@ -63,8 +63,8 @@ export function snapshot (root: string): Map<string, string> {
       else if (/\.(html|xml|txt|css)$|^\/_(headers|redirects)$/.test(path)) {
         // Two style sheets can share the name once the hash is gone.
         const name = normal(path).replace(/index\.html$/, '')
-        // The build adds the pages of the panel to the rules for the final slash. Only those: an own rule counts.
-        const text = path === '/_redirects' ? readFileSync(full, 'utf8').replace(/^(\/admin(?:\/\S*)?) \1\/ 301\n?/gm, '') : normal(readFileSync(full, 'utf8'))
+        // The build adds the pages of the panel to its block of rules for the final slash. Only there: an own rule counts.
+        const text = path === '/_redirects' ? readFileSync(full, 'utf8').replace(/^# Generado por sansolea:.*\n(?:\S.*\n)*/, block => block.replace(/^(\/admin(?:\/\S*)?) \1\/ 301\n/gm, '')) : normal(readFileSync(full, 'utf8'))
         files.set(name, [files.get(name), text].filter(text => text !== undefined).sort().join('\n'))
       }
     }
@@ -143,6 +143,8 @@ export function upgrade (root: string, { to, exec = command }: UpgradeOptions = 
     writeFileSync(join(root, 'package.json'), source.replace(new RegExp(`("${PACKAGE}":\\s*")[^"]+`), `$1${local ? to : `^${target}`}`))
     must('pnpm', ['install', '--no-frozen-lockfile'])
     result.to = versionOf(root)
+    // One published in the meantime has not been tried anywhere.
+    if (!local && result.to !== target) throw new CliError(`se ha instalado la ${result.to} y no la ${target}: repite con la última`)
     for (const file of MANAGED_FILES) if (!result.kept.includes(file)) writeFileSync(join(root, file), text(template(file)))
     must('pnpm', ['check'])
     must('pnpm', ['build'])

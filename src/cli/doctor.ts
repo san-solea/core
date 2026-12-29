@@ -90,19 +90,21 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
   if (!formRecipients(root).length && /defineForm\(/.test(forms)) add('Correo', 'unknown', 'no se leen destinatarios en src/forms.ts: compruébalos')
   if (d1) {
     try {
-      const own = Number((await query("SELECT COUNT(*) AS n FROM mail_accounts"))[0]?.n ?? 0)
+      const accounts = (await query('SELECT id AS ref, updated_at AS at FROM mail_accounts UNION ALL SELECT ref, created_at FROM forms_grants')).map(row => ({ ref: String(row.ref), at: Number(row.at) }))
+      const own = accounts.length
       if (own) add('Correo', 'ok', `${own} ${own === 1 ? 'cuenta conectada' : 'cuentas conectadas'} en el panel${chain.length ? `; detrás, ${chain.join(', ')}` : ''}`)
       else if (chain.length) add('Correo', 'ok', chain.join(' → '))
       else add('Correo', 'missing', 'sin remitente: los avisos se guardan, pero no salen. Conecta uno en /admin/mail/')
       const stuck = Number((await query(`SELECT COUNT(*) AS n FROM forms_jobs j WHERE ${ATTENTION}`))[0]?.n ?? 0)
       // An old delivery says nothing about an account chosen later, nor about a sender that is no longer there.
-      const last = (await query("SELECT COALESCE(json_extract(sent_via, '$.provider'), json_extract(authority, '$.provider')) AS provider, updated_at AS at FROM forms_jobs WHERE state = 'sent' ORDER BY updated_at DESC LIMIT 1"))[0]
-      const touched = Number((await query('SELECT MAX(at) AS at FROM (SELECT MAX(updated_at) AS at FROM mail_accounts UNION ALL SELECT MAX(updated_at) FROM mail_routes)'))[0]?.at ?? 0)
-      const declared = chain.map(name => SENDS[name]).filter(Boolean)
+      const last = (await query("SELECT COALESCE(json_extract(sent_via, '$.ref'), json_extract(authority, '$.ref')) AS ref, COALESCE(json_extract(sent_via, '$.provider'), json_extract(authority, '$.provider')) AS provider, updated_at AS at FROM forms_jobs WHERE state = 'sent' AND channel = 'owner' ORDER BY updated_at DESC LIMIT 1"))[0]
+      const routes = await query("SELECT kind, account, updated_at AS at FROM mail_routes WHERE kind IN ('forms.owner', 'default') ORDER BY kind DESC")
+      const chosen = routes[0]?.account
+      const changed = Math.max(0, ...accounts.map(({ at }) => at), ...routes.map(({ at }) => Number(at)))
       if (!own && !chain.length) { /* already said */ }
       else if (!last?.at) add('Correo', 'unknown', 'hay remitente, pero aún no ha salido ningún aviso: envía uno de prueba')
-      else if (touched > Number(last.at)) add('Correo', 'unknown', 'las cuentas han cambiado después del último aviso enviado: envía uno de prueba')
-      else if (!own && !hasBinding(root, 'MAIL_ACCOUNTS') && !declared.includes(String(last.provider))) add('Correo', 'unknown', `el último aviso salió por ${last.provider}, que ya no está en cloudflare.config.ts: envía uno de prueba`)
+      else if (changed > Number(last.at)) add('Correo', 'unknown', 'las cuentas han cambiado después del último aviso enviado: envía uno de prueba')
+      else if (chosen ? last.ref !== chosen : !accounts.some(({ ref }) => ref === last.ref) && !chain.some(name => SENDS[name] === last.provider)) add('Correo', 'unknown', `el último aviso salió por ${last.ref ?? last.provider}, que no es la cuenta de ahora${chosen ? ` (${chosen})` : ''}: envía uno de prueba`)
       if (stuck) add('Correo', 'missing', `${stuck} ${stuck === 1 ? 'aviso no ha salido' : 'avisos no han salido'}: míralos en /admin/forms/`)
     } catch (error) { add('Correo', 'unknown', reason(error)) }
   } else if (chain.length) add('Correo', 'unknown', `${chain.join(' → ')}, sin comprobar que salga: con CLOUDFLARE_API_TOKEN se mira el último aviso`)
@@ -117,7 +119,7 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
     // The library Sveltia uses: the same settings anywhere else do nothing.
     const library = config?.media_libraries?.default?.config
     const photo = library?.transformations?.raster_image
-    if (Number(library?.max_file_size) > 0 && photo?.format && Number(photo.width) > 0 && Number(photo.height) > 0) add('Medios', 'ok', 'el panel limita el tamaño y convierte las fotos')
+    if (Number(library?.max_file_size) > 0 && photo?.format === 'webp' && photo.width > 0 && photo.height > 0) add('Medios', 'ok', 'el panel limita el tamaño y convierte las fotos')
     else add('Medios', 'missing', 'copia media_libraries de template/public/admin/config.yml en tu config.yml')
   }
   const heavy: string[] = []
@@ -139,8 +141,11 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
     else {
       const target = (JSON.parse(list.stdout || '[]') as Array<{ name: string, value: string }>).find(item => item.name === 'GITLAB_REPO')?.value
       if (!target) add('Copia en GitLab', 'missing', 'falta la variable GITLAB_REPO: pnpm exec solea provision --agency --only gitlab')
-      const last = gh(['run', 'list', '-R', project.repo, '--workflow', 'deploy.yml', '--limit', '1', '--json', 'headSha,status,conclusion,createdAt'])
-      const found = last.status === 0 ? (JSON.parse(last.stdout || '[]') as Array<{ headSha: string, status: string, conclusion: string, createdAt: string }>)[0] : undefined
+      const last = gh(['run', 'list', '-R', project.repo, '--workflow', 'deploy.yml', '--limit', '20', '--json', 'headSha,status,conclusion,createdAt'])
+      const runs = last.status === 0 ? JSON.parse(last.stdout || '[]') as Array<{ headSha: string, status: string, conclusion: string, createdAt: string }> : []
+      const found = runs[0]
+      // A failed one is copied too, but it is not what visitors see.
+      const live = runs.find(item => item.conclusion === 'success')?.headSha
       if (!found) add('Última publicación', 'unknown', 'no hay ninguna de GitHub Actions')
       else if (found.status !== 'completed') add('Última publicación', 'unknown', 'en marcha')
       else add('Última publicación', found.conclusion === 'success' ? 'ok' : 'missing', `${found.conclusion === 'success' ? 'correcta' : 'ha fallado'} (${found.createdAt.slice(0, 10)})`)
@@ -152,11 +157,11 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
         const known = (sha: string) => git(['cat-file', '-e', `${sha}^{commit}`]).status === 0
         if (remote.status === 0 && !tip) add('Copia en GitLab', 'missing', `${target} no tiene la rama main`)
         else if (!tip) add('Copia en GitLab', 'unknown', `configurada en ${target}; sin acceso desde aquí para mirarla`)
-        else if (!found || found.status !== 'completed') add('Copia en GitLab', 'unknown', `${target} va por ${tip.slice(0, 7)}; no hay una publicación terminada con la que compararla`)
-        else if (tip === found.headSha) add('Copia en GitLab', 'ok', `${target} tiene la última publicación`)
-        else if (!known(tip) || !known(found.headSha)) add('Copia en GitLab', 'unknown', `${target} va por ${tip.slice(0, 7)} y lo publicado es ${found.headSha.slice(0, 7)}: haz git fetch y repite`)
-        else if (git(['merge-base', '--is-ancestor', found.headSha, tip]).status === 0) add('Copia en GitLab', 'ok', `${target} tiene la última publicación`)
-        else add('Copia en GitLab', 'missing', `${target} va por ${tip.slice(0, 7)} y le falta lo publicado (${found.headSha.slice(0, 7)}): mira el paso de la copia en Actions`)
+        else if (!live) add('Copia en GitLab', 'unknown', `${target} va por ${tip.slice(0, 7)}; no hay una publicación correcta con la que compararla`)
+        else if (tip === live) add('Copia en GitLab', 'ok', `${target} tiene la última publicación correcta`)
+        else if (!known(tip) || !known(live)) add('Copia en GitLab', 'unknown', `${target} va por ${tip.slice(0, 7)} y lo publicado es ${live.slice(0, 7)}: haz git fetch y repite`)
+        else if (git(['merge-base', '--is-ancestor', live, tip]).status === 0) add('Copia en GitLab', 'ok', `${target} tiene la última publicación correcta`)
+        else add('Copia en GitLab', 'missing', `${target} va por ${tip.slice(0, 7)} y le falta lo publicado (${live.slice(0, 7)}): mira el paso de la copia en Actions`)
       }
     }
   }
