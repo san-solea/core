@@ -258,15 +258,15 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
   if (!rows.length) return 0
   // The mail account of the site or, without one that works, the one that the form had chosen.
   const general = await providers.resolve(env, 'forms.owner').catch(() => null)
-  const groups = Map.groupBy(rows, row => general ? row.recipients : `${row.recipients} ${row.ref}`)
+  const groups = Map.groupBy(rows, row => row.recipients)
   let sent = 0
   let mails = 0
   for (const group of groups.values()) {
     if (mails === WARN_MAILS) break
     const { recipients } = group[0]!
-    const refs = [...new Set(group.flatMap(row => row.ref ?? []))].filter(ref => ref !== general?.ref).slice(0, WARN_SENDERS)
+    const refs = [...new Set(group.flatMap(row => row.ref ?? []))].filter(ref => ref !== general?.ref)
     const own = await Promise.all(refs.map(ref => providers.authority(env, ref).catch(() => null)))
-    const senders = [general, ...own].filter(authority => authority !== null)
+    const senders = [general, ...own.filter(authority => authority !== null).slice(0, WARN_SENDERS)].filter(authority => authority !== null)
     // Nobody to send it: the panel still says it. Later again, without taking the turn of others.
     if (!senders.length) {
       await db.prepare('UPDATE forms_drive_copies SET warn_at = ? WHERE submission_id IN (SELECT value FROM json_each(?))').bind(time + WARN_RETRY_MS, JSON.stringify(group.map(row => row.id))).run()
@@ -283,26 +283,25 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
       messageId: `files.${crypto.randomUUID()}`,
       [to.length > 1 ? 'bcc' : 'to']: to
     }
-    let failure: unknown = null
+    // Only what surely did not go out is tried again.
+    let retry = false
     for (const authority of senders) {
+      let started = false
       try {
-        await providers.send({ env, authority, message, signal: AbortSignal.timeout(WARN_TIMEOUT_MS) })
-        failure = null
+        await providers.send({ env, authority, message, signal: AbortSignal.timeout(WARN_TIMEOUT_MS), beforeSend: async () => { started = true } })
+        retry = false
         sent++
         break
       } catch (error) {
         console.error('forms_expiry_warning_failed', errorCode(error))
-        failure = error
-        if (!notSent(error)) break
+        retry = !started || (error instanceof DeliveryError && error.kind !== 'ambiguous')
+        if (!retry) break
       }
     }
-    if (notSent(failure)) {
+    if (retry) {
       await db.prepare("UPDATE forms_drive_copies SET warned = warned - 1, warn_at = ? WHERE submission_id || ':' || warned IN (SELECT value FROM json_each(?))")
         .bind(time + WARN_RETRY_MS, JSON.stringify(claimed.map(row => `${row.id}:${row.warned}`))).run()
     }
   }
   return sent
 }
-
-// Only what surely did not go out is tried again.
-const notSent = (error: unknown) => error instanceof DeliveryError && error.kind !== 'ambiguous'

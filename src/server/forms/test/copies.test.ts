@@ -398,6 +398,21 @@ describe('files that Drive never takes', () => {
     assert.equal(google.state.sent.length, 3)
   })
 
+  test('a warning whose account cannot even start is tried again', async () => {
+    google.state.uploadMode = 'quota'
+    await send()
+    clock = START + 77 * DAY
+    google.state.revoked.add('rt-main')
+    env.FORMS_GMAIL_FALLBACK = 'gone'
+    restart()
+    await cron()
+    assert.equal(google.state.sent.length, 1)
+    google.state.revoked.clear()
+    restart()
+    await cron(7 * 3600 * 1000)
+    assert.equal(google.state.sent.length, 2)
+  })
+
   test('two passes at once send one warning', async () => {
     google.state.uploadMode = 'quota'
     await send()
