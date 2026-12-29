@@ -119,7 +119,7 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
     // The library Sveltia uses: the same settings anywhere else do nothing.
     const library = config?.media_libraries?.default?.config
     const photo = library?.transformations?.raster_image
-    if (Number(library?.max_file_size) > 0 && photo?.format === 'webp' && photo.width > 0 && photo.height > 0) add('Medios', 'ok', 'el panel limita el tamaño y convierte las fotos')
+    if ([library?.max_file_size, photo?.width, photo?.height].every(size => typeof size === 'number' && size > 0) && photo.format === 'webp') add('Medios', 'ok', 'el panel limita el tamaño y convierte las fotos')
     else add('Medios', 'missing', 'copia media_libraries de template/public/admin/config.yml en tu config.yml')
   }
   const heavy: string[] = []
