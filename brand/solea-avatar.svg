@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Soleá</title>
+  <rect width="512" height="512" fill="#E85D2A"/>
+  <g fill="#FAF7F2">
+  <path d="M 118.77 190.64 A 152.00 152.00 0 0 1 393.23 190.64 Z"/>
+  <path d="M 107.39 224.08 L 404.61 224.08 A 152.00 152.00 0 0 1 405.79 281.84 L 106.21 281.84 A 152.00 152.00 0 0 1 107.39 224.08 Z"/>
+  <path d="M 395.96 315.28 A 152.00 152.00 0 0 1 116.04 315.28 Z"/>
+  </g>
+</svg>
