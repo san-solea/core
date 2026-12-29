@@ -4,7 +4,7 @@ import { finishGoogle } from '../access/google.ts'
 import { SESSION, sessionPerson } from '../access/people.ts'
 import { hasPushAccess } from '../edge/github-access.ts'
 import { LABEL_ID, LABELS_SQL, labels, readAnnotation, saveAnnotation, saveLabel } from './annotations.ts'
-import { STUCK_ATTEMPTS, closeCopy, findCopy, purgeFiles, retryByHand, warnExpiring } from './copies.ts'
+import { STUCK_ATTEMPTS, closeCopy, findCopy, otherAccount, purgeFiles, retryByHand, warnExpiring } from './copies.ts'
 import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { FormsError, jsonResponse, jsonTextResponse, timingSafeEqual } from './http.ts'
 import { connectRef, finishConnect, googleConfigured, listGrants, startConnect, stateKind } from './grants.ts'
@@ -448,6 +448,7 @@ async function detail (db: D1Database, id: string, delivery: DeliveryContext) {
   const current = previouslySent && !owner.some(job => job.state !== 'sent' && job.last_error !== 'discarded') &&
     await resolveRelease({ ...delivery, channel: 'owner', stored: JSON.parse(previouslySent.authority) as FormJobAuthority, submission, resend: true })
   const copy = await findCopy(db, id)
+  const other = copy && ['pending', 'closed'].includes(copy.state) ? await otherAccount({ env: delivery.env, db, providers: delivery.mailer }, id) : null
   return {
     id: submission.id,
     form: submission.form_key,
@@ -473,7 +474,7 @@ async function detail (db: D1Database, id: string, delivery: DeliveryContext) {
       stored: !submission.files_purged_at,
       drive: drive.has(file.index) ? { link: drive.get(file.index)!.link || null, verified: Boolean(drive.get(file.index)!.verified_at) } : null
     })),
-    copy: copy && { state: copy.state, reason: copy.last_error, attempts: copy.attempts, nextAt: copy.next_attempt_at, until: copy.expires_at },
+    copy: copy && { state: copy.state, reason: copy.last_error, attempts: copy.attempts, nextAt: copy.next_attempt_at, until: copy.expires_at, other },
     jobs: jobs.map(job => ({
       ...publicJob(job),
       id: job.id,
@@ -675,8 +676,12 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   }
   if (submission?.[2] === 'copy/retry') {
     if (env.FORMS_PROVIDER === 'hold') throw new FormsError('delivery_disabled', 409)
+    // Without an account, the copy goes on to the one it was meant for.
+    const account = (await request.json<{ account?: unknown } | null>().catch(() => null))?.account
+    if (account !== undefined && typeof account !== 'string') throw new FormsError('invalid_account', 400)
     // Sending old files to another account is a change of the site.
-    const started = await retryByHand({ env, db, kv, providers, now }, submission[1], { adopt: isEditor(actor), timeoutMs: 25000 })
+    if (account && !isEditor(actor)) throw new FormsError('forbidden', 403)
+    const started = await retryByHand({ env, db, kv, providers, now }, submission[1], { account, timeoutMs: 25000 })
     if (!started) throw new FormsError('copy_not_waiting', 409)
     const work = started.work.catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_drive_copy_error', error?.name, String(error?.message).slice(0, 200)))
     if (ctx?.waitUntil) ctx.waitUntil(work)

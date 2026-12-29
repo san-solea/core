@@ -1,7 +1,7 @@
 import type { Attachment, Authority, DriveFilePlan, Env, FilePlan, FormJobAuthority, FormJobContent, FormJobRow, MailIdentity, MailMessage, Now, SubmissionRow } from '../types.ts'
 import type { Mailer } from '../mail/index.ts'
 import { UNCONFIGURED } from './delivery.ts'
-import { expireCopies, filesForNotice, findCopy, purgeFiles, retryCopy } from './copies.ts'
+import { COPY_OVERDUE_MS, copyOverdue, expireCopies, filesForNotice, findCopy, purgeFiles, retryCopy } from './copies.ts'
 import { DeliveryError } from './providers/errors.ts'
 import { panelUrl, renderConfirmation, renderOwner } from './render.ts'
 import { brevoAcceptsFiles } from '../mail/providers/http.ts'
@@ -25,6 +25,8 @@ interface DeliverRequest extends Omit<DispatchRequest, 'now' | 'submissionId' | 
   now: Now
   job: Pick<FormJobRow, 'id' | 'submission_id' | 'channel' | 'authority' | 'attempts'>
   token: string
+  // Older copies wait for Drive: this one is only noted down.
+  later: boolean
 }
 
 type DeliverableAuthority = FormJobContent & Authority
@@ -35,11 +37,9 @@ const SEND_TIMEOUT_MS = 25000
 const SEND_MIN_MS = 8000
 export const WAIT_UNTIL_MS = 28000
 const DEADLINE_MARGIN_MS = 2000
-// With a deadline, Drive leaves the notice its time to send and this much for
-// everything in between.
-const DRIVE_MARGIN_MS = 3000
-// Mail goes first, but a copy that has waited this long gets its turn anyway.
-const COPY_OVERDUE_MS = 6 * 3600 * 1000
+// With a deadline, Drive leaves the notice time for a slow provider: one cut
+// halfway is a doubtful send, which nobody repeats.
+const SEND_RESERVE_MS = 16000
 // KV is eventually consistent across locations: a just-written file may not
 // be visible yet to the dispatcher. Missing files of young submissions retry.
 const FILES_SETTLE_MS = 5 * 60 * 1000
@@ -75,7 +75,7 @@ async function loadAttachments (kv: KVNamespace | undefined, submission: Submiss
   return attachments
 }
 
-async function deliver ({ env, db, kv, providers, now, job, token, deadline }: DeliverRequest) {
+async function deliver ({ env, db, kv, providers, now, job, token, deadline, later }: DeliverRequest) {
   const frozen: FormJobAuthority = JSON.parse(job.authority)
   let authority = frozen as DeliverableAuthority
   if (authority.provider === 'pending') return markHeld(db, job.id, token, now(), UNCONFIGURED)
@@ -108,7 +108,7 @@ async function deliver ({ env, db, kv, providers, now, job, token, deadline }: D
     if (storeInDrive && authority.provider === 'hold') throw new DeliveryError('delivery_disabled', 'hold')
     // The Drive account was frozen with the job: a mail account promoted above does not change it.
     const files = storeInDrive
-      ? await filesForNotice({ env, db, kv, providers, now }, { submission, target: { ...(authority.files!.drive || frozen as DeliverableAuthority), files: authority.files as DriveFilePlan }, timeoutMs: deadline ? Math.max(1000, deadline - now() - DEADLINE_MARGIN_MS - SEND_MIN_MS - DRIVE_MARGIN_MS) : undefined })
+      ? await filesForNotice({ env, db, kv, providers, now }, { submission, target: { ...(authority.files!.drive || frozen as DeliverableAuthority), files: authority.files as DriveFilePlan }, timeoutMs: deadline ? Math.max(1000, deadline - now() - DEADLINE_MARGIN_MS - SEND_RESERVE_MS) : undefined, later })
       : null
     let links = files?.links ?? null
     if (resend && submission.files.length) {
@@ -169,14 +169,16 @@ export async function dispatch ({ env, db, kv, providers, now = Date.now, submis
   if (!submissionId) await expireCopies(db, now())
   const ids = await dueJobs(db, now(), { submissionId, limit })
   let processed = 0
+  // Then the notices leave their own copy for later instead of taking its turn.
+  const later = !submissionId && await copyOverdue(db, now())
   for (const id of ids) {
     const token = crypto.randomUUID()
     const job = await claimJob(db, id, token, now())
     if (!job) continue
     processed++
-    await deliver({ env, db, kv, providers, now, job, token, deadline })
+    await deliver({ env, db, kv, providers, now, job, token, deadline, later })
     // A Drive job can use ~40 of the 50 subrequests of a Free invocation.
-    if (job.channel === 'owner' && usesDrive((JSON.parse(job.authority) as FormJobAuthority).files)) return { processed, hasMore: true }
+    if (!later && job.channel === 'owner' && usesDrive((JSON.parse(job.authority) as FormJobAuthority).files)) return { processed, hasMore: true }
   }
   if (!submissionId && await retryCopy({ env, db, kv, providers, now }, { overdueMs: processed ? COPY_OVERDUE_MS : 0 })) return { processed: processed + 1, hasMore: true }
   if (!submissionId && Math.random() < 0.1) {

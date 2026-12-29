@@ -46,8 +46,8 @@ async function send (size = 1.5 * 1024 * 1024, sha256?: string) {
   assert.equal((await worker.fetch(await withLength(request), env, null)).status, 200)
   return id
 }
-const call = async (path: string, method = 'GET') => {
-  const response = await worker.fetch(new Request(`https://example.test/api/forms/admin/${path}`, { method, headers: { authorization: `GitHub ${PERSON}` } }), env, null)
+const call = async (path: string, method = 'GET', body?: object) => {
+  const response = await worker.fetch(new Request(`https://example.test/api/forms/admin/${path}`, { method, headers: { authorization: `GitHub ${PERSON}` }, body: body && JSON.stringify(body) }), env, null)
   return { status: response.status, body: await response.json<any>() }
 }
 // The cron: everything it starts has ended when this returns.
@@ -191,6 +191,25 @@ describe('a notice never waits for Drive', () => {
     assert.equal(await copy(id), null)
   })
 
+  test('new notices with files do not take the turn of an old copy', async () => {
+    google.state.uploadMode = 'down'
+    const old = await send()
+    google.state.sendMode = '429'
+    const fresh = await send()
+    google.state.uploadMode = 'ok'
+    google.state.sendMode = 'ok'
+    // The notice is still to be sent and its copy has not been noted down.
+    await bindings.db.batch([
+      bindings.db.prepare('DELETE FROM forms_drive_copies WHERE submission_id = ?').bind(fresh),
+      bindings.db.prepare("UPDATE forms_jobs SET next_attempt_at = 0, attempts = 0 WHERE state = 'pending'")
+    ])
+    await cron(7 * 3600 * 1000)
+    assert.equal(await copy(old), null)
+    assert.equal(((await owner(fresh))!).state, 'sent')
+    await cron(60000)
+    assert.equal(await copy(fresh), null)
+  })
+
   test('a try cut halfway is taken up again', async () => {
     google.state.uploadMode = 'down'
     const id = await send()
@@ -227,9 +246,41 @@ describe('which account receives old files', () => {
     await cron(6 * 60000)
     assert.equal((await copy(id)).last_error, 'drive_account_changed')
     assert.equal(inDrive().length, 0)
-    assert.equal((await call(`submissions/${id}/copy/retry`, 'POST')).status, 200)
+    // Without naming it, the files stay where they are.
+    await call(`submissions/${id}/copy/retry`, 'POST')
+    assert.equal(inDrive().length, 0)
+    const { other } = (await call(`submissions/${id}`)).body.copy
+    assert.equal(other, credentials.main.account)
+    assert.equal((await call(`submissions/${id}/copy/retry`, 'POST', { account: other })).status, 200)
     assert.equal(await copy(id), null)
     assert.equal(inDrive()[0].owner, credentials.main.account)
+  })
+
+  test('trying again keeps the account of the form although the site uses another one', async () => {
+    await driveRoute('second')
+    google.state.uploadMode = 'down'
+    const id = await send()
+    await driveRoute('main')
+    google.state.uploadMode = 'ok'
+    assert.equal((await call(`submissions/${id}`)).body.copy.other, credentials.main.account)
+    assert.equal((await call(`submissions/${id}/copy/retry`, 'POST')).status, 200)
+    assert.equal(inDrive()[0]!.owner, credentials.second.account)
+  })
+
+  test('a cut after changing the account goes on with the new one', async () => {
+    await driveRoute('second')
+    google.state.uploadMode = 'down'
+    const id = await send()
+    await driveRoute('main')
+    await call(`submissions/${id}/copy/retry`, 'POST', { account: credentials.main.account })
+    const row = (await copy(id))!
+    assert.equal(JSON.parse(row.authority).account, credentials.main.account)
+    // As the cut would leave it: still leased, IDs reserved in the new account.
+    await bindings.db.prepare("UPDATE forms_drive_copies SET state = 'leased', lease_token = 'x', lease_until = ?").bind(clock + 90000).run()
+    google.state.uploadMode = 'ok'
+    await cron(2 * 60000)
+    assert.equal(await copy(id), null)
+    assert.equal(inDrive()[0]!.owner, credentials.main.account)
   })
 })
 
@@ -293,6 +344,15 @@ describe('files that Drive never takes', () => {
     await cron()
     google.state.sendMode = 'ok'
     await cron(7 * 3600 * 1000)
+    assert.equal(google.state.sent.length, 2)
+  })
+
+  test('the mail account of the form warns when the site has no other', async () => {
+    google.state.uploadMode = 'quota'
+    await send()
+    delete env.FORMS_GMAIL_DEFAULT
+    clock = START + 77 * DAY
+    await cron()
     assert.equal(google.state.sent.length, 2)
   })
 

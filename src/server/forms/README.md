@@ -150,7 +150,7 @@ lo que crea ella: las carpetas de GAS no se reutilizan.
 - Las carpetas se buscan o crean una vez por cuenta y se guardan en D1. Si
   desaparece una carpeta guardada se vuelve a resolver; si desaparece
   `FORMS_DRIVE_FOLDER`, `drive_root_missing`.
-- Tiempos: tras el envío, `waitUntil` da unos 15 s a Drive (el runtime corta a los
+- Tiempos: tras el envío, `waitUntil` da unos 10 s a Drive (el runtime corta a los
   30 s) para que el aviso quepa después; lo que no termine lo completa `POST /api/forms/admin/dispatch` (Action
   programada) o el cron. Un trabajo Drive por invocación: puede gastar ~40 de
   las 50 subpeticiones de Free.
@@ -179,7 +179,8 @@ Drive, así que un corte a mitad tampoco repite la espera:
   anterior). A los 90 queda `lost` y sigue en Atención hasta que alguien lo cierre.
 - La misma cuenta de Google con otro cliente OAuth sigue sola. Otra cuenta, no
   (`drive_account_changed`): solo si alguien con todo el panel pulsa
-  «Reintentar la copia».
+  «Copiar en el Drive de…», que nombra la cuenta (`account` en `copy/retry`).
+  «Reintentar la copia» sigue siempre con la cuenta asignada.
 - La retención no borra un envío con la copia pendiente o perdida.
 
 Sin Drive (`panel`), los archivos caducan igual a los 90 días y no hay aviso

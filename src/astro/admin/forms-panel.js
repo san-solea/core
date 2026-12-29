@@ -55,6 +55,8 @@ const T = {
     copyLost: 'Los archivos que no llegaron a Drive han caducado y ya no se pueden recuperar.',
     copyClosed: until => `Ya no se intenta copiar a Drive. Los archivos siguen aquí hasta el ${until}.`,
     copyRetry: 'Reintentar la copia',
+    copyOther: account => `Copiar en el Drive de ${account}`,
+    copyOtherConfirm: account => `Los archivos de este envío irán al Drive de ${account}, que no es la cuenta que tenía asignada. ¿Seguir?`,
     copyClose: 'Ya tengo los archivos',
     copyDismiss: 'Entendido',
     copyCloseConfirm: 'La web dejará de intentar la copia en Drive y de avisarte. Comprueba antes que has descargado los archivos. ¿Seguir?',
@@ -192,6 +194,8 @@ const T = {
     copyLost: 'The files that did not reach Drive have expired and cannot be recovered.',
     copyClosed: until => `The site no longer tries to copy them to Drive. The files stay here until ${until}.`,
     copyRetry: 'Try the copy again',
+    copyOther: account => `Copy to the Drive of ${account}`,
+    copyOtherConfirm: account => `The files of this submission will go to the Drive of ${account}, which is not the account they were meant for. Continue?`,
     copyClose: 'I have the files',
     copyDismiss: 'Understood',
     copyCloseConfirm: 'The site will stop trying to copy them to Drive and warning you. Make sure you have downloaded the files. Continue?',
@@ -311,7 +315,7 @@ const REASONS = {
     drive_root_missing: 'La carpeta de Drive configurada no existe',
     drive_file_trashed: 'El archivo está en la papelera de Drive',
     drive_account_unavailable: 'La cuenta de Drive ya no está conectada',
-    drive_account_changed: 'Drive usa ahora otra cuenta. «Reintentar la copia» la manda a la nueva',
+    drive_account_changed: 'La cuenta de Google conectada ya no es la misma',
     gmail_grant_invalid: 'Google ya no acepta el permiso: vuelve a conectar la cuenta',
     google_down: 'Google no respondió',
     drive_cut: 'La copia se cortó a medias',
@@ -344,7 +348,7 @@ const REASONS = {
     drive_root_missing: 'The configured Drive folder does not exist',
     drive_file_trashed: 'The file is in the Drive trash',
     drive_account_unavailable: 'The Drive account is no longer connected',
-    drive_account_changed: 'Drive uses another account now. “Try the copy again” sends it to the new one',
+    drive_account_changed: 'The connected Google account is no longer the same',
     gmail_grant_invalid: 'Google no longer accepts the permission: connect the account again',
     google_down: 'Google did not answer',
     drive_cut: 'The copy was cut halfway',
@@ -1018,6 +1022,7 @@ function copyCard (id, copy) {
     copy.reason && copy.state !== 'closed' ? h('p', { class: 'muted small' }, reasonText(copy.reason)) : null,
     h('div', { class: 'actions' },
       open ? h('button', { type: 'button', class: 'button primary', disabled: state.busy || state.summary.provider === 'hold', onclick: () => act(`submissions/${id}/copy/retry`, { notice: T.releaseRequested }) }, T.copyRetry) : null,
+      open && copy.other ? h('button', { type: 'button', class: 'button', disabled: state.busy || state.summary.provider === 'hold', onclick: () => confirm(T.copyOtherConfirm(copy.other)) && act(`submissions/${id}/copy/retry`, { notice: T.releaseRequested, body: { account: copy.other } }) }, T.copyOther(copy.other)) : null,
       limited() || copy.state === 'closed' ? null : h('button', { type: 'button', class: 'button', disabled: state.busy, onclick: () => (copy.state === 'lost' || confirm(T.copyCloseConfirm)) && act(`submissions/${id}/copy/close`) }, copy.state === 'lost' ? T.copyDismiss : T.copyClose)))
 }
 
