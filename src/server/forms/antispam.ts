@@ -1,5 +1,7 @@
 // Content rules ported from the audited GAS processor (b706fec2…9913). A match
 // never rejects: the submission is stored as `review` and sends nothing.
+import { looksLikeFiller } from './filler.ts'
+
 export const SPAM_PHRASES = Object.freeze([
   'viagra', 'cialis', 'casino', 'poker', 'lottery', 'winner', 'click here', 'buy now',
   'free money', 'seo service', 'web traffic', 'backlink'
@@ -21,7 +23,8 @@ export function looksLikeEmail (value: unknown): value is string {
   return dot > 0 && dot < domain.length - 1
 }
 
-export function spamReasons ({ honeypot, values, email, validEmail = looksLikeEmail }: { honeypot?: string, values: string[], email?: string, validEmail?: (value: string) => boolean }): string[] {
+// `texts`: the values of the fields the visitor writes freely (`text` and `area`).
+export function spamReasons ({ honeypot, values, texts = [], email, validEmail = looksLikeEmail }: { honeypot?: string, values: string[], texts?: string[], email?: string, validEmail?: (value: string) => boolean }): string[] {
   const reasons: string[] = []
   if (honeypot) reasons.push('honeypot')
   const text = values.join(' ')
@@ -32,6 +35,7 @@ export function spamReasons ({ honeypot, values, email, validEmail = looksLikeEm
     const matched = SPAM_PHRASES.filter(phrase => matchesPhrase(lower, phrase))
     if (matched.length) reasons.push(`spam_words:${matched.join('|')}`)
   }
+  if (looksLikeFiller(texts)) reasons.push('filler_text')
   if (email) {
     if (!validEmail(email)) reasons.push('invalid_email')
     else if (BLOCKED_EMAIL_DOMAINS.includes((email.split('@')[1] ?? '').toLowerCase())) reasons.push('blocked_email_domain')

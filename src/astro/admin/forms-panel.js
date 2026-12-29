@@ -322,8 +322,8 @@ const REASONS = {
   }
 }[lang]
 const SPAM = {
-  es: { honeypot: 'campo trampa relleno (bot)', file_unsent: 'adjunto que no llegó (navegador sin JavaScript)', too_many_urls: 'demasiados enlaces', unexpected_script: 'código en el texto', spam_words: 'palabras de spam', invalid_email: 'email no válido', blocked_email_domain: 'dominio de email bloqueado', unknown_field: 'campos que el formulario no tiene', required_missing: 'faltan campos obligatorios' },
-  en: { honeypot: 'trap field filled (bot)', file_unsent: 'attachment that did not arrive (browser without JavaScript)', too_many_urls: 'too many links', unexpected_script: 'code in the text', spam_words: 'spam words', invalid_email: 'invalid email', blocked_email_domain: 'blocked email domain', unknown_field: 'fields the form does not have', required_missing: 'required fields are missing' }
+  es: { honeypot: 'campo trampa relleno (bot)', file_unsent: 'adjunto que no llegó (navegador sin JavaScript)', too_many_urls: 'demasiados enlaces', unexpected_script: 'código en el texto', spam_words: 'palabras de spam', filler_text: 'solo palabras de relleno en latín (bot)', invalid_email: 'email no válido', blocked_email_domain: 'dominio de email bloqueado', unknown_field: 'campos que el formulario no tiene', required_missing: 'faltan campos obligatorios' },
+  en: { honeypot: 'trap field filled (bot)', file_unsent: 'attachment that did not arrive (browser without JavaScript)', too_many_urls: 'too many links', unexpected_script: 'code in the text', spam_words: 'spam words', filler_text: 'only Latin filler words (bot)', invalid_email: 'invalid email', blocked_email_domain: 'blocked email domain', unknown_field: 'fields the form does not have', required_missing: 'required fields are missing' }
 }[lang]
 // Where a submission comes from: not a reason to review it.
 const ORIGIN_OF = {
