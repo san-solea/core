@@ -130,7 +130,7 @@ async function releasePending ({ db, env, ctx, mailer, manifest, now }: AdminCon
     }
   }
   if (released) {
-    const work = dispatch({ env, db, kv: env.FORMS_FILES, providers: mailer, now, limit: 3, driveTimeoutMs: 25000, deadline: now() + WAIT_UNTIL_MS })
+    const work = dispatch({ env, db, kv: env.FORMS_FILES, providers: mailer, now, limit: 3, deadline: now() + WAIT_UNTIL_MS })
       .catch((error: { name?: unknown, message?: unknown } | null) => console.error('mail_release_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
     if (ctx?.waitUntil) ctx.waitUntil(work)
     else await work

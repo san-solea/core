@@ -5,7 +5,7 @@ import { cmsRoute } from '../access/cms.ts'
 import { accessRoute } from '../access/routes.ts'
 import { admin, pruneSubmissions } from './admin.ts'
 import { FILE_TTL_MS, warnExpiring } from './copies.ts'
-import { DRIVE_WAIT_MS, WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
+import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { relayCallback } from './grants.ts'
 import { FormsError, errorResponse, isSameOrigin, jsonResponse, sha256Hex } from './http.ts'
 import { LIMITS, fileLimits, missesOneOf, parseSubmission, parseUpload, readSubmission } from './intake.ts'
@@ -190,10 +190,9 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
   const unused = stagedKeys.filter(key => !referenced.has(key))
   const work = Promise.all([
     ...unused.map(key => kv?.delete(key).catch(() => {})),
-    // waitUntil stops 30 s after the response: Drive gets DRIVE_WAIT_MS here, so
-    // that the notice still fits; anything unfinished goes to the admin
-    // dispatch or the cron.
-    due && dispatch({ env, db, kv, providers, now, submissionId: parsed.submissionId, limit: 2, driveTimeoutMs: DRIVE_WAIT_MS, deadline: now() + WAIT_UNTIL_MS })
+    // waitUntil stops 30 s after the response: Drive gets what the notice does not
+    // need; anything unfinished goes to the admin dispatch or the cron.
+    due && dispatch({ env, db, kv, providers, now, submissionId: parsed.submissionId, limit: 2, deadline: now() + WAIT_UNTIL_MS })
       .catch(error => console.error('forms_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
   ])
   if (ctx?.waitUntil) ctx.waitUntil(work)
@@ -234,9 +233,11 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
     },
     async scheduled (_event: unknown, env: Env, ctx: WaitContext) {
       const db = requireDatabase(env)
-      ctx.waitUntil(dispatch({ env, db, kv: env.FORMS_FILES, providers, now, limit: 5 })
+      // The warnings first: a copy to Drive can use up the subrequests of the invocation.
+      ctx.waitUntil(warnExpiring({ env, db, providers, now, site: env.FORMS_SITE || manifest.site })
+        .catch(error => console.error('forms_expiry_warning_error', error?.name, String(error?.message).slice(0, 200)))
+        .then(() => dispatch({ env, db, kv: env.FORMS_FILES, providers, now, limit: 5 }))
         .then(() => pruneSubmissions(db, env.FORMS_FILES, env, now, 5)))
-      ctx.waitUntil(warnExpiring({ env, db, providers, now, site: env.FORMS_SITE || manifest.site }).catch(error => console.error('forms_expiry_warning_error', error?.name, String(error?.message).slice(0, 200))))
       ctx.waitUntil(sendNotices({ env, db, manifest, mailer: providers, now }).catch(error => console.error('publish_notice_error', error?.name, String(error?.message).slice(0, 200))))
     }
   }

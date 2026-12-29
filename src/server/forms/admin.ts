@@ -4,8 +4,8 @@ import { finishGoogle } from '../access/google.ts'
 import { SESSION, sessionPerson } from '../access/people.ts'
 import { hasPushAccess } from '../edge/github-access.ts'
 import { LABEL_ID, LABELS_SQL, labels, readAnnotation, saveAnnotation, saveLabel } from './annotations.ts'
-import { STUCK_ATTEMPTS, closeCopy, findCopy, purgeFiles, requestCopy, retryCopy, warnExpiring } from './copies.ts'
-import { DRIVE_WAIT_MS, WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
+import { STUCK_ATTEMPTS, closeCopy, findCopy, purgeFiles, retryByHand, warnExpiring } from './copies.ts'
+import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { FormsError, jsonResponse, jsonTextResponse, timingSafeEqual } from './http.ts'
 import { connectRef, finishConnect, googleConfigured, listGrants, startConnect, stateKind } from './grants.ts'
 import { safeFileName } from './intake.ts'
@@ -59,7 +59,7 @@ const KV_DELETE_MAX = 100
 const ATTENTION = `(j.state = 'failed' AND IFNULL(j.last_error, '') <> 'discarded')
   OR (j.state = 'held' AND IFNULL(j.last_error, '') NOT IN ('review', 'delivery_disabled'))`
 // Copies to Drive that keep failing, and files that expired without one.
-const STUCK = `(c.state = 'lost' OR (c.state IN ('pending', 'leased') AND c.attempts >= ${STUCK_ATTEMPTS}))`
+const STUCK = `(c.state = 'lost' OR (c.state IN ('pending', 'leased') AND (c.attempts >= ${STUCK_ATTEMPTS} OR c.warned > 0)))`
 const REVIEW = "j.state = 'held' AND j.last_error = 'review'"
 // Views select submissions through their jobs (index on state).
 const VIEWS: Record<string, string> = {
@@ -545,14 +545,17 @@ export function retentionDays (env: Env) {
 // (checked inside it, so a release at the same moment cannot slip through).
 // KV bytes go afterwards; if that fails, their 90-day TTL removes them.
 // Files already copied to Drive stay in the sender's Drive.
-export async function deleteSubmissions (db: D1Database, kv: KVNamespace | undefined, ids: string[]) {
+// A copy to Drive under way also keeps its submission; `copies`: states that keep it.
+export async function deleteSubmissions (db: D1Database, kv: KVNamespace | undefined, ids: string[], copies: CopyState[] = ['leased']) {
   const list = JSON.stringify(ids)
   const inList = 'SELECT value FROM json_each(?1)'
+  const busyList = `SELECT submission_id FROM forms_jobs WHERE state IN ('pending', 'leased') AND submission_id IN (${inList})
+    UNION SELECT submission_id FROM forms_drive_copies WHERE state IN (${copies.map(state => `'${state}'`).join(', ')}) AND submission_id IN (${inList})`
   const [, , , removed, remaining] = await db.batch([
     db.prepare(`DELETE FROM forms_drive_copies WHERE submission_id IN (${inList})
-      AND submission_id NOT IN (SELECT submission_id FROM forms_jobs WHERE state IN ('pending', 'leased') AND submission_id IN (${inList}))`).bind(list),
+      AND submission_id NOT IN (${busyList})`).bind(list),
     db.prepare(`DELETE FROM forms_jobs WHERE submission_id IN (${inList})
-      AND submission_id NOT IN (SELECT submission_id FROM forms_jobs WHERE state IN ('pending', 'leased') AND submission_id IN (${inList}))`).bind(list),
+      AND submission_id NOT IN (${busyList})`).bind(list),
     db.prepare(`DELETE FROM forms_drive_files WHERE submission_id IN (${inList})
       AND NOT EXISTS (SELECT 1 FROM forms_jobs j WHERE j.submission_id = forms_drive_files.submission_id)`).bind(list),
     db.prepare(`DELETE FROM forms_submissions WHERE id IN (${inList})
@@ -585,7 +588,7 @@ export async function pruneSubmissions (db: D1Database, kv: KVNamespace | undefi
      ORDER BY created_at LIMIT ?`
   ).bind(now() - days * DAY_MS, limit).all<{ id: string }>()).results.map(row => row.id)
   // A job queued since the SELECT keeps its submission (busy), nothing else.
-  return ids.length ? (await deleteSubmissions(db, kv, ids)).deleted.length : 0
+  return ids.length ? (await deleteSubmissions(db, kv, ids, ['pending', 'leased', 'lost'])).deleted.length : 0
 }
 
 // Only placeholders and jobs with a definitive provider rejection may use a
@@ -672,9 +675,10 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   }
   if (submission?.[2] === 'copy/retry') {
     if (env.FORMS_PROVIDER === 'hold') throw new FormsError('delivery_disabled', 409)
-    if (!await requestCopy({ env, db, providers, now }, submission[1])) throw new FormsError('copy_not_waiting', 409)
-    const work = retryCopy({ env, db, kv, providers, now }, { submissionId: submission[1], timeoutMs: 25000 })
-      .catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_drive_copy_error', error?.name, String(error?.message).slice(0, 200)))
+    // Sending old files to another account is a change of the site.
+    const started = await retryByHand({ env, db, kv, providers, now }, submission[1], { adopt: isEditor(actor), timeoutMs: 25000 })
+    if (!started) throw new FormsError('copy_not_waiting', 409)
+    const work = started.work.catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_drive_copy_error', error?.name, String(error?.message).slice(0, 200)))
     if (ctx?.waitUntil) ctx.waitUntil(work)
     else await work
     return jsonResponse({ ok: true })
@@ -710,7 +714,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
     }
     if (submissionId && action !== 'discard') {
       // Send right away; the scheduled drain picks up whatever does not finish.
-      const work = dispatch({ env, db, kv, providers, now, submissionId, limit: 2, driveTimeoutMs: DRIVE_WAIT_MS, deadline: now() + WAIT_UNTIL_MS })
+      const work = dispatch({ env, db, kv, providers, now, submissionId, limit: 2, deadline: now() + WAIT_UNTIL_MS })
         .catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
       if (ctx?.waitUntil) ctx.waitUntil(work)
       else await work

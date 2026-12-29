@@ -150,7 +150,7 @@ lo que crea ella: las carpetas de GAS no se reutilizan.
 - Las carpetas se buscan o crean una vez por cuenta y se guardan en D1. Si
   desaparece una carpeta guardada se vuelve a resolver; si desaparece
   `FORMS_DRIVE_FOLDER`, `drive_root_missing`.
-- Tiempos: tras el envío, `waitUntil` da 17 s a Drive (el runtime corta a los
+- Tiempos: tras el envío, `waitUntil` da unos 15 s a Drive (el runtime corta a los
   30 s) para que el aviso quepa después; lo que no termine lo completa `POST /api/forms/admin/dispatch` (Action
   programada) o el cron. Un trabajo Drive por invocación: puede gastar ~40 de
   las 50 subpeticiones de Free.
@@ -162,7 +162,8 @@ lo que crea ella: las carpetas de GAS no se reutilizan.
 
 El aviso sale igual, en el acto: dice que la copia está pendiente, enlaza el
 panel y da la fecha hasta la que están los archivos. Los bytes se quedan en KV y
-la copia se apunta en `forms_drive_copies` (`copies.ts`):
+la copia se apunta en `forms_drive_copies` (`copies.ts`) antes de llamar a
+Drive, así que un corte a mitad tampoco repite la espera:
 
 - Se reintenta sola a los 5 min, 30 min, 2 h, 6 h y después cada 12 h, una por
   pasada del cron, mientras duren los bytes. En cuanto una funciona, o al
@@ -174,10 +175,11 @@ la copia se apunta en `forms_drive_copies` (`copies.ts`):
 - Dos correos a quien recibe el formulario, 14 y 3 días antes de que caduquen,
   uno por destinatario con todos los suyos. Si ese correo falla con seguridad se
   repite a las 6 h; si la respuesta es dudosa, no.
-- Caducan a los 89,5 días del envío (la subida puede ser 12 h anterior). Entonces
-  queda `lost` y sigue en Atención hasta que alguien lo cierre.
+- La fecha que se da es 89,5 días tras el envío (la subida puede ser 12 h
+  anterior). A los 90 queda `lost` y sigue en Atención hasta que alguien lo cierre.
 - La misma cuenta de Google con otro cliente OAuth sigue sola. Otra cuenta, no
-  (`drive_account_changed`): solo con «Reintentar la copia».
+  (`drive_account_changed`): solo si alguien con todo el panel pulsa
+  «Reintentar la copia».
 - La retención no borra un envío con la copia pendiente o perdida.
 
 Sin Drive (`panel`), los archivos caducan igual a los 90 días y no hay aviso

@@ -194,7 +194,8 @@ export function createDrive ({ fetch }: { fetch: Fetch }) {
         if (!verified(meta, file, folderId)) throw new DeliveryError('drive_verify_failed', 'retry')
       }
       const link = meta.webViewLink || `https://drive.google.com/file/d/${row.drive_id}/view`
-      await markDriveFile(db, submission.id, file.index, { folderId, link, verifiedAt: now() })
+      // Another pass took over with a new ID: this upload is not the one that counts.
+      if (!await markDriveFile(db, submission.id, file.index, row.drive_id, { folderId, link, verifiedAt: now() })) throw new DeliveryError('drive_reservation_lost', 'retry')
       links.set(file.index, link)
     }
     return links

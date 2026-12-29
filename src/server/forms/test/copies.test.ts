@@ -160,6 +160,37 @@ describe('a notice never waits for Drive', () => {
     assert.equal(await stored(id), false)
   })
 
+  test('Drive cuts the Worker short: the next pass sends the notice without trying again', async () => {
+    google.state.uploadMode = 'down'
+    const id = await send()
+    google.state.sent.length = 0
+    // As the cut would leave it: notice leased and not sent, copy noted down.
+    await bindings.db.batch([
+      bindings.db.prepare("UPDATE forms_jobs SET state = 'leased', lease_token = 'x', lease_until = ?, sending_at = NULL").bind(clock + 90000),
+      bindings.db.prepare("UPDATE forms_drive_copies SET state = 'leased', lease_token = 'x', lease_until = ?").bind(clock + 90000)
+    ])
+    await cron(91000)
+    await bindings.db.prepare("UPDATE forms_drive_copies SET lease_token = 'x', state = 'leased', lease_until = ?").bind(clock + 90000).run()
+    const calls = google.state.driveCalls.length
+    await cron(61000)
+    assert.equal((await owner(id))!.state, 'sent')
+    assert.equal(google.state.sent.length, 1)
+    assert.equal(google.state.driveCalls.length, calls)
+  })
+
+  test('mail that never ends does not leave the copies without a turn', async () => {
+    google.state.uploadMode = 'down'
+    const id = await send()
+    google.state.uploadMode = 'ok'
+    google.state.sendMode = '429'
+    await send(1000)
+    await cron(6 * 60000)
+    assert.ok(await copy(id))
+    await bindings.db.prepare("UPDATE forms_jobs SET next_attempt_at = 0, attempts = 0 WHERE state = 'pending'").run()
+    await cron(6 * 3600 * 1000)
+    assert.equal(await copy(id), null)
+  })
+
   test('a try cut halfway is taken up again', async () => {
     google.state.uploadMode = 'down'
     const id = await send()
@@ -288,6 +319,9 @@ describe('files that Drive never takes', () => {
 
     delete env.FORMS_RETENTION_DAYS
     const other = await send()
+    await bindings.db.prepare("UPDATE forms_drive_copies SET state = 'leased' WHERE submission_id = ?").bind(other).run()
+    assert.equal((await call(`submissions/${other}/delete`, 'POST')).status, 409)
+    await bindings.db.prepare("UPDATE forms_drive_copies SET state = 'pending' WHERE submission_id = ?").bind(other).run()
     assert.equal((await call(`submissions/${other}/delete`, 'POST')).status, 200)
     assert.equal(await copy(other), null)
   })

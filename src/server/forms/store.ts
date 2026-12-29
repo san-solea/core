@@ -216,9 +216,10 @@ export async function reserveDriveFiles (db: D1Database, submissionId: string, e
   ).bind(submissionId, idx, driveId)))
 }
 
-export async function markDriveFile (db: D1Database, submissionId: string, idx: number, { folderId, link, verifiedAt = null }: { folderId: string, link: string, verifiedAt?: number | null }) {
-  await db.prepare('UPDATE forms_drive_files SET folder_id = ?, link = ?, verified_at = ? WHERE submission_id = ? AND idx = ?')
-    .bind(folderId, link, verifiedAt, submissionId, idx).run()
+export async function markDriveFile (db: D1Database, submissionId: string, idx: number, driveId: string, { folderId, link, verifiedAt = null }: { folderId: string, link: string, verifiedAt?: number | null }) {
+  const result = await db.prepare('UPDATE forms_drive_files SET folder_id = ?, link = ?, verified_at = ? WHERE submission_id = ? AND idx = ? AND drive_id = ?')
+    .bind(folderId, link, verifiedAt, submissionId, idx, driveId).run()
+  return result.meta.changes === 1
 }
 
 export async function cachedFolder (db: D1Database, account: string | undefined, path: string) {

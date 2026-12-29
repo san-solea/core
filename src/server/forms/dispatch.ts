@@ -18,7 +18,6 @@ interface DispatchRequest {
   now?: Now
   submissionId?: string
   limit?: number
-  driveTimeoutMs?: number
   deadline?: number
 }
 
@@ -36,8 +35,11 @@ const SEND_TIMEOUT_MS = 25000
 const SEND_MIN_MS = 8000
 export const WAIT_UNTIL_MS = 28000
 const DEADLINE_MARGIN_MS = 2000
-// Drive's share of waitUntil: what is left is enough to send (SEND_MIN_MS).
-export const DRIVE_WAIT_MS = 17000
+// With a deadline, Drive leaves the notice its time to send and this much for
+// everything in between.
+const DRIVE_MARGIN_MS = 3000
+// Mail goes first, but a copy that has waited this long gets its turn anyway.
+const COPY_OVERDUE_MS = 6 * 3600 * 1000
 // KV is eventually consistent across locations: a just-written file may not
 // be visible yet to the dispatcher. Missing files of young submissions retry.
 const FILES_SETTLE_MS = 5 * 60 * 1000
@@ -73,7 +75,7 @@ async function loadAttachments (kv: KVNamespace | undefined, submission: Submiss
   return attachments
 }
 
-async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutMs, deadline }: DeliverRequest) {
+async function deliver ({ env, db, kv, providers, now, job, token, deadline }: DeliverRequest) {
   const frozen: FormJobAuthority = JSON.parse(job.authority)
   let authority = frozen as DeliverableAuthority
   if (authority.provider === 'pending') return markHeld(db, job.id, token, now(), UNCONFIGURED)
@@ -106,7 +108,7 @@ async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutM
     if (storeInDrive && authority.provider === 'hold') throw new DeliveryError('delivery_disabled', 'hold')
     // The Drive account was frozen with the job: a mail account promoted above does not change it.
     const files = storeInDrive
-      ? await filesForNotice({ env, db, kv, providers, now }, { submission, target: { ...(authority.files!.drive || frozen as DeliverableAuthority), files: authority.files as DriveFilePlan }, timeoutMs: driveTimeoutMs })
+      ? await filesForNotice({ env, db, kv, providers, now }, { submission, target: { ...(authority.files!.drive || frozen as DeliverableAuthority), files: authority.files as DriveFilePlan }, timeoutMs: deadline ? Math.max(1000, deadline - now() - DEADLINE_MARGIN_MS - SEND_MIN_MS - DRIVE_MARGIN_MS) : undefined })
       : null
     let links = files?.links ?? null
     if (resend && submission.files.length) {
@@ -162,8 +164,9 @@ async function deliver ({ env, db, kv, providers, now, job, token, driveTimeoutM
 
 // Bounded work per invocation keeps Workers Free CPU predictable; callers
 // (waitUntil after intake, admin drain, optional cron) repeat as needed.
-export async function dispatch ({ env, db, kv, providers, now = Date.now, submissionId, limit = 2, driveTimeoutMs, deadline }: DispatchRequest) {
+export async function dispatch ({ env, db, kv, providers, now = Date.now, submissionId, limit = 2, deadline }: DispatchRequest) {
   await recoverExpiredLeases(db, now())
+  if (!submissionId) await expireCopies(db, now())
   const ids = await dueJobs(db, now(), { submissionId, limit })
   let processed = 0
   for (const id of ids) {
@@ -171,14 +174,11 @@ export async function dispatch ({ env, db, kv, providers, now = Date.now, submis
     const job = await claimJob(db, id, token, now())
     if (!job) continue
     processed++
-    await deliver({ env, db, kv, providers, now, job, token, driveTimeoutMs, deadline })
+    await deliver({ env, db, kv, providers, now, job, token, deadline })
     // A Drive job can use ~40 of the 50 subrequests of a Free invocation.
     if (job.channel === 'owner' && usesDrive((JSON.parse(job.authority) as FormJobAuthority).files)) return { processed, hasMore: true }
   }
-  if (!submissionId) {
-    await expireCopies(db, now())
-    if (!processed && await retryCopy({ env, db, kv, providers, now }, { timeoutMs: driveTimeoutMs })) return { processed: 1, hasMore: true }
-  }
+  if (!submissionId && await retryCopy({ env, db, kv, providers, now }, { overdueMs: processed ? COPY_OVERDUE_MS : 0 })) return { processed: processed + 1, hasMore: true }
   if (!submissionId && Math.random() < 0.1) {
     await pruneRate(db, now())
     await sweepOrphanUploads(db, kv, now())

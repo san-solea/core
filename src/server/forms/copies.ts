@@ -70,18 +70,57 @@ export async function wakeCopies (db: D1Database, ref: string | undefined, now: 
 // The account that receives the files, as it is now. Another Google account never takes over old
 // files by itself; the same one through another OAuth client does, but it cannot see what the
 // previous client created, so unfinished files get new IDs.
-async function currentTarget ({ env, db, providers }: CopyContext, submissionId: string, target: DriveTarget): Promise<DriveTarget> {
+async function currentTarget ({ env, db, providers }: CopyContext, submissionId: string, target: DriveTarget, adopt: boolean): Promise<DriveTarget> {
+  if (adopt) {
+    const chosen = await providers.driveAuthority(env, await providers.resolve(env, 'forms.owner').catch(() => null))
+    if (chosen && chosen.fingerprint !== target.fingerprint) return retarget(db, submissionId, target, chosen)
+  }
   const current = await providers.authority(env, target.ref).catch(() => null)
   if (current?.provider !== 'gmail') throw new DeliveryError('drive_account_unavailable', 'fatal')
   if (target.account && target.account.toLowerCase() !== current.account!.toLowerCase()) throw new DeliveryError('drive_account_changed', 'fatal')
-  if (target.fingerprint === current.fingerprint) return target
-  return retarget(db, submissionId, target, current)
+  return target.fingerprint === current.fingerprint ? target : retarget(db, submissionId, target, current)
 }
 
 async function retarget (db: D1Database, submissionId: string, target: DriveTarget, current: MailIdentity): Promise<DriveTarget> {
   await db.prepare('DELETE FROM forms_drive_files WHERE submission_id = ? AND verified_at IS NULL').bind(submissionId).run()
   await forgetFolders(db, current.account)
   return { provider: 'gmail', ref: current.ref, account: current.account, fingerprint: current.fingerprint, files: target.files }
+}
+
+// The upload may be up to UPLOAD_STAGE_MS older than the submission: the date given to people is the
+// earliest one, and the bytes are taken for gone when none can be left.
+const expiry = (submission: Pick<SubmissionRow, 'created_at'>) => submission.created_at - UPLOAD_STAGE_MS + FILE_TTL_MS
+const gone = (now: number) => now - UPLOAD_STAGE_MS
+
+interface ClaimedCopy {
+  submission_id: string
+  authority: string
+  attempts: number
+}
+
+// One try of a copy claimed with `token`. Drive writes target reserved IDs, so it is safe to repeat.
+async function attempt (context: CopyContext, { submission_id: id, authority, attempts }: ClaimedCopy, token: string, timeoutMs: number, adopt = false): Promise<void> {
+  const { env, db, kv, providers, now } = context
+  const fenced = "WHERE submission_id = ? AND state = 'leased' AND lease_token = ?"
+  let target: DriveTarget = JSON.parse(authority)
+  try {
+    const submission = await loadSubmission(db, id)
+    if (!submission) return
+    target = await currentTarget(context, id, target, adopt)
+    await providers.gmail.storeFiles({ env, db, kv, authority: target, submission, signal: AbortSignal.timeout(timeoutMs), now })
+    const removed = await db.prepare(`DELETE FROM forms_drive_copies ${fenced}`).bind(id, token).run()
+    await wakeCopies(db, target.ref, now())
+    // A notice still to be sent may carry the files; sending it deletes them (dispatch.ts looks for
+    // this row after noting the send, so one of the two always does).
+    const sent = await db.prepare("SELECT 1 FROM forms_jobs WHERE submission_id = ? AND channel = 'owner' AND state = 'sent' LIMIT 1").bind(id).first()
+    if (removed.meta.changes === 1 && sent) await purgeFiles(db, kv, submission, now)
+  } catch (error) {
+    const code = errorCode(error)
+    console.error('forms_drive_failed', code)
+    const next = now() + BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)]
+    await db.prepare(`UPDATE forms_drive_copies SET state = 'pending', authority = ?, next_attempt_at = ?, last_error = ?, lease_token = NULL, lease_until = NULL, updated_at = ? ${fenced}`)
+      .bind(JSON.stringify(target), next, code, now(), id, token).run()
+  }
 }
 
 export interface NoticeFiles {
@@ -94,92 +133,66 @@ export interface NoticeFiles {
 }
 
 // The files of a notice about to be sent: copied to Drive now or, whatever goes wrong, left waiting.
-// Never throws because of Drive; it does if the copy cannot be noted down, and the notice waits.
+// The copy is noted down before calling Drive: if that cuts the Worker short, the next pass sends
+// the notice without trying again.
 export async function filesForNotice (context: CopyContext, { submission, target, timeoutMs = DRIVE_TIMEOUT_MS }: { submission: SubmissionRow, target: DriveTarget, timeoutMs?: number }): Promise<NoticeFiles> {
-  const { env, db, kv, providers, now } = context
+  const { db, now } = context
   const verified = async () => new Map([...await driveFiles(db, submission.id)].filter(([, row]) => row.verified_at).map(([index, row]) => [index, row.link]))
-  const done = await verified()
-  if (submission.files.every(file => done.has(file.index))) return { links: done, pending: null }
-  // The upload may be up to UPLOAD_STAGE_MS older than the submission.
-  const until = submission.created_at - UPLOAD_STAGE_MS + FILE_TTL_MS
-  if (submission.files_purged_at || until <= now()) return { links: done, pending: null, missing: true }
-  if (await findCopy(db, submission.id)) return { links: done, pending: { until } }
-  try {
-    target = await currentTarget(context, submission.id, target)
-    const links = await providers.gmail.storeFiles({ env, db, kv, authority: target, submission, signal: AbortSignal.timeout(timeoutMs), now })
-    await wakeCopies(db, target.ref, now())
-    return { links, pending: null }
-  } catch (error) {
-    const code = errorCode(error)
-    console.error('forms_drive_failed', code)
-    await db.prepare(
-      `INSERT INTO forms_drive_copies (submission_id, authority, next_attempt_at, last_error, expires_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
-    ).bind(submission.id, JSON.stringify(target), now() + BACKOFF_MS[0], code, until, now()).run()
-    return { links: await verified(), pending: { until } }
+  const complete = (links: Map<number, string | null>) => submission.files.every(file => links.has(file.index))
+  let links = await verified()
+  if (complete(links)) return { links, pending: null }
+  const until = expiry(submission)
+  if (submission.files_purged_at || until <= gone(now())) return { links, pending: null, missing: true }
+  const token = crypto.randomUUID()
+  const authority = JSON.stringify(target)
+  const noted = await db.prepare(
+    `INSERT INTO forms_drive_copies (submission_id, authority, state, next_attempt_at, lease_token, lease_until, last_error, expires_at, updated_at)
+     VALUES (?1, ?2, 'leased', ?3, ?4, ?5, 'drive_cut', ?6, ?3) ON CONFLICT DO NOTHING`
+  ).bind(submission.id, authority, now(), token, now() + LEASE_MS, until).run()
+  if (noted.meta.changes === 1) {
+    await attempt(context, { submission_id: submission.id, authority, attempts: 0 }, token, timeoutMs)
+    links = await verified()
   }
+  return { links, pending: complete(links) ? null : { until } }
 }
 
-// Tries one waiting copy again: the given one or the first whose turn has come. One per invocation:
-// it can use ~40 of the 50 subrequests of a Free one.
-export async function retryCopy (context: CopyContext, { submissionId, timeoutMs = DRIVE_TIMEOUT_MS }: { submissionId?: string, timeoutMs?: number } = {}): Promise<boolean> {
-  const { env, db, kv, providers, now } = context
-  if (env.FORMS_PROVIDER === 'hold') return false
+// Tries again the waiting copy whose turn came first. One per invocation: it can use ~40 of the 50
+// subrequests of a Free one. `overdueMs`: only if it has been waiting that long.
+export async function retryCopy (context: CopyContext, { overdueMs = 0, timeoutMs = DRIVE_TIMEOUT_MS }: { overdueMs?: number, timeoutMs?: number } = {}): Promise<boolean> {
+  if (context.env.FORMS_PROVIDER === 'hold') return false
   const token = crypto.randomUUID()
-  const time = now()
-  const row = await db.prepare(
+  const time = context.now()
+  const row = await context.db.prepare(
     `UPDATE forms_drive_copies SET state = 'leased', lease_token = ?1, lease_until = ?2, attempts = attempts + 1, updated_at = ?3
      WHERE submission_id = (SELECT submission_id FROM forms_drive_copies
-       WHERE ((state = 'pending' AND next_attempt_at <= ?3) OR (state = 'leased' AND lease_until < ?3)) AND expires_at > ?3
-       AND (?4 IS NULL OR submission_id = ?4) ORDER BY next_attempt_at LIMIT 1)
+       WHERE ((state = 'pending' AND next_attempt_at <= ?4) OR (state = 'leased' AND lease_until < ?4)) AND expires_at > ?5
+       ORDER BY next_attempt_at LIMIT 1)
      RETURNING submission_id, authority, attempts`
-  ).bind(token, time + LEASE_MS, time, submissionId ?? null).first<{ submission_id: string, authority: string, attempts: number }>()
+  ).bind(token, time + LEASE_MS, time, time - overdueMs, gone(time)).first<ClaimedCopy>()
   if (!row) return false
-  const fenced = "WHERE submission_id = ? AND state = 'leased' AND lease_token = ?"
-  let target: DriveTarget = JSON.parse(row.authority)
-  try {
-    const submission = await loadSubmission(db, row.submission_id)
-    if (!submission) return true
-    target = await currentTarget(context, submission.id, target)
-    await providers.gmail.storeFiles({ env, db, kv, authority: target, submission, signal: AbortSignal.timeout(timeoutMs), now })
-    const removed = await db.prepare(`DELETE FROM forms_drive_copies ${fenced}`).bind(submission.id, token).run()
-    await wakeCopies(db, target.ref, now())
-    // A notice still to be sent may carry the files; sending it deletes them (dispatch.ts looks for
-    // this row after noting the send, so one of the two always does).
-    const sent = await db.prepare("SELECT 1 FROM forms_jobs WHERE submission_id = ? AND channel = 'owner' AND state = 'sent' LIMIT 1").bind(submission.id).first()
-    if (removed.meta.changes === 1 && sent) await purgeFiles(db, kv, submission, now)
-  } catch (error) {
-    const code = errorCode(error)
-    console.error('forms_drive_failed', code)
-    const next = now() + BACKOFF_MS[Math.min(row.attempts, BACKOFF_MS.length - 1)]
-    await db.prepare(`UPDATE forms_drive_copies SET state = 'pending', authority = ?, next_attempt_at = ?, last_error = ?, lease_token = NULL, lease_until = NULL, updated_at = ? ${fenced}`)
-      .bind(JSON.stringify(target), next, code, now(), row.submission_id, token).run()
-  }
+  await attempt(context, row, token, timeoutMs)
   return true
+}
+
+// A person asks for another try. With `adopt`, the files may go to the account that Drive uses
+// today even if it is another one. Null if the copy is not waiting; else the work under way.
+export async function retryByHand (context: CopyContext, submissionId: string, { adopt, timeoutMs }: { adopt: boolean, timeoutMs: number }): Promise<{ work: Promise<void> } | null> {
+  const token = crypto.randomUUID()
+  const time = context.now()
+  const row = await context.db.prepare(
+    `UPDATE forms_drive_copies SET state = 'leased', lease_token = ?1, lease_until = ?2, attempts = attempts + 1, updated_at = ?3
+     WHERE submission_id = ?4 AND state IN ('pending', 'closed') AND expires_at > ?5 RETURNING submission_id, authority, attempts`
+  ).bind(token, time + LEASE_MS, time, submissionId, gone(time)).first<ClaimedCopy>()
+  return row && { work: attempt(context, row, token, timeoutMs, adopt) }
 }
 
 // Bytes past their time are gone from KV: the panel stops offering them and says so.
 export async function expireCopies (db: D1Database, now: number) {
   await db.batch([
-    db.prepare("UPDATE forms_drive_copies SET state = 'lost', updated_at = ?1 WHERE state IN ('pending', 'leased') AND expires_at <= ?1").bind(now),
+    db.prepare("UPDATE forms_drive_copies SET state = 'lost', updated_at = ?1 WHERE state IN ('pending', 'leased') AND expires_at <= ?2").bind(now, gone(now)),
     db.prepare(`UPDATE forms_submissions SET files_purged_at = ?1 WHERE files_purged_at IS NULL
-      AND id IN (SELECT submission_id FROM forms_drive_copies WHERE state IN ('lost', 'closed') AND expires_at <= ?1)`).bind(now)
+      AND id IN (SELECT submission_id FROM forms_drive_copies WHERE state IN ('lost', 'closed') AND expires_at <= ?2)`).bind(now, gone(now))
   ])
-}
-
-// A person asks for another try. Only then may the files go to the account Drive uses today, if it
-// is another one.
-export async function requestCopy (context: CopyContext, submissionId: string): Promise<boolean> {
-  const { env, db, providers, now } = context
-  const row = await db.prepare("SELECT authority FROM forms_drive_copies WHERE submission_id = ? AND state IN ('pending', 'closed') AND expires_at > ?").bind(submissionId, now()).first<{ authority: string }>()
-  if (!row) return false
-  let target: DriveTarget = JSON.parse(row.authority)
-  const owner = await providers.resolve(env, 'forms.owner').catch(() => null)
-  const current = await providers.driveAuthority(env, owner)
-  if (current && current.fingerprint !== target.fingerprint) target = await retarget(db, submissionId, target, current)
-  const result = await db.prepare("UPDATE forms_drive_copies SET state = 'pending', authority = ?1, next_attempt_at = ?2, updated_at = ?2 WHERE submission_id = ?3 AND state IN ('pending', 'closed') AND authority = ?4")
-    .bind(JSON.stringify(target), now(), submissionId, row.authority).run()
-  return result.meta.changes === 1
 }
 
 // A person already has the files (or accepts losing them): no more tries or warnings. Deletes nothing.
@@ -189,7 +202,8 @@ export async function closeCopy (db: D1Database, submissionId: string, now: numb
 }
 
 // Mails that some files are about to expire: one mail per recipient with all of theirs. Each warning
-// is noted down before sending it, so two calls at once, or one cut halfway, never repeat it.
+// is noted down before sending it, so two calls at once, or one cut halfway, never repeat it; the
+// second warning covers a first one that got lost.
 export async function warnExpiring ({ env, db, providers, now, site }: Omit<CopyContext, 'kv'> & { site: string }): Promise<number> {
   if (env.FORMS_PROVIDER === 'hold') return 0
   const time = now()
@@ -206,8 +220,8 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
   const groups = Map.groupBy(rows, row => row.recipients)
   let sent = 0
   for (const [recipients, group] of [...groups].slice(0, WARN_MAILS)) {
-    const claimed = (await db.prepare(`UPDATE forms_drive_copies SET warned = ${stage} WHERE submission_id IN (SELECT value FROM json_each(?)) AND ${due} RETURNING submission_id AS id, expires_at`)
-      .bind(JSON.stringify(group.map(row => row.id))).all<{ id: string, expires_at: number }>()).results
+    const claimed = (await db.prepare(`UPDATE forms_drive_copies SET warned = ${stage} WHERE submission_id IN (SELECT value FROM json_each(?)) AND ${due} RETURNING submission_id AS id, expires_at, warned`)
+      .bind(JSON.stringify(group.map(row => row.id))).all<{ id: string, expires_at: number, warned: number }>()).results
     if (!claimed.length) continue
     const to: FormJobContent['to'] = JSON.parse(recipients)
     const message: MailMessage = {
@@ -223,8 +237,8 @@ export async function warnExpiring ({ env, db, providers, now, site }: Omit<Copy
       console.error('forms_expiry_warning_failed', errorCode(error))
       // Only what surely did not go out is tried again.
       if (error instanceof DeliveryError && error.kind !== 'ambiguous') {
-        await db.prepare('UPDATE forms_drive_copies SET warned = warned - 1, warn_at = ? WHERE submission_id IN (SELECT value FROM json_each(?))')
-          .bind(time + WARN_RETRY_MS, JSON.stringify(claimed.map(row => row.id))).run()
+        await db.prepare("UPDATE forms_drive_copies SET warned = warned - 1, warn_at = ? WHERE submission_id || ':' || warned IN (SELECT value FROM json_each(?))")
+          .bind(time + WARN_RETRY_MS, JSON.stringify(claimed.map(row => `${row.id}:${row.warned}`))).run()
       }
     }
   }
