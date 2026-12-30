@@ -85,6 +85,7 @@ summary { cursor: pointer; padding: 10px 0; }
 const RECHECK_MS = 15_000
 const SETTLE_MS = 45_000
 const GIVE_UP_MS = 12 * 60_000
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
 const KEY = 'solea-publish.dismissed'
 
 function h (tag, props, ...children) {
@@ -161,11 +162,11 @@ function datesOf (item) {
   const name = h('strong', {}, `${item.kind ? `${item.kind} ` : ''}«${item.title}»`)
   const with_ = (title, chip, ...lines) => ({ title, chip, at: retire ?? publish, body: [name, ...(unpublished ? [T.unpublished] : lines).map(text => h('p', {}, text))] })
   const view = retire !== undefined && retire <= now
-    ? done(retire) ? with_(T.gone, T.gone, T.wasOff(say(retire))) : item.fresh ? with_(T.savedDates, T.savedDates, T.offNow) : with_(T.late, T.late, T.offLate(say(retire)))
+    ? done(retire) ? with_(T.gone, T.gone, T.wasOff(say(retire))) : item.fresh ? with_(T.savedDates, T.savedDates, T.offNow) : { ...with_(T.late, T.late, T.offLate(say(retire))), current: true }
     : publish !== undefined && publish > now
       ? { ...with_(item.fresh ? T.scheduled : T.waiting, T.outChip(say(publish)), T.out(say(publish)), item.fresh ? T.soon : T.hidden, ...(retire ? [T.off(say(retire))] : [])), at: publish, upcoming: true }
       : publish !== undefined && !done(publish)
-        ? item.fresh ? with_(T.savedDates, T.savedDates, T.outNow) : with_(T.late, T.late, T.outLate(say(publish)))
+        ? item.fresh ? with_(T.savedDates, T.savedDates, T.outNow) : { ...with_(T.late, T.late, T.outLate(say(publish))), current: true }
         : retire !== undefined ? { ...with_(T.retiring, T.offChip(say(retire)), T.off(say(retire))), upcoming: true } : null
   return view && { tone: 'info', ...view, ...(unpublished ? { title: T.unpublishedTitle, chip: T.unpublishedTitle } : {}) }
 }
@@ -195,7 +196,7 @@ function datesView () {
   if (view) return { ...view, key: `dates:${key}`, open: key === last, dates: true }
   // Writing another one: the count would only be in the way.
   if (editing()) return null
-  const next = [...all.values()].map(item => ({ item, view: datesOf(item) })).filter(({ view }) => view?.upcoming).sort((a, b) => a.view.at - b.view.at)
+  const next = [...all.values()].map(item => ({ item, view: datesOf(item) })).filter(({ view }) => view?.upcoming || view?.current).sort((a, b) => a.view.at - b.view.at)
   if (!next.length) return null
   return {
     tone: 'info', key: 'dates', title: T.dates, chip: T.datesChip(next.length), dates: true,
@@ -264,6 +265,12 @@ async function check () {
     else watching = null
   }
   render()
+  const plan = result?.schedule
+  const boundary = plan && Math.min(...plan.items.flatMap(({ publish, retire }) => [publish, retire]).filter(at => at > plan.built))
+  if (!next && Number.isFinite(boundary)) {
+    const remaining = boundary - Date.now()
+    next = remaining > 0 ? Math.min(MAX_TIMEOUT_MS, remaining + 100) : remaining > -GIVE_UP_MS ? 60_000 : 5 * 60_000
+  }
   if (next) timer = setTimeout(check, next)
 }
 
