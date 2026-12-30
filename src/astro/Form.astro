@@ -41,6 +41,7 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
   action="/api/forms/submit"
   method="post"
   data-sansolea-form
+  data-lead-contact={form.leadContact === true ? 'true' : undefined}
   data-state="idle"
   data-messages={JSON.stringify(labels)}
   data-file-max={fileMaxBytes}

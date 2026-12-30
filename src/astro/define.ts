@@ -26,6 +26,7 @@ export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | '
   account?: string
   confirm?: ConfirmSpec | null
   fields: FormField[]
+  leadContact?: boolean
   // Names of fields of which at least one must be filled in (phone or email), and what the
   // visitor reads when none is, with and without JavaScript.
   requireOneOf?: string[]
@@ -82,7 +83,7 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
   const specs: Record<string, FormSpec> = {}
   for (const form of definition.forms) {
     if (Object.hasOwn(specs, form.id)) throw new Error(`forms_duplicate_id:${form.id}`)
-    const { fields, account, confirm, requireOneOf, requireOneOfText, ...rest } = form
+    const { fields, account, confirm, requireOneOf, requireOneOfText, leadContact, ...rest } = form
     const geo = fields.find(field => (field.type as FieldType) === 'geo')
     if (geo) throw new Error(`forms_field_unsupported:${form.id}#${geo.name}`)
     const invalid = requireOneOf?.find(name => !fields.some(field => field.name === name && canBeOneOf(field)))

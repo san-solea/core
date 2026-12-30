@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
-import { clientName, fill, readMeasurementId, writeMeasurementId } from '../agency.ts'
+import { clientName, fill, readAnalytics, writeMeasurementId } from '../agency.ts'
 import { recipientsReport } from '../mail.ts'
 import { hosts, redirectRule, sameRedirect } from '../production.ts'
 import { formRecipients, hasBinding, setBinding } from '../project.ts'
@@ -77,11 +77,11 @@ describe('project files', () => {
   it('reads and writes the GA4 measurement ID in src/site.ts', () => {
     const file = join(root, 'src/site.ts')
     writeFileSync(file, 'export const site = { name: "A" }\n')
-    assert.equal(readMeasurementId(root), null)
+    assert.equal(readAnalytics(root).ga4, null)
     writeMeasurementId(root, 'G-AAA111')
-    assert.equal(readMeasurementId(root), 'G-AAA111')
+    assert.equal(readAnalytics(root).ga4, 'G-AAA111')
     writeFileSync(file, "export const analytics: AnalyticsOptions = {}\nexport const legal = { x: 1 }\n")
-    assert.equal(readMeasurementId(root), '')
+    assert.equal(readAnalytics(root).ga4, '')
     writeMeasurementId(root, 'G-BBB222')
     assert.equal(readFileSync(file, 'utf8'), "export const analytics: AnalyticsOptions = { ga4: 'G-BBB222' }\nexport const legal = { x: 1 }\n")
     writeFileSync(file, "export const analytics = { custom: '<x>', ga4: 'G-OLD' }\n")

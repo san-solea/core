@@ -27,3 +27,10 @@
 21. Si el sitio usaba otra tabla de migraciones, compara su historial y el esquema con los SQL instalados antes de usar `sansolea_migrations`. No reapliques migraciones ya ejecutadas. Prueba primero en local.
 
 Tras `pnpm exec solea eject` usa `vendor/sansolea/` en las rutas anteriores. Ejecuta `pnpm install` para actualizar la copia instalada y vuelve a comprobar tipos y compilación.
+
+## Activar la medición de contactos en una web
+
+1. Hazlo en la ronda de esa web. En `src/site.ts` activa `analytics.leadContact`. En `src/forms.ts` marca solo los formularios de contacto. Identifica los enlaces de reserva y marca las excepciones. En `dna/` deja los ID elegidos, los canales excluidos y el motivo. Consulta [Analítica](analitica.md).
+2. En la propiedad del dominio, conserva el ID de medición, las dimensiones `id`, `type` y `label` y la marca histórica de `contact`. Prepara el alta de `lead_contact` como evento clave si procede. Si GA4 ya lo deriva de `contact` en ese flujo, coordina la retirada de la regla con el momento del despliegue. Conserva una copia de la regla para poder volver al emisor anterior. Verifica una sola emisión por acción antes de basar objetivos en ella.
+3. Si la web usa Ads, conserva su consentimiento vigente e integra el [modo de consentimiento](analitica.md#consent-mode-v2) solo cuando corresponda. Si GA4 está enlazado con Ads y la consola muestra bloqueos, prueba [los dominios de la CSP](analitica.md#csp-y-google-ads). Si el sitio cambia etiquetas de WhatsApp a partir del clic, compara el botón normal y el central. Conserva `data-track="none"` donde la web ya silencia reseñas o perfiles.
+4. Compila y verifica en vista previa con un ID de prueba. En producción, tras la aprobación, confirma en GA4 recepción de `lead_contact` y ausencia de duplicados. Si importas a Ads, empieza como secundaria y revisa atribución y objetivos de campaña antes de usarla para pujar.

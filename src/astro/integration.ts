@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { datePairs } from './admin/rules.ts'
 import { accessOf } from './cms-paths.ts'
-import { checkCsp, runCspBuild } from './csp.ts'
+import { checkCsp, googleAdsSources, runCspBuild } from './csp.ts'
 import type { CspOptions } from './csp.ts'
 import { warnMediaSizes } from './media.ts'
 import { configOf, editable, panelOf } from './panel.ts'
@@ -38,6 +38,8 @@ export interface SoleaOptions {
   seo?: SeoOptions | false
   // Content Security Policy in every prerendered page. `true`, or the sources to add to each directive.
   csp?: boolean | CspOptions
+  // Extend the CSP on GA4 pages for a property linked to Ads. List regional Google domains.
+  googleAdsDomains?: string[]
   // Collections whose entries come out or are taken down by date (docs/cms.md). Off without it.
   schedule?: ScheduleOptions
   // Shop: project file with `export default defineShop({...})` (docs/tienda.md). Without it nothing of
@@ -124,6 +126,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
   let schedule: Schedule | null = null
   const csp = options.csp === true ? {} : options.csp || undefined
   if (csp) checkCsp(csp)
+  const ads = csp && options.googleAdsDomains ? googleAdsSources(options.googleAdsDomains) : undefined
   return {
     name: 'sansolea',
     hooks: {
@@ -139,7 +142,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         for (const notice of (await panelOf(project, publicDir)).notices) logger.warn(notice)
         const retired = writeRetired(fileURLToPath(dir.href), origin || 'http://localhost', logger)
         writeEdition(project)
-        if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger)
+        if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger, ads)
         if (options.seo === false) return
         const seo = options.seo ?? {}
         const cms = seo.audit === undefined && process.env.SOLEA_CMS_EDIT === '1'

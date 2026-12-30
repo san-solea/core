@@ -23,12 +23,26 @@ const BASE: CspOptions = {
   'base-uri': ["'self'"],
   'form-action': ["'self'"]
 }
-// Without the advertising domains: a site linked to Google Ads adds them.
+// Advertising domains are enabled explicitly for a GA4 property linked to Ads.
 // https://developers.google.com/tag-platform/security/guides/csp#google_analytics
 const GA4: CspOptions = {
   'script-src': ['https://*.googletagmanager.com'],
   'img-src': ['https://*.google-analytics.com', 'https://*.googletagmanager.com'],
   'connect-src': ['https://*.google-analytics.com', 'https://*.googletagmanager.com', 'https://*.google.com']
+}
+export function googleAdsSources (domains: string[]): CspOptions {
+  const regional = domains.map(domain => {
+    if (!/^google\.[a-z]{2}(?:\.[a-z]{2})?$/.test(domain)) {
+      throw new Error(`sansolea: googleAdsDomains necesita dominios como google.es o google.co.uk (recibido: «${domain}»)`)
+    }
+    return `https://*.${domain}`
+  })
+  const ads = ['https://*.google.com', ...regional, 'https://*.g.doubleclick.net']
+  return {
+    'img-src': ads,
+    'connect-src': [...ads, 'https://pagead2.googlesyndication.com'],
+    'frame-src': ['https://www.googletagmanager.com']
+  }
 }
 // A browser ignores these in a `<meta>`.
 const HEADER_ONLY = ['frame-ancestors', 'report-uri', 'sandbox']
@@ -116,7 +130,7 @@ function insert (html: string, meta: string): string | undefined {
   return html.slice(0, at) + meta + html.slice(at)
 }
 
-export function runCspBuild (dir: string, publicDir: string | undefined, origin: string, options: CspOptions, logger: Logger): void {
+export function runCspBuild (dir: string, publicDir: string | undefined, origin: string, options: CspOptions, logger: Logger, ads?: CspOptions): void {
   let pages = 0
   const warnings = new Map<string, string>()
   for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' }).map(name => name.replaceAll('\\', '/'))) {
@@ -128,7 +142,8 @@ export function runCspBuild (dir: string, publicDir: string | undefined, origin:
       .filter(tag => tag.method?.toLowerCase() === 'get' && tag['data-solea-message'] !== undefined)
       .flatMap(tag => messageDestination(tag.action ?? '')?.sources ?? [])
     const base = contacts.length ? merge(BASE, { 'form-action': contacts }) : BASE
-    const policy = merge(html.includes('googletagmanager.com') ? merge(base, GA4) : base, options)
+    const ga4 = html.includes('googletagmanager.com')
+    const policy = merge(ga4 ? merge(base, ads ? merge(GA4, ads) : GA4) : base, options)
     for (const problem of blocked(html, policy, origin)) if (!warnings.has(problem)) warnings.set(problem, file)
     // With 'unsafe-inline' a hash would cancel it.
     const scripts = policy['script-src']!

@@ -13,6 +13,7 @@ export function initObfuscatedLinks (document: Document): void {
     const url = href === undefined ? undefined : resolveLink(href, document.baseURI)
     event.preventDefault()
     if (!url) return
+    if (middle) link.dispatchEvent(new view.CustomEvent('sansolea:link-auxclick', { bubbles: true }))
     if (middle || event.ctrlKey || event.metaKey || link.dataset.soleaTarget === '_blank') {
       view.open(url.href, '_blank', 'noopener')
     } else {

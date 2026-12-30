@@ -8,6 +8,7 @@ Abre solo el tema que afecta a tu cambio. Las rutas de código parten de la raí
 - [CMS](cms.md) · con o sin edición, logo y ayuda del panel, colecciones, medios, quién entra en los paneles (con o sin GitHub) y avisos de publicación.
 - [Tienda](tienda.md) · productos, envío e impuestos, carrito, Stripe y pedidos. Opcional.
 - [SEO](seo.md) · metadatos, indexación y auditoría del HTML.
+- [Analítica](analitica.md) · contactos, configuración de GA4 y consentimiento de Google.
 - [Interfaz](interfaz.md) · accesibilidad, movimiento y pruebas.
 - [Despliegue](despliegue.md) · alta, DNS, D1, publicación, cabeceras de seguridad y velocidad.
 - [Migración](migracion.md) · instrucciones antiguas, actualización y eject.

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { configOf, editable, panelOf } from '../astro/panel.ts'
 import { warnMediaSizes } from '../astro/media.ts'
+import { readAnalytics } from './agency.ts'
 import { cloudflare, FILES, formRecipients, hasBinding, LOCAL_D1, PACKAGE_ROOT, PACKAGE_VERSION, run } from './project.ts'
 import type { Project } from './project.ts'
 import { planUpdate } from './template.ts'
@@ -60,6 +61,15 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
   } catch (error) { add('Motor', 'unknown', `${PACKAGE_VERSION}; no se ha podido leer la última de npm (${reason(error)})`) }
   if (planUpdate(root).length) add('Workflow', 'missing', 'deploy.yml no es el del motor. Si nadie lo ha cambiado a propósito: pnpm exec solea update')
   else add('Workflow', 'ok', 'deploy.yml al día')
+
+  const analytics = readAnalytics(root)
+  if (analytics.leadContact || analytics.consentMode) {
+    if (!analytics.ga4) add('Analítica', 'missing', 'falta analytics.ga4 en src/site.ts para usar leadContact o consentMode')
+    else {
+      if (analytics.leadContact) add('Analítica', 'unknown', `${analytics.ga4}: lead_contact activado en src/site.ts. Confirma el evento clave y que ningún flujo lo deriva ya de contact`)
+      if (analytics.consentMode) add('Consentimiento de Google', 'unknown', `${analytics.ga4}: Consent Mode v2 (${analytics.consentMode}). Comprueba la elección del aviso y los cuatro estados en Tag Assistant`)
+    }
+  }
 
   // Panel
   try {

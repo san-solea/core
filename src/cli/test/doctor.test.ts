@@ -38,6 +38,17 @@ function site (name: string) {
 }
 
 describe('solea doctor', () => {
+  it('checks enabled Google measurement locally and leaves property checks pending', async () => {
+    const { root, edit } = site('analitica')
+    edit('src/site.ts', text => text.replace('AnalyticsOptions = {}', "AnalyticsOptions = { leadContact: true, consentMode: 'ads' }"))
+    assert.deepEqual(state(await doctor(readProject(root), network), 'Analítica'), ['missing'])
+    edit('src/site.ts', text => text.replace('{ leadContact:', "{ ga4: 'G-AAA111', leadContact:"))
+    const checks = await doctor(readProject(root), network)
+    assert.deepEqual(state(checks, 'Analítica'), ['unknown'])
+    assert.deepEqual(state(checks, 'Consentimiento de Google'), ['unknown'])
+    assert.match(checks.find(check => check.name === 'Analítica')!.text, /G-AAA111.*ningún flujo/)
+  })
+
   it('names what a new site still needs, and does not take for good what it cannot see', async () => {
     const { root } = site('nueva')
     const checks = await doctor(readProject(root), { ...network, fetch: async () => { throw new Error('sin red') }, gh: () => ({ status: 1, stdout: '' }), git: gitlab(''), latest: async () => { throw new Error('sin red') } })

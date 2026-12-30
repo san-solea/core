@@ -149,12 +149,15 @@ const ACK = 'I acknowledge that I have the necessary privacy disclosures and rig
 // `export const analytics… = { … }` in src/site.ts.
 const ANALYTICS = /export const analytics\b[^=]*=\s*\{([^}]*)\}/
 
-export function readMeasurementId (root: string): string | null {
+export function readAnalytics (root: string) {
   const file = join(root, FILES.site)
-  if (!existsSync(file)) return null
-  const block = ANALYTICS.exec(readFileSync(file, 'utf8'))
-  if (!block) return null
-  return /\bga4:\s*['"](G-[A-Z0-9]+)['"]/.exec(block[1])?.[1] ?? ''
+  const block = existsSync(file) ? ANALYTICS.exec(readFileSync(file, 'utf8'))?.[1] : undefined
+  const body = block?.replace(/^\s*\/\/.*$/gm, '') ?? ''
+  return {
+    ga4: block === undefined ? null : /\bga4:\s*['"](G-[A-Z0-9]+)['"]/.exec(body)?.[1] ?? '',
+    leadContact: /(?:^|,)\s*leadContact:\s*true\s*(?:,|$)/.test(body),
+    consentMode: /(?:^|,)\s*consentMode:\s*['"](ads|analytics-and-ads)['"]\s*(?:,|$)/.exec(body)?.[1]
+  }
 }
 
 export function writeMeasurementId (root: string, id: string) {
@@ -173,13 +176,14 @@ export function writeMeasurementId (root: string, id: string) {
 export async function ga4 (ctx: Context) {
   const agency = agencyOf(ctx)
   const mode = ctx.settings.agency?.analytics ?? 'agency'
-  const configured = readMeasurementId(ctx.project.root)
+  const { ga4: configured, leadContact } = readAnalytics(ctx.project.root)
+  const keyEvent = leadContact ? 'lead_contact' : 'contact'
   if (mode === 'none') return ctx.done(`sin analítica (provision.json)${configured ? `; ojo: src/site.ts aún tiene ${configured}` : ''}`)
   if (configured === null) ctx.warn('src/site.ts no exporta `analytics` ni el layout usa <Analytics>: se añadirá el bloque; falta <Analytics {...analytics} /> en el <head>')
   if (mode === 'client') {
     if (!configured) return ctx.need('GA4 del cliente: poner su ID de medición (G-…) en src/site.ts → analytics.ga4')
     ctx.done(`GA4 del cliente ${configured}: no se crea nada`)
-    return ctx.need(`GA4 ${configured} (cuenta del cliente): revisar retención de 14 meses, evento clave contact, dimensiones id/label/type y acceso de lectura para la agencia`)
+    return ctx.need(`GA4 ${configured} (cuenta del cliente): revisar retención de 14 meses, evento clave ${keyEvent}, dimensiones id/label/type y acceso de lectura para la agencia`)
   }
   if (!agency.ga4) return ctx.need('GA4: falta la sección ga4 en la configuración de agencia')
   if (!ctx.domain) return ctx.todo('GA4: falta el dominio (--domain) para nombrar la propiedad')
@@ -197,7 +201,7 @@ export async function ga4 (ctx: Context) {
     }
     if (!property) {
       ctx.done(`src/site.ts usa ${configured}, fuera de la cuenta GA4 ${agency.ga4.account}: no se toca`)
-      return ctx.need(`GA4 ${configured}: si es del cliente, poner analytics: "client" en provision.json; revisar retención, evento clave contact y dimensiones en su cuenta`)
+      return ctx.need(`GA4 ${configured}: si es del cliente, poner analytics: "client" en provision.json; revisar retención, evento clave ${keyEvent} y dimensiones en su cuenta`)
     }
   } else {
     const zone = ctx.domain.replace(/^www\./, '')
@@ -209,7 +213,7 @@ export async function ga4 (ctx: Context) {
     }
   }
   if (property) ctx.done(`propiedad «${property.displayName}» (${property.name})`)
-  else if (!ctx.apply) return ctx.todo(`crear la propiedad GA4 «${ctx.domain}» (${agency.ga4.timeZone}, ${agency.ga4.currency}) con flujo web, retención de 14 meses, evento clave contact y dimensiones id/label/type`)
+  else if (!ctx.apply) return ctx.todo(`crear la propiedad GA4 «${ctx.domain}» (${agency.ga4.timeZone}, ${agency.ga4.currency}) con flujo web, retención de 14 meses, evento clave ${keyEvent} y dimensiones id/label/type`)
   else {
     property = await api('/v1beta/properties', { method: 'POST', body: { parent, displayName: ctx.domain, timeZone: agency.ga4.timeZone, currencyCode: agency.ga4.currency } })
     await api(`/v1beta/${property!.name}:acknowledgeUserDataCollection`, { method: 'POST', body: { acknowledgement: ACK } })
@@ -231,9 +235,13 @@ export async function ga4 (ctx: Context) {
   else if (!ctx.apply) ctx.todo('retención de eventos a 14 meses')
   else { await api(`/v1beta/${p}/dataRetentionSettings?updateMask=eventDataRetention`, { method: 'PATCH', body: { eventDataRetention: 'FOURTEEN_MONTHS' } }); ctx.done('retención a 14 meses') }
 
-  if ((await list<{ eventName: string }>(`/v1beta/${p}/keyEvents`, 'keyEvents')).some(e => e.eventName === 'contact')) ctx.done('evento clave contact')
-  else if (!ctx.apply) ctx.todo('evento clave contact')
-  else { await api(`/v1beta/${p}/keyEvents`, { method: 'POST', body: { eventName: 'contact', countingMethod: 'ONCE_PER_EVENT' } }); ctx.done('evento clave contact') }
+  const keyEvents = await list<{ eventName: string }>(`/v1beta/${p}/keyEvents`, 'keyEvents')
+  if (keyEvents.some(e => e.eventName === keyEvent)) ctx.done(`evento clave ${keyEvent}`)
+  else if (!ctx.apply) ctx.todo(`evento clave ${keyEvent}`)
+  else {
+    await api(`/v1beta/${p}/keyEvents`, { method: 'POST', body: { eventName: keyEvent, countingMethod: 'ONCE_PER_EVENT' } })
+    ctx.done(`evento clave ${keyEvent}`)
+  }
 
   const present = (await list<{ parameterName: string }>(`/v1beta/${p}/customDimensions`, 'customDimensions')).map(d => d.parameterName)
   const missing = DIMENSIONS.filter(([param]) => !present.includes(param))

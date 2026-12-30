@@ -20,7 +20,7 @@ function linkOnPage (href = '../política/?a=1&b=2#datos', blank = false) {
     }
   }
   const document = Object.assign(new EventTarget(), {
-    baseURI, defaultView: { open, location: { assign }, MouseEvent: TestClick }
+    baseURI, defaultView: { open, location: { assign }, MouseEvent: TestClick, CustomEvent }
   })
   initObfuscatedLinks(document as unknown as Document)
   const link = {
@@ -90,7 +90,7 @@ describe('obfuscated link activation', () => {
   })
 })
 
-it('measures clicks and Enter on an obfuscated Maps link as contact events', () => {
+it('measures left click, middle click and Enter on an obfuscated Maps link as contact events', () => {
   const url = 'https://maps.app.goo.gl/solea-ci'
   const { document, dispatch } = linkOnPage(url, true)
   const detail = vi.fn()
@@ -98,13 +98,19 @@ it('measures clicks and Enter on an obfuscated Maps link as contact events', () 
   vi.stubGlobal('document', document)
   vi.stubGlobal('window', {})
   try {
-    initTracking()
+    const gtag = vi.fn()
+    vi.stubGlobal('window', { gtag })
+    initTracking(true)
     dispatch('click', { button: 0 })
     dispatch('keydown', { key: 'Enter' })
+    dispatch('auxclick', { button: 1 })
+    dispatch('auxclick', { button: 2 })
     expect(detail.mock.calls).toEqual([
+      [{ name: 'contact', type: 'address', label: url, id: '' }],
       [{ name: 'contact', type: 'address', label: url, id: '' }],
       [{ name: 'contact', type: 'address', label: url, id: '' }]
     ])
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual(['contact', 'contact', 'contact'])
   } finally {
     vi.unstubAllGlobals()
   }

@@ -17,4 +17,7 @@ export interface AnalyticsOptions {
   // preview on another address never reaches the real property. `false`: everywhere.
   domain?: string | string[] | false
   custom?: string
+  leadContact?: boolean
+  // Advanced Consent Mode v2. Both modes start with advertising denied.
+  consentMode?: 'ads' | 'analytics-and-ads'
 }

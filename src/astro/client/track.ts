@@ -16,20 +16,25 @@ export interface TrackDetail {
   label: string
 }
 
-export function track (detail: TrackDetail) {
-  document.dispatchEvent(new CustomEvent<TrackDetail>('sansolea:track', { detail }))
+function sendToGoogle ({ name, id, type, label }: TrackDetail) {
   const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag
-  if (typeof gtag === 'function') gtag('event', detail.name, { id: detail.id, type: detail.type, label: detail.label })
+  if (typeof gtag === 'function') gtag('event', name, { id, type, label })
 }
 
+export function track (detail: TrackDetail) {
+  document.dispatchEvent(new CustomEvent<TrackDetail>('sansolea:track', { detail }))
+  sendToGoogle(detail)
+}
+
+const direct = new Set(['phone', 'whatsapp', 'telegram', 'email_send'])
 const sectionId = (element: Element | null) => element?.closest('[id]')?.id ?? ''
 const silenced = (element: Element) => element.closest<HTMLElement>('[data-track]')?.dataset.track === 'none'
 let initialized = false
 
-export function initTracking () {
+export function initTracking (leadContact = false) {
   if (initialized) return
   initialized = true
-  document.addEventListener('click', event => {
+  const linkActivated = (event: Event) => {
     const target = (event.target as Element | null)?.closest?.<HTMLElement>(`a[href],[data-track],${OBFUSCATED_LINK}`)
     if (!target || silenced(target)) return
     const custom = target.dataset.track
@@ -40,14 +45,32 @@ export function initTracking () {
     if (!link && custom === undefined) return
     const name = eventName(custom)
     if (!name) return
-    track({ name, id: sectionId(target.parentElement), type: link?.type ?? 'custom', label: link?.label ?? (target.textContent ?? '').trim().slice(0, 100) })
-  })
+    const id = sectionId(target.parentElement)
+    const type = link?.type ?? 'custom'
+    track({ name, id, type, label: link?.label ?? (target.textContent ?? '').trim().slice(0, 100) })
+    const choice = target.dataset.leadContact
+    const booking = type === 'custom' && choice === 'true'
+    if (leadContact && name === 'contact' && choice !== 'false' && (booking || direct.has(type))) {
+      const alias = target.dataset.leadLabel
+      // Avoid copying phone numbers, addresses or the text of WhatsApp messages into a new event.
+      const label = alias && /^[a-z][a-z0-9_-]{0,59}$/i.test(alias) ? alias : booking ? 'booking' : type
+      sendToGoogle({ name: 'lead_contact', id, type, label })
+    }
+  }
+  document.addEventListener('click', linkActivated)
+  document.addEventListener('sansolea:link-auxclick', linkActivated)
   document.addEventListener('sansolea:form-sent', event => {
     const form = event.target as HTMLFormElement
     // Put aside as possible spam: not a contact until a person says so.
     const detail = (event as CustomEvent<{ id?: string, receipt?: { status?: string } }>).detail
     if (silenced(form) || detail?.receipt?.status === 'review') return
     const name = eventName(form.dataset.track)
-    if (name) track({ name, id: sectionId(form.parentElement), type: 'form', label: detail?.id ?? '' })
+    if (!name) return
+    const id = sectionId(form.parentElement)
+    const label = detail?.id ?? ''
+    track({ name, id, type: 'form', label })
+    if (leadContact && name === 'contact' && label && form.dataset.leadContact === 'true' && detail?.receipt?.status === 'accepted') {
+      sendToGoogle({ name: 'lead_contact', id, type: 'form', label })
+    }
   })
 }
