@@ -42,6 +42,8 @@ function sansoul ({ shared = false } = {}): DatabaseSync {
   const db = new DatabaseSync(':memory:')
   const order = ['table', 'index', 'trigger']
   for (const [, , , sql] of reference.schema.toSorted((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))) db.exec(sql)
+  // Its 0006 renames this table, and SQLite keeps the new name between quotes.
+  db.exec('ALTER TABLE commerce_operation_cursors RENAME TO cursors_v2; ALTER TABLE cursors_v2 RENAME TO commerce_operation_cursors')
   for (const cursor of reference.cursors) db.prepare('INSERT INTO commerce_operation_cursors (operation) VALUES (?)').run(cursor)
   db.exec('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)')
   db.exec("INSERT INTO d1_migrations (name) VALUES ('0014_checkout_recovery.sql')")

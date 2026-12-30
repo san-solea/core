@@ -30,7 +30,8 @@ const files = () => readdirSync(SHOP_MIGRATIONS_DIR).filter(file => file.endsWit
 
 type Schema = Map<string, string>
 const SCHEMA_SQL = "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name"
-const normal = (sql: string) => sql.replace(/--[^\n]*/g, ' ').replace(/\s+/g, ' ').replace(/\s*([(),;=<>])\s*/g, '$1').trim()
+// A table that was renamed, as SanSoul did with one, keeps its name between quotes.
+const normal = (sql: string) => sql.replace(/--[^\n]*/g, ' ').replace(/"(\w+)"/g, '$1').replace(/\s+/g, ' ').replace(/\s*([(),;=<>])\s*/g, '$1').trim()
 const schemaOf = (rows: Row[]): Schema => new Map(rows.filter(row => ![SHOP_MIGRATIONS_TABLE, SANSOUL_TABLE].includes(String(row.name))).map(row => [`${row.type} ${row.name}`, normal(String(row.sql))]))
 
 // What a base has after these migrations: they are run in memory, so there is no list to keep up to date.
