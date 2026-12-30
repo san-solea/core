@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'vitest'
-import { checkCsp, runCspBuild } from '../csp.ts'
+import { checkCsp, googleAdsSources, runCspBuild } from '../csp.ts'
 import type { CspOptions } from '../csp.ts'
 
 const sha = (code: string) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`
@@ -88,4 +88,10 @@ test('CSP allows the hosts used by message forms and by the WhatsApp redirect on
   assert.match(read('index.html'), /form-action 'self' https:\/\/wa.me https:\/\/api.whatsapp.com https:\/\/web.whatsapp.com https:\/\/www.whatsapp.com https:\/\/t.me"/)
   assert.match(read('fr/index.html'), /form-action 'self'"/)
   assert.match(warnings.join(' '), /wa.me.example \(form-action\)/)
+})
+
+test('the Ads frame-src keeps the frames that the site allowed through default-src', () => {
+  const video = 'https://video.test'
+  assert.ok(googleAdsSources([], { 'default-src': [video] })['frame-src']!.includes(video))
+  assert.deepEqual(googleAdsSources([], { 'default-src': [video], 'frame-src': ['https://a.test'] })['frame-src'], ['https://www.googletagmanager.com'])
 })

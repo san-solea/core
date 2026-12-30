@@ -126,7 +126,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
   let schedule: Schedule | null = null
   const csp = options.csp === true ? {} : options.csp || undefined
   if (csp) checkCsp(csp)
-  const ads = csp && options.googleAdsDomains ? googleAdsSources(options.googleAdsDomains) : undefined
+  const ads = csp && options.googleAdsDomains ? googleAdsSources(options.googleAdsDomains, csp) : undefined
   return {
     name: 'sansolea',
     hooks: {

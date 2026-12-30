@@ -148,7 +148,7 @@ const ACK = 'I acknowledge that I have the necessary privacy disclosures and rig
 
 // `export const analytics… = { … }` in src/site.ts.
 const ANALYTICS = /export const analytics\b[^=]*=\s*\{((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^}"'`])*)\}/d
-const GA4_FIELD = /(?:^|,)\s*ga4:\s*(['"])([^'"]*)\1(?=\s*(?:,|$))/d
+const GA4_FIELD = /(?:^|,)\s*ga4:\s*(['"])([^'"]*)\1(?=\s*(?:as\s+const\s*)?(?:,|$))/d
 const withoutComments = (source: string) => source.replace(
   /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
   (token, string: string | undefined) => string ?? token.replace(/[^\r\n]/g, ' ')
@@ -161,8 +161,8 @@ export function readAnalytics (root: string) {
   const id = GA4_FIELD.exec(body)?.[2] ?? ''
   return {
     ga4: block === undefined ? null : /^G-[A-Z0-9]+$/.test(id) ? id : '',
-    leadContact: /(?:^|,)\s*leadContact:\s*true\s*(?:,|$)/.test(body),
-    consentMode: /(?:^|,)\s*consentMode:\s*['"](ads|analytics-and-ads)['"]\s*(?:,|$)/.exec(body)?.[1]
+    leadContact: /(?:^|,)\s*leadContact:\s*true\s*(?:as\s+const\s*)?(?:,|$)/.test(body),
+    consentMode: /(?:^|,)\s*consentMode:\s*['"](ads|analytics-and-ads)['"]\s*(?:as\s+const\s*)?(?:,|$)/.exec(body)?.[1]
   }
 }
 

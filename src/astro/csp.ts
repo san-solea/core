@@ -30,7 +30,7 @@ const GA4: CspOptions = {
   'img-src': ['https://*.google-analytics.com', 'https://*.googletagmanager.com'],
   'connect-src': ['https://*.google-analytics.com', 'https://*.googletagmanager.com', 'https://*.google.com']
 }
-export function googleAdsSources (domains: string[]): CspOptions {
+export function googleAdsSources (domains: string[], options: CspOptions = {}): CspOptions {
   const regional = domains.map(domain => {
     if (!/^google\.[a-z]{2}(?:\.[a-z]{2})?$/.test(domain)) {
       throw new Error(`sansolea: googleAdsDomains necesita dominios como google.es o google.co.uk (recibido: «${domain}»)`)
@@ -41,7 +41,8 @@ export function googleAdsSources (domains: string[]): CspOptions {
   return {
     'img-src': ads,
     'connect-src': [...ads, 'https://pagead2.googlesyndication.com'],
-    'frame-src': ['https://www.googletagmanager.com']
+    // A new `frame-src` would stop falling back to the site's own `default-src`.
+    'frame-src': ['https://www.googletagmanager.com', ...(options['frame-src'] ? [] : options['default-src'] ?? [])]
   }
 }
 // A browser ignores these in a `<meta>`.
