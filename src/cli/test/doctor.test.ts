@@ -75,6 +75,18 @@ describe('solea doctor', () => {
     assert.deepEqual(state(await doctor(readProject(root), network), 'Medios'), ['missing'])
   })
 
+  it('with dates, wants a frequent cron and a way to ask for the publication', async () => {
+    const { root, edit } = site('fechas')
+    const said = async () => (await doctor(readProject(root), network)).filter(check => check.name === 'Fechas').map(check => `${check.state} ${check.text}`).join('|')
+    assert.equal(await said(), '')
+    edit('astro.config.mjs', text => text.replace('sansolea({', "sansolea({ schedule: { collections: { blog: { publish: 'date' } } },"))
+    assert.match(await said(), /^missing no puede pedir.*\|missing el cron pasa cada 30 minutos/)
+    edit('cloudflare.config.ts', text => text.replace('*/30 ', '*/5 ').replace('ASSETS:', 'CMS_GITHUB_TOKEN: bindings.secret(),\n      ASSETS:'))
+    assert.match(await said(), /^ok el cron mira cada 5 min/)
+    edit('cloudflare.config.ts', text => text.replace('*/5 ', '0 '))
+    assert.match(await said(), /^missing sin cron/)
+  })
+
   it('asks GitLab for the published commit', async () => {
     const { root } = site('copia')
     for (const [tip, expected] of [[SHA, 'ok'], [AHEAD, 'ok'], [OLD, 'missing'], ['', 'unknown']] as const) {

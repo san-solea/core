@@ -130,6 +130,51 @@ export default [
 - Una imagen recién añadida llega como `blob:`: no mires su nombre ni su formato.
 - `solea deploy` ejecuta las mismas reglas sobre todo el contenido y las explica igual en el panel, porque el CMS no las pasa al editar en bloque, al volver a guardar todo ni al actualizar referencias. Para que las lea, `src/cms.ts` solo puede importar tipos o archivos con su extensión. No detienen la publicación: si la plantilla no soporta ese dato, exígelo también en `src/content.config.ts`.
 
+## Publicar y retirar por fecha
+
+Una entrada con fecha futura sale sola ese día, y otra se retira sola. Es opcional por sitio y por colección: **ofrécelo solo a quien lo pida**.
+
+1. En `astro.config.mjs`, qué fecha cuenta en cada colección (el mismo nombre en `src/content.config.ts` y en `config.yml`):
+
+```js
+sansolea({
+  schedule: {
+    collections: {
+      blog: { publish: 'date', retire: 'retire_on' },         // la fecha de la entrada la programa
+      servicios: { publish: 'publish_on', retire: 'retire_on' }, // páginas sin fecha: un campo solo para esto
+      agenda: { retire: 'retire_on', page: '/agenda/{id}/', redirect: '/agenda/' } // eventos: su fecha no los programa
+    }
+  }
+})
+```
+
+2. En `src/content.config.ts`, envuelve el cargador de esas colecciones: `loader: scheduled(glob({ … }))`, con `import { scheduled } from 'sansolea/astro/schedule'`. Si falta, la compilación se detiene. Solo vale con `glob()` y un archivo YAML, JSON o Markdown por entrada.
+3. En `config.yml`, los campos. El de la entrada, con hora si el cliente la quiere elegir:
+
+```yaml
+- { name: date, label: Fecha, widget: datetime, date_format: YYYY-MM-DD, time_format: 'HH:mm', format: 'YYYY-MM-DD HH:mm', hint: 'Hora de España. Si es futura, la entrada sale sola ese día.' }
+- { name: retire_on, label: Retirar el, widget: datetime, required: false, date_format: YYYY-MM-DD, time_format: 'HH:mm', format: 'YYYY-MM-DD HH:mm', hint: 'Opcional. Ese día deja de verse en la web; aquí se conserva.' }
+```
+
+4. En `cloudflare.config.ts`, el cron cada cinco minutos (`'*/5 * * * *'`, el mismo `triggers.scheduled` que ya hay, no otro) y con qué se pide la publicación: `CMS_TOKEN_URL` y `CMS_TOKEN_KEY`, o `CMS_GITHUB_TOKEN`, los de [entrar sin GitHub](#entrar-sin-github), aunque no uses `access`. Crea el secreto antes de publicar.
+5. Publica y comprueba con `solea doctor`.
+
+**Qué hace.** Lo que aún no toca y lo retirado no están en la colección al compilar: no salen en páginas, listados, sitemap, RSS, `llms.txt` ni buscador, siempre que salgan de `getCollection()`. En `pnpm dev` se ve todo. Una plantilla que use `reference()` o `getEntry()` debe admitir que la otra entrada no esté, y una portada con «lo último», que la lista venga vacía.
+
+**Las horas** son las de España, con su cambio de hora; otra zona, en `schedule.timeZone`. Sin hora, el día empieza a las 0:00, también en «Retirar el». Una fecha con zona (`Z`, `+02:00`) se respeta. En el cambio de marzo, las 2:30 pasan a ser las 3:30; en el de octubre, cuentan las primeras.
+
+**Al llegar la hora**, el cron del Worker pide a GitHub la misma publicación que el botón «Publicar cambios». Sale entre 2 y 10 minutos después. Como ese botón, publica **todo lo guardado**, también lo que alguien dejó con «Guardar» sin publicar. Y al revés: una fecha guardada sin publicar aún no cuenta. No usa horarios de GitHub Actions; cada fecha gasta una ejecución.
+
+**Si falla**, la web se queda como estaba y se vuelve a pedir a los 15 minutos, a la hora, a las 4 y a las 16 horas y luego una vez al día. Si la compilación falla, avisa el correo de siempre ([abajo](#si-un-cambio-no-se-publica)). Si GitHub no acepta la petición o no llega a publicarse, se escribe una vez a `publish.maintenance`.
+
+**Al retirar**, la dirección responde 404. Para llevarla a otra página, pon `page` con su dirección (`{id}` es el nombre del archivo) y `redirect`, o `redirectField` con el nombre de un campo para que cada entrada elija la suya (vacío: `redirect`). Es una redirección 302, porque la entrada vuelve si se le cambia la fecha. El archivo sigue en el repositorio y en el CMS. Los enlaces a una página retirada sin redirección pasan a estar rotos: el aviso sale en el panel.
+
+**En el panel**, al guardar y al abrir la entrada pone «Se publicará el…» o «Se retirará el…», y en los listados, cuántas tienen fecha. El CMS no deja retirar antes de publicar.
+
+No es un secreto: las imágenes subidas son públicas desde que se publica cualquier cambio, y el texto está en el repositorio.
+
+Por qué el cron del Worker: ya existe en cada web, no gasta otro de los 5 por cuenta del plan Free, usa el permiso que la web ya puede tener y, si falla, vuelve a intentarlo sin guardar nada. Una alarma de Durable Object sería exacta al segundo, pero la compilación tarda minutos, y añade una clase, su migración y programarla en cada despliegue. Un programador de la agencia haría depender a todas las webs de uno solo.
+
 ## Si un cambio no se publica
 
 Sveltia enseña en su barra si la web se está compilando, está actualizada o ha fallado; lo lee de las ejecuciones de GitHub y no hay que configurarlo. Encima, `/admin/` explica lo que hace falta explicar, con el nombre de la entrada y la etiqueta del campo que tiene en `config.yml`:

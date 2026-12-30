@@ -114,6 +114,17 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
   if (/\bpublish:\s*\{[^}]*\bmaintenance:/.test(forms)) add('Avisos de publicación', 'ok', 'van a mantenimiento')
   else add('Avisos de publicación', 'missing', 'falta publish.maintenance en src/forms.ts: los fallos llegarían al cliente')
 
+  // Dates: without a frequent cron or a way to ask for it, nothing comes out on time.
+  if (/\bschedule:\s*\{/.test(code(FILES.astro))) {
+    const token = (hasBinding(root, 'CMS_TOKEN_URL') && hasBinding(root, 'CMS_TOKEN_KEY')) || hasBinding(root, 'CMS_GITHUB_TOKEN')
+    const [, every, step] = /\bschedule:\s*['"`]\*(\/(\d+))? \* \* \* \*['"`]/.exec(cloudflareConfig) ?? [undefined, undefined, '0']
+    const minutes = every ? Number(step) : step === '0' ? 0 : 1
+    if (!token) add('Fechas', 'missing', 'no puede pedir la publicación a su hora: falta CMS_TOKEN_URL y CMS_TOKEN_KEY, o CMS_GITHUB_TOKEN, en cloudflare.config.ts')
+    if (!minutes) add('Fechas', 'missing', "sin cron, nada sale a su hora. En cloudflare.config.ts: triggers.scheduled({ schedule: '*/5 * * * *' })")
+    else if (minutes > 10) add('Fechas', 'missing', `el cron pasa cada ${minutes} minutos y puede salir tarde: pon '*/5 * * * *'`)
+    if (token && minutes && minutes <= 10) add('Fechas', 'ok', `el cron mira cada ${minutes} min si algo tiene que salir o retirarse`)
+  }
+
   // Media
   if (editing) {
     // The library Sveltia uses: the same settings anywhere else do nothing.
