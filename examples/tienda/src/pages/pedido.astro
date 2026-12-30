@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro'
+import Cart from '../components/Cart.astro'
+---
+<Base title="Tu pedido en la tienda de prueba Cordel" description="Carrito y resultado del pago de prueba. Aquí vuelve quien compra después de pasar por la página de Stripe." drawer={false}>
+  <div class="narrow">
+    <h1>Tu pedido</h1>
+    <Cart id="page" />
+  </div>
+</Base>

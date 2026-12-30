@@ -1,0 +1,43 @@
+---
+import Seo from 'sansolea/astro/Seo.astro'
+import Cart from '../components/Cart.astro'
+import '../styles/global.css'
+interface Props { title: string, description: string, drawer?: boolean }
+const { title, description, drawer = true } = Astro.props
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <Seo title={title} description={description} siteName="Cordel" locale="es_ES" noindex />
+  </head>
+  <body>
+    <a href="#contenido" class="skip">Saltar al contenido</a>
+    <p class="notice">Demostración de Soleá: no se vende nada. Paga con la tarjeta 4242&nbsp;4242&nbsp;4242&nbsp;4242.</p>
+    <header>
+      <a href="/" class="brand">Cordel</a>
+      <a href="/pedido/" class="cart-link" data-shop-open={drawer ? '' : undefined}>Carrito <span class="count" data-shop-text="count">0</span></a>
+    </header>
+    <main id="contenido"><slot /></main>
+    <footer>
+      <p>Tienda inventada para probar el motor.</p>
+      <a href="/condiciones/">Condiciones de compra</a>
+    </footer>
+    {drawer && (
+      <dialog data-shop-cart aria-labelledby="cart-title" closedby="any">
+        <div class="drawer-head">
+          <h2 id="cart-title">Carrito</h2>
+          <button type="button" class="link" data-shop-close>Cerrar</button>
+        </div>
+        <Cart id="drawer" />
+      </dialog>
+    )}
+    <script>
+      import { storefront } from 'virtual:sansolea/shop'
+      import { initCart } from 'sansolea/shop/client'
+      initCart(storefront)
+    </script>
+  </body>
+</html>

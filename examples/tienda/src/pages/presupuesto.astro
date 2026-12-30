@@ -1,0 +1,18 @@
+---
+import Form from 'sansolea/astro/Form.astro'
+import Base from '../layouts/Base.astro'
+---
+<Base title="Pedir presupuesto en la tienda de prueba Cordel" description="Lo que va a medida o pesa demasiado se pide aquí con el carrito tal como está. La respuesta llega por correo con un enlace para pagar.">
+  <div class="narrow prose">
+    <h1>Pide tu presupuesto</h1>
+    <div data-shop-if="empty" class="empty">
+      <p>Primero añade al carrito lo que quieres.</p>
+      <a href="/#productos">Ver los productos</a>
+    </div>
+    <div data-shop-if="filled" hidden class="prose">
+      <ul data-shop-lines class="asked"><template><li><span data-line="quantity"></span> × <span data-line="name"></span></li></template></ul>
+      <p><a href="/pedido/" data-shop-open>Cambiar el carrito</a></p>
+      <div data-shop-request="Carrito"><Form id="presupuesto">Pedir presupuesto</Form></div>
+    </div>
+  </div>
+</Base>

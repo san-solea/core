@@ -1,0 +1,22 @@
+# Sveltia CMS (/admin/). En esta demo el CMS no puede guardar: le falta el permiso en el repositorio.
+# Los pedidos se ven en /admin/orders/.
+backend:
+  name: github
+  repo: san-solea/core
+  branch: main
+media_folder: examples/tienda/public/uploads
+public_folder: /uploads
+collections:
+  - name: products
+    label: Productos
+    label_singular: Producto
+    folder: examples/tienda/src/content/products
+    extension: md
+    format: yaml-frontmatter
+    fields:
+      - { name: name, label: Nombre, widget: string }
+      - { name: sku, label: Referencia, widget: string }
+      - { name: price, label: Precio, widget: number, value_type: float, required: false }
+      - { name: weightGrams, label: Peso en gramos, widget: number, value_type: int, required: false }
+      - { name: stock, label: Existencias iniciales, widget: number, value_type: int, required: false }
+      - { name: body, label: Descripción, widget: markdown }

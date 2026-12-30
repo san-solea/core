@@ -1,0 +1,1236 @@
+{
+ "logo": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 40\"><rect width=\"120\" height=\"40\" fill=\"#0a6\"/><g transform=\"translate(20 20) rotate(15)\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"><circle r=\"12\"/><path d=\"M-8 0a8 8 0 0116 0q4 6 10 2t8-4l3-3h4v6z\"/></g><polygon points=\"70,8 110,8 90,32\" fill=\"rgb(255, 200, 0)\"/></svg>",
+ "address": "https://tienda.example",
+ "sold": 1798452000,
+ "later": 1798884000,
+ "config": {
+  "language": "es",
+  "timezone": "Europe/Madrid",
+  "seller": {
+   "name": "Titular Ficticia",
+   "taxId": "00000000T",
+   "address": [
+    "Calle Inventada 4",
+    "30000 Ciudad (Provincia)"
+   ],
+   "email": "tienda@example.test"
+  },
+  "series": {
+   "prefix": "WEB",
+   "creditPrefix": "RWEB",
+   "fullPrefix": "FWEB",
+   "fullCreditPrefix": "RFWEB",
+   "year": true,
+   "digits": 4,
+   "start": 1
+  },
+  "itemLabel": "Venta ({code}) {name}",
+  "exemptNote": "Operación exenta (texto inventado de la gestoría).",
+  "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+  "simplified": true
+ },
+ "buyer": {
+  "name": "Empresa Inventada, S. L.",
+  "address": [
+   "Calle Nueva 3",
+   "28002 Madrid"
+  ],
+  "taxId": "B12345674"
+ },
+ "orders": {
+  "plain": {
+   "id": "plain",
+   "snapshot_json": "{\"orderId\":\"plain\",\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":5749,\"items\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"code\":\"C0\",\"name\":\"Ovillo «grande»\",\"quantity\":3,\"unitAmountMinor\":1250,\"lineTotalMinor\":3750,\"weightGrams\":100},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"code\":\"C1\",\"name\":\"Cabo de 10 €\",\"quantity\":1,\"unitAmountMinor\":1999,\"lineTotalMinor\":1999,\"weightGrams\":100}],\"totals\":{\"schemaVersion\":2,\"policyVersion\":\"x\",\"destination\":{\"country\":\"ES\",\"excludedPostalPrefixes\":[]},\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":5749,\"merchandiseNetMinor\":4751,\"merchandiseTaxMinor\":998,\"merchandiseTotalMinor\":5749,\"shippingBaseMinor\":600,\"shippingNetMinor\":496,\"shippingTaxMinor\":104,\"shippingTax\":{\"mode\":\"inclusive\",\"rateBps\":2100},\"shippingTotalMinor\":600,\"taxMinor\":1102,\"addedTaxMinor\":0,\"netMinor\":5247,\"totalMinor\":6349,\"lines\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"quantity\":3,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":3099,\"taxMinor\":651,\"totalMinor\":3750},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"quantity\":1,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":1652,\"taxMinor\":347,\"totalMinor\":1999}]},\"totalMinor\":6349}",
+   "amount_total_minor": 6349,
+   "payment_status": "paid",
+   "buyer_name": "Persona Ficticia",
+   "buyer_email": "compra@example.test",
+   "recipient_name": "Persona Ficticia",
+   "buyer_business_name": null,
+   "buyer_tax_id": null,
+   "address_line1": "Calle Falsa 1",
+   "address_line2": "2.º B",
+   "locality": "Ciudad",
+   "administrative_area": "M",
+   "postal_code": "28001",
+   "country_code": "ES"
+  },
+  "company": {
+   "id": "company",
+   "snapshot_json": "{\"orderId\":\"company\",\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":5749,\"items\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"code\":\"C0\",\"name\":\"Ovillo\",\"quantity\":3,\"unitAmountMinor\":1250,\"lineTotalMinor\":3750,\"weightGrams\":100},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"code\":\"C1\",\"name\":\"Cabo\",\"quantity\":1,\"unitAmountMinor\":1999,\"lineTotalMinor\":1999,\"weightGrams\":100}],\"totals\":{\"schemaVersion\":2,\"policyVersion\":\"x\",\"destination\":{\"country\":\"ES\",\"excludedPostalPrefixes\":[]},\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":5749,\"merchandiseNetMinor\":4751,\"merchandiseTaxMinor\":998,\"merchandiseTotalMinor\":5749,\"shippingBaseMinor\":600,\"shippingNetMinor\":496,\"shippingTaxMinor\":104,\"shippingTax\":{\"mode\":\"inclusive\",\"rateBps\":2100},\"shippingTotalMinor\":600,\"taxMinor\":1102,\"addedTaxMinor\":0,\"netMinor\":5247,\"totalMinor\":6349,\"lines\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"quantity\":3,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":3099,\"taxMinor\":651,\"totalMinor\":3750},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"quantity\":1,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":1652,\"taxMinor\":347,\"totalMinor\":1999}]},\"totalMinor\":6349}",
+   "amount_total_minor": 6349,
+   "payment_status": "paid",
+   "buyer_name": "Persona Ficticia",
+   "buyer_email": "compra@example.test",
+   "recipient_name": "Persona Ficticia",
+   "buyer_business_name": "Empresa Inventada, S. L.",
+   "buyer_tax_id": "B12345674",
+   "address_line1": "Calle Falsa 1",
+   "address_line2": "2.º B",
+   "locality": "Ciudad",
+   "administrative_area": "M",
+   "postal_code": "28001",
+   "country_code": "ES"
+  },
+  "exempt": {
+   "id": "exempt",
+   "snapshot_json": "{\"orderId\":\"exempt\",\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":2066,\"items\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"code\":\"C0\",\"name\":\"Ovillo\",\"quantity\":2,\"unitAmountMinor\":1033,\"lineTotalMinor\":2066,\"weightGrams\":100}],\"totals\":{\"schemaVersion\":2,\"policyVersion\":\"x\",\"destination\":{\"country\":\"ES\",\"excludedPostalPrefixes\":[]},\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":2066,\"merchandiseNetMinor\":2066,\"merchandiseTaxMinor\":0,\"merchandiseTotalMinor\":2066,\"shippingBaseMinor\":1300,\"shippingNetMinor\":1300,\"shippingTaxMinor\":0,\"shippingTax\":{\"mode\":\"exempt\",\"rateBps\":0},\"shippingTotalMinor\":1300,\"taxMinor\":0,\"addedTaxMinor\":0,\"netMinor\":3366,\"totalMinor\":3366,\"lines\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"quantity\":2,\"taxMode\":\"exempt\",\"taxRateBps\":0,\"netMinor\":2066,\"taxMinor\":0,\"totalMinor\":2066}]},\"totalMinor\":3366}",
+   "amount_total_minor": 3366,
+   "payment_status": "paid",
+   "buyer_name": "Persona Ficticia",
+   "buyer_email": "compra@example.test",
+   "recipient_name": "Persona Ficticia",
+   "buyer_business_name": null,
+   "buyer_tax_id": null,
+   "address_line1": "Calle Falsa 1",
+   "address_line2": "2.º B",
+   "locality": "Ciudad",
+   "administrative_area": "M",
+   "postal_code": "28001",
+   "country_code": "ES"
+  },
+  "exclusive": {
+   "id": "exclusive",
+   "snapshot_json": "{\"orderId\":\"exclusive\",\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":3099,\"items\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"code\":\"C0\",\"name\":\"Ovillo\",\"quantity\":3,\"unitAmountMinor\":1033,\"lineTotalMinor\":3099,\"weightGrams\":100}],\"totals\":{\"schemaVersion\":2,\"policyVersion\":\"x\",\"destination\":{\"country\":\"ES\",\"excludedPostalPrefixes\":[]},\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":3099,\"merchandiseNetMinor\":3099,\"merchandiseTaxMinor\":651,\"merchandiseTotalMinor\":3750,\"shippingBaseMinor\":600,\"shippingNetMinor\":600,\"shippingTaxMinor\":126,\"shippingTax\":{\"mode\":\"exclusive\",\"rateBps\":2100},\"shippingTotalMinor\":726,\"taxMinor\":777,\"addedTaxMinor\":777,\"netMinor\":3699,\"totalMinor\":4476,\"lines\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"quantity\":3,\"taxMode\":\"exclusive\",\"taxRateBps\":2100,\"netMinor\":3099,\"taxMinor\":651,\"totalMinor\":3750}]},\"totalMinor\":4476}",
+   "amount_total_minor": 4476,
+   "payment_status": "paid",
+   "buyer_name": "Persona Ficticia",
+   "buyer_email": "compra@example.test",
+   "recipient_name": "Persona Ficticia",
+   "buyer_business_name": "Empresa Inventada, S. L.",
+   "buyer_tax_id": "B12345674",
+   "address_line1": "Calle Falsa 1",
+   "address_line2": "2.º B",
+   "locality": "Ciudad",
+   "administrative_area": "M",
+   "postal_code": "28001",
+   "country_code": "ES"
+  },
+  "mixed": {
+   "id": "mixed",
+   "snapshot_json": "{\"orderId\":\"mixed\",\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":5745,\"items\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"code\":\"C0\",\"name\":\"Ovillo\",\"quantity\":3,\"unitAmountMinor\":1250,\"lineTotalMinor\":3750,\"weightGrams\":100},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"code\":\"C1\",\"name\":\"Libro de nudos\",\"quantity\":1,\"unitAmountMinor\":1995,\"lineTotalMinor\":1995,\"weightGrams\":100}],\"totals\":{\"schemaVersion\":2,\"policyVersion\":\"x\",\"destination\":{\"country\":\"ES\",\"excludedPostalPrefixes\":[]},\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":5745,\"merchandiseNetMinor\":5017,\"merchandiseTaxMinor\":728,\"merchandiseTotalMinor\":5745,\"shippingBaseMinor\":600,\"shippingNetMinor\":496,\"shippingTaxMinor\":104,\"shippingTax\":{\"mode\":\"inclusive\",\"rateBps\":2100},\"shippingTotalMinor\":600,\"taxMinor\":832,\"addedTaxMinor\":0,\"netMinor\":5513,\"totalMinor\":6345,\"lines\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"quantity\":3,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":3099,\"taxMinor\":651,\"totalMinor\":3750},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"quantity\":1,\"taxMode\":\"inclusive\",\"taxRateBps\":400,\"netMinor\":1918,\"taxMinor\":77,\"totalMinor\":1995}]},\"totalMinor\":6345}",
+   "amount_total_minor": 6345,
+   "payment_status": "paid",
+   "buyer_name": "Persona Ficticia",
+   "buyer_email": "compra@example.test",
+   "recipient_name": "Persona Ficticia",
+   "buyer_business_name": null,
+   "buyer_tax_id": null,
+   "address_line1": "Calle Falsa 1",
+   "address_line2": "2.º B",
+   "locality": "Ciudad",
+   "administrative_area": "M",
+   "postal_code": "28001",
+   "country_code": "ES"
+  },
+  "long": {
+   "id": "long",
+   "snapshot_json": "{\"orderId\":\"long\",\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":2500450,\"items\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"code\":\"C0\",\"name\":\"Red número 0 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25000,\"lineTotalMinor\":250000,\"weightGrams\":100},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"code\":\"C1\",\"name\":\"Red número 1 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25001,\"lineTotalMinor\":250010,\"weightGrams\":100},{\"productId\":\"22222222-1111-4111-8111-111111111111\",\"sku\":\"SKU-2\",\"code\":\"C2\",\"name\":\"Red número 2 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25002,\"lineTotalMinor\":250020,\"weightGrams\":100},{\"productId\":\"33333333-1111-4111-8111-111111111111\",\"sku\":\"SKU-3\",\"code\":\"C3\",\"name\":\"Red número 3 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25003,\"lineTotalMinor\":250030,\"weightGrams\":100},{\"productId\":\"44444444-1111-4111-8111-111111111111\",\"sku\":\"SKU-4\",\"code\":\"C4\",\"name\":\"Red número 4 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25004,\"lineTotalMinor\":250040,\"weightGrams\":100},{\"productId\":\"55555555-1111-4111-8111-111111111111\",\"sku\":\"SKU-5\",\"code\":\"C5\",\"name\":\"Red número 5 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25005,\"lineTotalMinor\":250050,\"weightGrams\":100},{\"productId\":\"66666666-1111-4111-8111-111111111111\",\"sku\":\"SKU-6\",\"code\":\"C6\",\"name\":\"Red número 6 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25006,\"lineTotalMinor\":250060,\"weightGrams\":100},{\"productId\":\"77777777-1111-4111-8111-111111111111\",\"sku\":\"SKU-7\",\"code\":\"C7\",\"name\":\"Red número 7 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25007,\"lineTotalMinor\":250070,\"weightGrams\":100},{\"productId\":\"88888888-1111-4111-8111-111111111111\",\"sku\":\"SKU-8\",\"code\":\"C8\",\"name\":\"Red número 8 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25008,\"lineTotalMinor\":250080,\"weightGrams\":100},{\"productId\":\"99999999-1111-4111-8111-111111111111\",\"sku\":\"SKU-9\",\"code\":\"C9\",\"name\":\"Red número 9 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya\",\"quantity\":10,\"unitAmountMinor\":25009,\"lineTotalMinor\":250090,\"weightGrams\":100}],\"totals\":{\"schemaVersion\":2,\"policyVersion\":\"x\",\"destination\":{\"country\":\"ES\",\"excludedPostalPrefixes\":[]},\"currency\":\"eur\",\"minorUnit\":2,\"subtotalMinor\":2500450,\"merchandiseNetMinor\":2066488,\"merchandiseTaxMinor\":433962,\"merchandiseTotalMinor\":2500450,\"shippingBaseMinor\":600,\"shippingNetMinor\":496,\"shippingTaxMinor\":104,\"shippingTax\":{\"mode\":\"inclusive\",\"rateBps\":2100},\"shippingTotalMinor\":600,\"taxMinor\":434066,\"addedTaxMinor\":0,\"netMinor\":2066984,\"totalMinor\":2501050,\"lines\":[{\"productId\":\"00000000-1111-4111-8111-111111111111\",\"sku\":\"SKU-0\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206612,\"taxMinor\":43388,\"totalMinor\":250000},{\"productId\":\"11111111-1111-4111-8111-111111111111\",\"sku\":\"SKU-1\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206620,\"taxMinor\":43390,\"totalMinor\":250010},{\"productId\":\"22222222-1111-4111-8111-111111111111\",\"sku\":\"SKU-2\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206628,\"taxMinor\":43392,\"totalMinor\":250020},{\"productId\":\"33333333-1111-4111-8111-111111111111\",\"sku\":\"SKU-3\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206636,\"taxMinor\":43394,\"totalMinor\":250030},{\"productId\":\"44444444-1111-4111-8111-111111111111\",\"sku\":\"SKU-4\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206645,\"taxMinor\":43395,\"totalMinor\":250040},{\"productId\":\"55555555-1111-4111-8111-111111111111\",\"sku\":\"SKU-5\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206653,\"taxMinor\":43397,\"totalMinor\":250050},{\"productId\":\"66666666-1111-4111-8111-111111111111\",\"sku\":\"SKU-6\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206661,\"taxMinor\":43399,\"totalMinor\":250060},{\"productId\":\"77777777-1111-4111-8111-111111111111\",\"sku\":\"SKU-7\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206669,\"taxMinor\":43401,\"totalMinor\":250070},{\"productId\":\"88888888-1111-4111-8111-111111111111\",\"sku\":\"SKU-8\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206678,\"taxMinor\":43402,\"totalMinor\":250080},{\"productId\":\"99999999-1111-4111-8111-111111111111\",\"sku\":\"SKU-9\",\"quantity\":10,\"taxMode\":\"inclusive\",\"taxRateBps\":2100,\"netMinor\":206686,\"taxMinor\":43404,\"totalMinor\":250090}]},\"totalMinor\":2501050}",
+   "amount_total_minor": 2501050,
+   "payment_status": "paid",
+   "buyer_name": "Persona Ficticia",
+   "buyer_email": "compra@example.test",
+   "recipient_name": "Persona Ficticia",
+   "buyer_business_name": "Empresa Inventada, S. L.",
+   "buyer_tax_id": "B12345674",
+   "address_line1": "Calle Falsa 1",
+   "address_line2": "2.º B",
+   "locality": "Ciudad",
+   "administrative_area": "M",
+   "postal_code": "28001",
+   "country_code": "ES"
+  }
+ },
+ "documents": {
+  "plain": {
+   "id": 7,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "WEB-2026",
+   "number": 7,
+   "issued_at": 1798452000,
+   "total_minor": 6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Persona Ficticia",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ]
+    },
+    "simplified": true,
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo «grande»",
+      "quantity": 3,
+      "unitMinor": 1250,
+      "totalMinor": 3750,
+      "netMinor": 3099,
+      "taxMinor": 651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo de 10 €",
+      "quantity": 1,
+      "unitMinor": 1999,
+      "totalMinor": 1999,
+      "netMinor": 1652,
+      "taxMinor": 347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 496,
+     "taxMinor": 104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": 5247,
+      "taxMinor": 1102
+     }
+    ],
+    "totalMinor": 6349,
+    "pricesIncludeTax": true,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen."
+   },
+   "sha256": "6d58503bb29c531b3588d26c4ed94149f32237f481a34f7759ea5adf369a9752",
+   "plain": "dfbe06532633eeda513a8f0a4c4896ebedf5daae8dc7d45fe84f9329ff1c9c66"
+  },
+  "company": {
+   "id": 7,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "FWEB-2026",
+   "number": 7,
+   "issued_at": 1798452000,
+   "total_minor": 6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo",
+      "quantity": 3,
+      "unitMinor": 1250,
+      "totalMinor": 3750,
+      "netMinor": 3099,
+      "taxMinor": 651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo",
+      "quantity": 1,
+      "unitMinor": 1999,
+      "totalMinor": 1999,
+      "netMinor": 1652,
+      "taxMinor": 347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 496,
+     "taxMinor": 104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": 5247,
+      "taxMinor": 1102
+     }
+    ],
+    "totalMinor": 6349,
+    "pricesIncludeTax": false,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true
+   },
+   "sha256": "6da571d534c1ca2eaad77e6521564b5b0220457dddf06838c2f7732811144d6f",
+   "plain": "71ac4e6ef8de3f0537290630a63b5ee4cc3f053a1b81699c6a166e21d3890c78"
+  },
+  "exempt": {
+   "id": 7,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "WEB-2026",
+   "number": 7,
+   "issued_at": 1798452000,
+   "total_minor": 3366,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Persona Ficticia",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ]
+    },
+    "simplified": true,
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo",
+      "quantity": 2,
+      "unitMinor": 1033,
+      "totalMinor": 2066,
+      "netMinor": 2066,
+      "taxMinor": 0,
+      "taxMode": "exempt",
+      "taxRateBps": 0
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 1300,
+     "netMinor": 1300,
+     "taxMinor": 0,
+     "taxMode": "exempt",
+     "taxRateBps": 0
+    },
+    "taxes": [
+     {
+      "mode": "exempt",
+      "rateBps": 0,
+      "baseMinor": 3366,
+      "taxMinor": 0
+     }
+    ],
+    "totalMinor": 3366,
+    "pricesIncludeTax": null,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": "Operación exenta (texto inventado de la gestoría).",
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen."
+   },
+   "sha256": "15a45c636094478c2128e7fa546938d81720a0c20f1157e96f47ffc2f0a25d98",
+   "plain": "7a9d9e47e15b3963bcaeb5abcbdb13269fc1d1b74aec0f7e202dcc54607b7999"
+  },
+  "exclusive": {
+   "id": 7,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "FWEB-2026",
+   "number": 7,
+   "issued_at": 1798452000,
+   "total_minor": 4476,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo",
+      "quantity": 3,
+      "unitMinor": 1033,
+      "totalMinor": 3099,
+      "netMinor": 3099,
+      "taxMinor": 651,
+      "taxMode": "exclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 600,
+     "taxMinor": 126,
+     "taxMode": "exclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "exclusive",
+      "rateBps": 2100,
+      "baseMinor": 3699,
+      "taxMinor": 777
+     }
+    ],
+    "totalMinor": 4476,
+    "pricesIncludeTax": false,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true
+   },
+   "sha256": "b47a211d01f04c421a419376952483e77e90c04fbb480891eacf70fce217c7dd",
+   "plain": "db18a45cfad330dd9b1f46a9d5615b8deb3c6b5f4811d9fead89b06189c18eb2"
+  },
+  "mixed": {
+   "id": 7,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "WEB-2026",
+   "number": 7,
+   "issued_at": 1798452000,
+   "total_minor": 6345,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Persona Ficticia",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ]
+    },
+    "simplified": true,
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo",
+      "quantity": 3,
+      "unitMinor": 1250,
+      "totalMinor": 3750,
+      "netMinor": 3099,
+      "taxMinor": 651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Libro de nudos",
+      "quantity": 1,
+      "unitMinor": 1995,
+      "totalMinor": 1995,
+      "netMinor": 1918,
+      "taxMinor": 77,
+      "taxMode": "inclusive",
+      "taxRateBps": 400
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 496,
+     "taxMinor": 104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": 3595,
+      "taxMinor": 755
+     },
+     {
+      "mode": "inclusive",
+      "rateBps": 400,
+      "baseMinor": 1918,
+      "taxMinor": 77
+     }
+    ],
+    "totalMinor": 6345,
+    "pricesIncludeTax": true,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen."
+   },
+   "sha256": "9c673ce08bab6eed1dc18103d7c7caf8a8e5a5853f958fb9c4d3197a9b67fc4d",
+   "plain": "64d30c10d65c28a3973c496035e759adfc5e5e6e0deda573104dd1d92e0be2b3"
+  },
+  "long": {
+   "id": 7,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "FWEB-2026",
+   "number": 7,
+   "issued_at": 1798452000,
+   "total_minor": 2501050,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Red número 0 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25000,
+      "totalMinor": 250000,
+      "netMinor": 206612,
+      "taxMinor": 43388,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Red número 1 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25001,
+      "totalMinor": 250010,
+      "netMinor": 206620,
+      "taxMinor": 43390,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C2) Red número 2 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25002,
+      "totalMinor": 250020,
+      "netMinor": 206628,
+      "taxMinor": 43392,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C3) Red número 3 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25003,
+      "totalMinor": 250030,
+      "netMinor": 206636,
+      "taxMinor": 43394,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C4) Red número 4 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25004,
+      "totalMinor": 250040,
+      "netMinor": 206645,
+      "taxMinor": 43395,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C5) Red número 5 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25005,
+      "totalMinor": 250050,
+      "netMinor": 206653,
+      "taxMinor": 43397,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C6) Red número 6 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25006,
+      "totalMinor": 250060,
+      "netMinor": 206661,
+      "taxMinor": 43399,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C7) Red número 7 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25007,
+      "totalMinor": 250070,
+      "netMinor": 206669,
+      "taxMinor": 43401,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C8) Red número 8 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25008,
+      "totalMinor": 250080,
+      "netMinor": 206678,
+      "taxMinor": 43402,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C9) Red número 9 con un nombre muy largo, de los que ocupan varias líneas en la columna del concepto y obligan a pasar de página cuando hay muchos seguidos, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, como en este caso, y ya",
+      "quantity": 10,
+      "unitMinor": 25009,
+      "totalMinor": 250090,
+      "netMinor": 206686,
+      "taxMinor": 43404,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 496,
+     "taxMinor": 104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": 2066984,
+      "taxMinor": 434066
+     }
+    ],
+    "totalMinor": 2501050,
+    "pricesIncludeTax": false,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true
+   },
+   "sha256": "b7073a422b4edbe97c4e2439e77cdc16da1a12d90157cf291aeed3032b84b1fa",
+   "plain": "0f7f281bf85d99bbe0bfa64cbbcc30a259a8a4262a2ba72f6d023081601ecead"
+  },
+  "creditPlain": {
+   "id": 1,
+   "kind": "credit_note",
+   "order_id": "x",
+   "reference": "order",
+   "series": "RWEB-2027",
+   "number": 1,
+   "issued_at": 1798884000,
+   "total_minor": -6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2027-01-02",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Persona Ficticia",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ]
+    },
+    "simplified": true,
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo «grande»",
+      "quantity": 3,
+      "unitMinor": -1250,
+      "totalMinor": -3750,
+      "netMinor": -3099,
+      "taxMinor": -651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo de 10 €",
+      "quantity": 1,
+      "unitMinor": -1999,
+      "totalMinor": -1999,
+      "netMinor": -1652,
+      "taxMinor": -347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": -600,
+     "netMinor": -496,
+     "taxMinor": -104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": -5247,
+      "taxMinor": -1102
+     }
+    ],
+    "totalMinor": -6349,
+    "pricesIncludeTax": true,
+    "paymentText": null,
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "rectifies": {
+     "number": "WEB-2026-0007",
+     "date": "2026-12-28"
+    }
+   },
+   "sha256": "aca6789dd5a07f6723fe5918ed81adec2c859a19d5e4e7500238e1ca9819e21b",
+   "plain": "409e7ebf7d97d223ed440e985725f85ce1740352a0e17f02b5e2a794a221f914"
+  },
+  "creditCompany": {
+   "id": 2,
+   "kind": "credit_note",
+   "order_id": "x",
+   "reference": "order",
+   "series": "RFWEB-2026",
+   "number": 2,
+   "issued_at": 1798452000,
+   "total_minor": -6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo",
+      "quantity": 3,
+      "unitMinor": -1250,
+      "totalMinor": -3750,
+      "netMinor": -3099,
+      "taxMinor": -651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo",
+      "quantity": 1,
+      "unitMinor": -1999,
+      "totalMinor": -1999,
+      "netMinor": -1652,
+      "taxMinor": -347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": -600,
+     "netMinor": -496,
+     "taxMinor": -104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": -5247,
+      "taxMinor": -1102
+     }
+    ],
+    "totalMinor": -6349,
+    "pricesIncludeTax": false,
+    "paymentText": null,
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true,
+    "rectifies": {
+     "number": "FWEB-2026-0007",
+     "date": "2026-12-28"
+    }
+   },
+   "sha256": "973581dfd319aba8c69f65d577a32e78d55a55f7dc71880e56f15d1a6c6810f0",
+   "plain": "57dde6550597e9d8cc365ac542919e2bc7cd9e2ee4b31416c53dd269cd3190e1"
+  },
+  "amountMixed": {
+   "id": 3,
+   "kind": "credit_note",
+   "order_id": "x",
+   "reference": "order",
+   "series": "RWEB-2026",
+   "number": 3,
+   "issued_at": 1798452000,
+   "total_minor": -1001,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2026-12-28",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Persona Ficticia",
+     "address": [
+      "Calle Falsa 1",
+      "2.º B",
+      "28001 Ciudad",
+      "Madrid",
+      "España"
+     ]
+    },
+    "simplified": true,
+    "lines": [
+     {
+      "description": "Devolución parcial del pedido (IVA 21 %)",
+      "quantity": null,
+      "unitMinor": null,
+      "totalMinor": -686,
+      "netMinor": -567,
+      "taxMinor": -119,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Devolución parcial del pedido (IVA 4 %)",
+      "quantity": null,
+      "unitMinor": null,
+      "totalMinor": -315,
+      "netMinor": -303,
+      "taxMinor": -12,
+      "taxMode": "inclusive",
+      "taxRateBps": 400
+     }
+    ],
+    "shipping": null,
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": -567,
+      "taxMinor": -119
+     },
+     {
+      "mode": "inclusive",
+      "rateBps": 400,
+      "baseMinor": -303,
+      "taxMinor": -12
+     }
+    ],
+    "totalMinor": -1001,
+    "pricesIncludeTax": true,
+    "paymentText": null,
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "rectifies": {
+     "number": "WEB-2026-0007",
+     "date": "2026-12-28"
+    }
+   },
+   "sha256": "58e260a2e9421e286a547a4ea39707156e501e27d879a65e83a26cd557be32f1",
+   "plain": "fcf38d8718c171406814325f3aa090236eb1187333bb6742a59e1e027383e706"
+  },
+  "replacement": {
+   "id": 1,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "FWEB-2027",
+   "number": 1,
+   "issued_at": 1798884000,
+   "total_minor": 6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2027-01-02",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Nueva 3",
+      "28002 Madrid"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo «grande»",
+      "quantity": 3,
+      "unitMinor": 1250,
+      "totalMinor": 3750,
+      "netMinor": 3099,
+      "taxMinor": 651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo de 10 €",
+      "quantity": 1,
+      "unitMinor": 1999,
+      "totalMinor": 1999,
+      "netMinor": 1652,
+      "taxMinor": 347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 496,
+     "taxMinor": 104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": 5247,
+      "taxMinor": 1102
+     }
+    ],
+    "totalMinor": 6349,
+    "pricesIncludeTax": false,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true,
+    "operationDate": "2026-12-28",
+    "replaces": {
+     "number": "WEB-2026-0007",
+     "date": "2026-12-28"
+    }
+   },
+   "sha256": "92933d35ca8de4a9c8e2be8378c4a7d8d72af8cba2fdf90ba808ff6c2126f52b",
+   "plain": "e630a37e73f51daca3a49de1b46012ed6cabb00a4e6f25ebf6d955015350a1b3"
+  },
+  "replacementCredit": {
+   "id": 2,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "FWEB-2027",
+   "number": 2,
+   "issued_at": 1798884000,
+   "total_minor": -6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2027-01-02",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Nueva 3",
+      "28002 Madrid"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo «grande»",
+      "quantity": 3,
+      "unitMinor": -1250,
+      "totalMinor": -3750,
+      "netMinor": -3099,
+      "taxMinor": -651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo de 10 €",
+      "quantity": 1,
+      "unitMinor": -1999,
+      "totalMinor": -1999,
+      "netMinor": -1652,
+      "taxMinor": -347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": -600,
+     "netMinor": -496,
+     "taxMinor": -104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": -5247,
+      "taxMinor": -1102
+     }
+    ],
+    "totalMinor": -6349,
+    "pricesIncludeTax": false,
+    "paymentText": null,
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true,
+    "replaces": {
+     "number": "RWEB-2027-0001",
+     "date": "2027-01-02",
+     "credit": true
+    },
+    "refundOf": {
+     "number": "FWEB-2027-0001",
+     "date": "2027-01-02"
+    }
+   },
+   "sha256": "c875c0f9ff5accf0a97c6c0505f1c14993db58d6a6bd4b081afb6863405fba5f",
+   "plain": "e60d094e03dbdda5f85a72e6bfa60426b60126af5a49dd675287b3d616ae2fb4"
+  },
+  "draft": {
+   "id": 1,
+   "kind": "invoice",
+   "order_id": "x",
+   "reference": "order",
+   "series": "FWEB-2027",
+   "number": null,
+   "issued_at": 1798884000,
+   "total_minor": 6349,
+   "data": {
+    "version": 1,
+    "language": "es",
+    "numberDigits": 4,
+    "date": "2027-01-02",
+    "currency": "eur",
+    "minorUnit": 2,
+    "seller": {
+     "name": "Titular Ficticia",
+     "taxId": "00000000T",
+     "address": [
+      "Calle Inventada 4",
+      "30000 Ciudad (Provincia)"
+     ],
+     "email": "tienda@example.test"
+    },
+    "customer": {
+     "name": "Empresa Inventada, S. L.",
+     "address": [
+      "Calle Nueva 3",
+      "28002 Madrid"
+     ],
+     "taxId": "B12345674"
+    },
+    "lines": [
+     {
+      "description": "Venta (C0) Ovillo «grande»",
+      "quantity": 3,
+      "unitMinor": 1250,
+      "totalMinor": 3750,
+      "netMinor": 3099,
+      "taxMinor": 651,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     },
+     {
+      "description": "Venta (C1) Cabo de 10 €",
+      "quantity": 1,
+      "unitMinor": 1999,
+      "totalMinor": 1999,
+      "netMinor": 1652,
+      "taxMinor": 347,
+      "taxMode": "inclusive",
+      "taxRateBps": 2100
+     }
+    ],
+    "shipping": {
+     "description": "Envío",
+     "totalMinor": 600,
+     "netMinor": 496,
+     "taxMinor": 104,
+     "taxMode": "inclusive",
+     "taxRateBps": 2100
+    },
+    "taxes": [
+     {
+      "mode": "inclusive",
+      "rateBps": 2100,
+      "baseMinor": 5247,
+      "taxMinor": 1102
+     }
+    ],
+    "totalMinor": 6349,
+    "pricesIncludeTax": false,
+    "paymentText": "Pagado con tarjeta",
+    "exemptNote": null,
+    "footer": "Texto al pie, también inventado, que es bastante largo para ocupar más de una línea del documento y comprobar que se parte por donde debe sin salirse del margen.",
+    "netPrices": true,
+    "operationDate": "2026-12-28",
+    "replaces": {
+     "number": "WEB-2026-0007",
+     "date": "2026-12-28"
+    }
+   },
+   "sha256": "fff898b07f8ef41c74ba589974083646426eadd69415e5be05ae4bda2e4c5690",
+   "plain": "181b038b916915b86c9a909a0a8204c206e85dcfc050cddbbb328f9b29a18d62"
+  }
+ }
+}

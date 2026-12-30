@@ -48,8 +48,8 @@ guarda en D1, no se renombra):
 | --- | --- |
 | `forms.owner` | Aviso de cada formulario al propietario |
 | `forms.visitor` | Confirmación a quien envía el formulario |
-| `commerce.merchant` | Avisos de pedidos a la tienda |
-| `commerce.buyer` | Confirmación, envío y factura al comprador |
+| `commerce.merchant` | Avisos de pedidos a la tienda (solo webs con tienda) |
+| `commerce.buyer` | Confirmación, envío y factura al comprador (solo webs con tienda) |
 | `drive` | Gmail cuyo Drive guarda archivos de formularios y copias de facturas |
 
 `mail_routes` guarda la cuenta de cada tipo (`default` = cuenta por defecto).

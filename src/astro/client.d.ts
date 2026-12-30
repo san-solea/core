@@ -22,3 +22,12 @@ declare module 'virtual:sansolea/cms' {
   export const pairs: Array<{ collection: string, file?: string, within: string[], start: string, end: string, of: 'published' | 'start' }>
   export const rules: CmsRule[]
 }
+
+// `src/shop.ts` and the product files, compiled. The whole catalog is for the Worker; pages use `storefront`.
+declare module 'virtual:sansolea/shop' {
+  import type { Catalog } from 'sansolea/shop/server'
+  import type { Storefront } from 'sansolea/shop'
+  const catalog: Catalog
+  export const storefront: Storefront
+  export default catalog
+}

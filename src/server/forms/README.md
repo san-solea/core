@@ -71,10 +71,10 @@ devuelve los campos que se guardan, un bloque `{ html, text }` para el aviso
 digest de idempotencia cubre lo que envió el visitante, así que un reintento
 devuelve el mismo recibo. `cart` debe ser un campo `hidden` del propio
 formulario; si el `type` no está registrado, el envío responde
-`503 forms_unavailable` sin guardar nada. Uso actual: `commerce_quote`
-(`core/commerce/quote-request.js`, formulario de presupuesto del carrito con
-`cart_quote: true`), que el generador del Worker conecta solo cuando el proyecto
-tiene formularios y comercio.
+`503 forms_unavailable` sin guardar nada. `fields` (opcional) dice qué campo del
+formulario es cada dato, para quien lo lea después. Uso actual: `commerce_quote`,
+la petición de presupuesto de la [tienda](../../../docs/tienda.md#presupuestos),
+que registra `createShopServer(catalog).enrichers`.
 
 ## Persistencia y entrega
 

@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import { afterAll as after, beforeAll as before, beforeEach, describe, test } from 'vitest'
 import { createFormsWorker } from '../../forms/worker.ts'
 import { relayCallback, startConnect } from '../../forms/grants.ts'
-import { createMailer } from '../index.ts'
+import { createMailer, registerMailKind } from '../index.ts'
 import { createBindings, createFakeGoogle, credentials, decodeMime, manifest, submitRequest, uploadRequest, withLength } from '../../forms/test/helpers.ts'
 
 import type { SubmitOptions, TestField } from '../../forms/test/helpers.ts'
 import type { Authority, DriveFilePlan, DriveFileRow, Env, Fetch, FormJobContent, FormJobRow, MailIdentity, StoredFile, SubmissionRow } from '../../types.ts'
 import type { MailSummary } from '../admin.ts'
+
+// The shop registers its own kinds (src/shop/server/index.ts); here, two like them.
+registerMailKind({ id: 'commerce.merchant', group: 'commerce', es: 'Avisos de pedidos', en: 'Order notices' })
+registerMailKind({ id: 'commerce.buyer', group: 'commerce', es: 'Correos al comprador', en: 'Buyer mail' })
 
 const REPO = 'acme/web'
 const PUSH = 'gho_pushAccessToken0000000000000000000'

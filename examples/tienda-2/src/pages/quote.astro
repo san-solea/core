@@ -1,0 +1,14 @@
+---
+import Form from 'sansolea/astro/Form.astro'
+import Base from '../layouts/Base.astro'
+---
+<Base title="Ask Drill & Dibble for a quote, a test shop" description="For more packets than the basket takes. The answer comes by email with a fixed price and a link to pay it by card or transfer.">
+  <div class="column">
+    <h1>Ask for a quote</h1>
+    <div data-shop-if="empty"><p>Add one packet of each kind first, then tell us how many you need. <a href="/#seeds">See the seeds</a></p></div>
+    <div data-shop-if="filled" hidden>
+      <ul data-shop-lines class="asked"><template><li><span data-line="quantity"></span> × <span data-line="name"></span></li></template></ul>
+      <div data-shop-request="Basket"><Form id="quote">Ask for a quote</Form></div>
+    </div>
+  </div>
+</Base>

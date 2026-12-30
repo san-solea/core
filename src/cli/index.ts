@@ -2,15 +2,16 @@
 import { parseArgs } from 'node:util'
 import { access } from './access.ts'
 import { checkPublishedForms } from './publish/forms.ts'
-import { create, deploy, eject, migrate, update } from './commands.ts'
+import { create, deploy, eject, migrate, moveShop, update } from './commands.ts'
 import { doctor, explainDoctor } from './doctor.ts'
-import { importForms } from './history.ts'
+import { exportForms, importForms } from './history.ts'
 import { lighthouse } from './lighthouse.ts'
 import { photo } from './photo.ts'
 import { CliError, PACKAGE_VERSION, readProject } from './project.ts'
 import { mirror, rollback } from './netlify.ts'
 import { provision } from './provision.ts'
 import { reportFailure } from './publish/report.ts'
+import { reportStatus } from './shop-base.ts'
 import { explainUpgrade, upgrade } from './upgrade.ts'
 
 const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con sansolea
@@ -37,12 +38,21 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
   solea import-forms --from <ID de D1> [--from-account ID] [--form antiguo=nuevo]… [--all] [--apply]
       Copia lo recibido por los formularios de la web anterior (SanSoul o Soleá) para verlo en el panel.
       No reenvía nada. Al repetir solo entra lo que no se copió antes; --all lo repasa entero.
+  solea export-forms --to <ID de D1> [--to-account ID] [--form nuevo=antiguo]… [--apply]
+      Lo contrario, para volver a SanSoul: le lleva lo recibido aquí desde el cambio.
   solea access [list]
   solea access add <correo>… [--role editor|forms] [--name "Nombre"]
   solea access remove <correo>…
       Quién entra en /admin/ con Google o con un código por correo, sin GitHub: «editor», todo el panel;
       «forms», solo ver y atender los formularios. Necesita \`access: true\` en src/forms.ts.
-  solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
+  solea migrate [--local]           Migraciones D1 del paquete, de db/migrations y de la tienda, si la hay.
+  solea migrate --shop --desde-sansoul [--check]
+  solea migrate --shop --a-sansoul [--check]
+      La base de la tienda pasa de SanSoul a Soleá, o vuelve. Comprueba que es la que conoce (si no, para sin
+      escribir), aplica solo lo que falta y deja en su sitio lo que estaba a medias. Con los dos cobros cerrados:
+      docs/tienda.md, «Traspaso desde SanSoul». --check solo comprueba.
+  solea shop-status [--json] [--compare antes.json]
+      Pedidos, importes, facturas, numeración, pagos abiertos y avisos sin entregar; --compare dice qué ha cambiado.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.
   solea check-forms                 Comprueba en el dominio la ruta de formularios, sin guardar envíos.
@@ -86,6 +96,11 @@ async function main (argv: string[]): Promise<number> {
       'no-git': { type: 'boolean' },
       apply: { type: 'boolean' },
       local: { type: 'boolean' },
+      shop: { type: 'boolean' },
+      'desde-sansoul': { type: 'boolean' },
+      'a-sansoul': { type: 'boolean' },
+      compare: { type: 'string' },
+      'to-account': { type: 'string' },
       message: { type: 'string' },
       'defer-forms-check': { type: 'boolean' },
       'skip-check': { type: 'boolean' },
@@ -166,12 +181,24 @@ async function main (argv: string[]): Promise<number> {
     case 'import-forms':
       await importForms(readProject(), { from: values.from ?? '', fromAccount: values['from-account'], forms: values.form, all: values.all, apply: values.apply })
       return 0
+    case 'export-forms':
+      await exportForms(readProject(), { to: values.to ?? '', toAccount: values['to-account'], forms: values.form, apply: values.apply })
+      return 0
     case 'access':
       await access(readProject(), positionals[0], positionals.slice(1), { role: values.role, name: values.name })
       return 0
-    case 'migrate':
-      await migrate(readProject(), { local: values.local })
+    case 'migrate': {
+      const from = values['desde-sansoul']
+      const back = values['a-sansoul']
+      // Alone, each of them would be an ordinary migration by surprise.
+      if (Boolean(values.shop) !== Boolean(from || back) || (from && back) || (values.shop && values.local)) throw new CliError('usa `solea migrate [--local]`, `solea migrate --shop --desde-sansoul` o `solea migrate --shop --a-sansoul`, estas dos sin --local')
+      if (!values.shop && values.check) throw new CliError('--check solo vale con --shop')
+      if (values.shop) await moveShop(readProject(), from ? 'solea' : 'sansoul', { check: values.check })
+      else await migrate(readProject(), { local: values.local })
       return 0
+    }
+    case 'shop-status':
+      return await reportStatus(readProject(), { json: values.json, compare: values.compare }) ? 0 : 1
     case 'deploy':
       await deploy(readProject(), { message: values.message, skipCheck: values['skip-check'], deferFormsCheck: values['defer-forms-check'] })
       return 0

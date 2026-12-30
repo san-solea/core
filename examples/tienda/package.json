@@ -1,0 +1,29 @@
+{
+  "name": "sansolea-tienda",
+  "type": "module",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "cf workers types && astro check",
+    "db:migrate": "solea migrate",
+    "db:migrate:local": "solea migrate --local",
+    "deploy": "solea deploy"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^15.0.0",
+    "astro": "^7.5.2",
+    "cf": "^1.1.0",
+    "sansolea": "file:./sansolea.tgz"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@12.30.1"
+}

@@ -21,6 +21,8 @@ const RESOLVED_CMS = `\0${VIRTUAL_CMS}`
 // What /admin/ shows (panel.ts). Apart from the rules, which are the project's code.
 export const VIRTUAL_PANELS = 'virtual:sansolea/panels'
 const RESOLVED_PANELS = `\0${VIRTUAL_PANELS}`
+export const VIRTUAL_SHOP = 'virtual:sansolea/shop'
+const RESOLVED_SHOP = `\0${VIRTUAL_SHOP}`
 // Where the template and the sites keep their name. `nombre`, the short one, wins when there are both.
 function nameModule (root: string): string {
   const file = resolve(root, 'src/site.ts')
@@ -38,6 +40,9 @@ export interface SoleaOptions {
   csp?: boolean | CspOptions
   // Collections whose entries come out or are taken down by date (docs/cms.md). Off without it.
   schedule?: ScheduleOptions
+  // Shop: project file with `export default defineShop({...})` (docs/tienda.md). Without it nothing of
+  // the shop is loaded.
+  shop?: string
 }
 
 // Minimal structural types: `astro` stays an optional peer of the package.
@@ -45,6 +50,10 @@ interface VitePlugin {
   name: string
   resolveId?: (id: string) => string | undefined
   load?: (id: string) => string | undefined
+}
+// The shop's module reads files, so it loads later and says which ones to watch.
+interface ShopPlugin extends Omit<VitePlugin, 'load'> {
+  load: (this: { addWatchFile?: (file: string) => void } | void, id: string, options?: { ssr?: boolean }) => Promise<string | undefined>
 }
 // It looks at the logo, so it loads later.
 interface PanelPlugin extends Omit<VitePlugin, 'load'> {
@@ -56,9 +65,9 @@ interface Integration {
     'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string }, srcDir?: { href: string } } }) => void
     'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void | Promise<void>
     'astro:config:setup': (params: {
-      config: { root: { href: string }, publicDir?: { href: string } }
+      config: { root: { href: string }, publicDir?: { href: string }, site?: string, i18n?: { defaultLocale: string } }
       command?: string
-      updateConfig: (config: { vite: { plugins: Array<VitePlugin | PanelPlugin>, ssr: { noExternal: string[] } } }) => void
+      updateConfig: (config: { vite: { plugins: Array<VitePlugin | ShopPlugin | PanelPlugin>, ssr: { noExternal: string[] } } }) => void
       injectRoute: (route: { pattern: string, entrypoint: string, prerender: boolean }) => void
     }) => void
   }
@@ -82,6 +91,25 @@ function cmsModule (root: string, schedule: Schedule | null): string {
   try { pairs = datePairs(parse(readFileSync(resolve(root, 'public/admin/config.yml'), 'utf8'))) } catch {}
   const file = resolve(root, 'src/cms.ts')
   return `${existsSync(file) ? `import * as project from ${JSON.stringify(file)}` : 'const project = {}'}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = ${JSON.stringify(pairs)}\nexport const schedule = ${JSON.stringify(schedule)}\n`
+}
+
+// `virtual:sansolea/shop`: `default` is the checked catalog the Worker charges with; `storefront`, what a
+// page may show of it. The compiler is imported only here, by the sites that sell.
+function shopPlugin (root: string, file: string, site: string | undefined, defaultLocale: string): ShopPlugin {
+  if (!site) throw new Error("sansolea: define `site: 'https://tu-dominio'` en astro.config (la tienda solo cobra desde su dirección)")
+  return {
+    name: 'sansolea:shop',
+    resolveId: id => id === VIRTUAL_SHOP ? RESOLVED_SHOP : undefined,
+    async load (id, options) {
+      if (id !== RESOLVED_SHOP) return undefined
+      const { loadShop, storefrontOf } = await import('../shop/build.ts')
+      const { catalog, files } = await loadShop(root, file, { origin: new URL(site).origin, defaultLocale })
+      for (const path of files) this?.addWatchFile?.(path)
+      const storefront = `export const storefront = ${JSON.stringify(storefrontOf(catalog))}\n`
+      // A script of a page gets only what may be shown: units and weights never reach the browser.
+      return options?.ssr ? `${storefront}export default ${JSON.stringify(catalog)}\n` : storefront
+    }
+  }
 }
 
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the
@@ -150,8 +178,8 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
             }, {
               name: 'sansolea:panels',
               resolveId: id => id === VIRTUAL_PANELS ? RESOLVED_PANELS : undefined,
-              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = false\nexport const panel = ${JSON.stringify({ ...(await panelOf(root, files)).panel, dates: Boolean(schedule) })}\n${nameModule(root)}` : undefined
-            }]
+              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = ${Boolean(options.shop)}\nexport const panel = ${JSON.stringify({ ...(await panelOf(root, files)).panel, dates: Boolean(schedule) })}\n${nameModule(root)}` : undefined
+            }, ...(options.shop ? [shopPlugin(root, options.shop, config.site, config.i18n?.defaultLocale ?? 'es')] : [])]
           }
         })
         // CMS shell and admin panels (prerendered; the Worker authorizes every API call).
@@ -163,6 +191,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         injectRoute({ pattern: '/admin/login', entrypoint: 'sansolea/astro/admin/login.astro', prerender: true })
         injectRoute({ pattern: '/admin/forms', entrypoint: 'sansolea/astro/admin/forms.astro', prerender: true })
         injectRoute({ pattern: '/admin/mail', entrypoint: 'sansolea/astro/admin/mail.astro', prerender: true })
+        if (options.shop) injectRoute({ pattern: '/admin/orders', entrypoint: 'sansolea/astro/admin/orders.astro', prerender: true })
         injectRoute({ pattern: '/admin/help', entrypoint: 'sansolea/astro/admin/help.astro', prerender: true })
       }
     }

@@ -6,8 +6,10 @@ declare global {
   namespace Cloudflare {
     interface Env {
       FORMS_DB: D1Database
+      COMMERCE_DB: D1Database
       FORMS_FILES: KVNamespace
       MIGRATIONS: D1Migration[]
+      SHOP_MIGRATIONS: D1Migration[]
     }
   }
 }

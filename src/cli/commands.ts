@@ -3,10 +3,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { editionAnnotation, readEdition } from '../astro/schedule.ts'
-import { cloudflare, CliError, LOCAL_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run } from './project.ts'
+import { checkBases, cloudflare, CliError, LOCAL_D1, LOCAL_SHOP_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run, SHOP_MIGRATIONS_DIR, SHOP_MIGRATIONS_TABLE } from './project.ts'
 import type { Project } from './project.ts'
 import { isCi, isCmsEdit, openReport, step } from './publish/report.ts'
 import { checkPublishedForms } from './publish/forms.ts'
+import { shopBase } from './shop-base.ts'
+import { fromSansoul, toSansoul } from './shop-move.ts'
 import { copyTemplate, planUpdate } from './template.ts'
 
 export const randomKey = (): string => randomBytes(32).toString('base64')
@@ -70,7 +72,8 @@ async function cf (args: string[], options: { cwd: string, env?: Record<string, 
 
 export async function migrate (project: Project, { local = false } = {}): Promise<void> {
   if (!project.d1) throw new CliError('cloudflare.config.ts: no encuentro el binding D1 con `id`')
-  if (!local && project.d1 === LOCAL_D1) throw new CliError('la D1 aún no existe en Cloudflare: ejecuta `solea provision --apply`')
+  checkBases(project)
+  if (!local && (project.d1 === LOCAL_D1 || project.shopD1 === LOCAL_SHOP_D1)) throw new CliError('la D1 aún no existe en Cloudflare: ejecuta `solea provision --apply`')
   const flags = local ? ['--local'] : []
   const env = accountEnv(project)
   await cf(['d1', 'migrations', 'apply', project.d1, '--dir', relative(project.root, MIGRATIONS_DIR), '--table', PACKAGE_MIGRATIONS_TABLE, ...flags], { cwd: project.root, env })
@@ -78,10 +81,21 @@ export async function migrate (project: Project, { local = false } = {}): Promis
   if (existsSync(own) && readdirSync(own).some(file => file.endsWith('.sql'))) {
     await cf(['d1', 'migrations', 'apply', project.d1, '--dir', 'db/migrations', ...flags], { cwd: project.root, env })
   }
+  if (project.shopD1) await migrateShop(project, flags)
+}
+
+const migrateShop = (project: Project, flags: string[] = []) => cf(['d1', 'migrations', 'apply', project.shopD1!, '--dir', relative(project.root, SHOP_MIGRATIONS_DIR), '--table', SHOP_MIGRATIONS_TABLE, ...flags], { cwd: project.root, env: accountEnv(project) })
+
+// The base of a shop passes from SanSoul to this engine, or back. Always the one in Cloudflare.
+export async function moveShop (project: Project, to: 'solea' | 'sansoul', { check = false }: { check?: boolean } = {}): Promise<void> {
+  checkBases(project)
+  const base = shopBase(project)
+  const notes = to === 'solea' ? await fromSansoul(base, () => migrateShop(project), { check }) : await toSansoul(base, { check })
+  console.log([...notes, check ? 'Sin cambios: solo se ha comprobado.' : to === 'solea' ? 'La base queda para Soleá.' : 'La base queda para SanSoul: Soleá no debe volver a escribir en ella hasta repetir --desde-sansoul.'].join('\n'))
 }
 
 // Secrets `solea deploy` can create on the first deploy; any other must be set by hand.
-const GENERATED_SECRETS: Record<string, () => string> = { FORMS_GRANT_KEY: randomKey }
+const GENERATED_SECRETS: Record<string, () => string> = { FORMS_GRANT_KEY: randomKey, COMMERCE_RATE_LIMIT_SALT: randomKey }
 
 async function workerExists (project: Project): Promise<boolean> {
   if (!project.account) throw new CliError('cloudflare.config.ts: falta accountId')
@@ -118,6 +132,7 @@ export async function deploy (project: Project, options: { message?: string, ski
 }
 
 async function publish (project: Project, { message = '', skipCheck = false }: { message?: string, skipCheck?: boolean }, auditFile: string, enter: (stage: string) => void): Promise<void> {
+  checkBases(project)
   if (!skipCheck) await step(['run', 'check'], { cwd: project.root })
   enter('build')
   await step(['run', 'build'], { cwd: project.root, env: { SOLEA_CMS_EDIT: isCmsEdit(project.root) ? '1' : '', SOLEA_REPORT: auditFile } })

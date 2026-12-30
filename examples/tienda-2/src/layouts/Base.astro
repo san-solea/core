@@ -1,0 +1,42 @@
+---
+import Seo from 'sansolea/astro/Seo.astro'
+import Basket from '../components/Basket.astro'
+import '../styles/global.css'
+interface Props { title: string, description: string, drawer?: boolean }
+const { title, description, drawer = true } = Astro.props
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <Seo title={title} description={description} siteName="Drill & Dibble" locale="en_IE" noindex />
+  </head>
+  <body>
+    <a href="#content" class="skip">Skip to content</a>
+    <header>
+      <a href="/" class="brand">Drill &amp; Dibble</a>
+      <a href="/basket/" class="open" data-shop-open={drawer ? '' : undefined}>Basket (<span data-shop-text="count">0</span>)</a>
+    </header>
+    <main id="content"><slot /></main>
+    <footer>
+      <p>A made-up shop to test Soleá. Nothing is sold: pay with card 4242&nbsp;4242&nbsp;4242&nbsp;4242.</p>
+      <p><a href="/quote/">Quotes</a> <a href="/terms/">Terms of sale</a></p>
+    </footer>
+    {drawer && (
+      <dialog data-shop-cart aria-labelledby="basket-title" closedby="any">
+        <div class="dialog-head">
+          <h2 id="basket-title">Basket</h2>
+          <button type="button" class="text-button" data-shop-close>Close</button>
+        </div>
+        <Basket id="drawer" />
+      </dialog>
+    )}
+    <script>
+      import { storefront } from 'virtual:sansolea/shop'
+      import { initCart } from 'sansolea/shop/client'
+      initCart(storefront, { messages: { added: '{name} is in the basket.' } })
+    </script>
+  </body>
+</html>

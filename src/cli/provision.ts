@@ -1,4 +1,4 @@
-import { cloudflare, CliError, FILES, LOCAL_D1, readProject, run, setValue } from './project.ts'
+import { checkBases, cloudflare, CliError, d1Pattern, FILES, LOCAL_D1, LOCAL_SHOP_D1, readProject, run, setValue, SHOP_DB } from './project.ts'
 import type { Project } from './project.ts'
 import { migrate } from './commands.ts'
 import { drive, ga4, gitlab, gmail, gsc, sharedMail, team } from './agency.ts'
@@ -98,22 +98,36 @@ async function subdomain (ctx: Context) {
 
 async function database (ctx: Context) {
   const { project } = ctx
-  if (project.d1 && project.d1 !== LOCAL_D1) return ctx.done(`D1 ${project.d1}`)
-  const [found] = await cloudflare<Array<{ uuid: string, name: string }>>(`/accounts/${project.account}/d1/database?name=${encodeURIComponent(project.name)}`)
-  let id = found?.name === project.name ? found.uuid : ''
-  if (!id) {
-    if (!ctx.apply) return ctx.todo(`crear la D1 «${project.name}» y poner su ID en ${FILES.cloudflare}`)
-    id = (await cloudflare<{ uuid: string }>(`/accounts/${project.account}/d1/database`, { method: 'POST', body: { name: project.name } })).uuid
-  } else if (!ctx.apply) {
-    return ctx.todo(`poner el ID de la D1 «${project.name}» (ya existe) en ${FILES.cloudflare}`)
+  checkBases(project)
+  const d1 = await base(ctx, project.name, project.d1Binding, project.d1, LOCAL_D1)
+  if (d1) project.d1 = d1
+  if (project.shopD1 === undefined) return
+  const shop = await base(ctx, `${project.name}-tienda`, SHOP_DB, project.shopD1, LOCAL_SHOP_D1)
+  if (shop) project.shopD1 = shop
+}
+
+// One base of the site: its ID, or nothing while it is only planned.
+async function base (ctx: Context, name: string, binding: string, current: string, placeholder: string): Promise<string | undefined> {
+  const { project } = ctx
+  if (current && current !== placeholder) {
+    ctx.done(`D1 ${current}`)
+    return current
   }
-  setValue(project.root, FILES.cloudflare, /bindings\.d1\(\{[^}]*\bid:\s*'([^']*)'/, id)
-  project.d1 = id
-  ctx.done(`D1 «${project.name}» ${id}`)
+  // The search also returns names that only contain this one («web» finds «web-tienda»).
+  const found = await cloudflare<Array<{ uuid: string, name: string }>>(`/accounts/${project.account}/d1/database?name=${encodeURIComponent(name)}`)
+  let id = found.find(item => item.name === name)?.uuid ?? ''
+  if (!ctx.apply) {
+    ctx.todo(id ? `poner el ID de la D1 «${name}» (ya existe) en ${FILES.cloudflare}` : `crear la D1 «${name}» y poner su ID en ${FILES.cloudflare}`)
+    return undefined
+  }
+  if (!id) id = (await cloudflare<{ uuid: string }>(`/accounts/${project.account}/d1/database`, { method: 'POST', body: { name } })).uuid
+  setValue(project.root, FILES.cloudflare, d1Pattern(binding), id)
+  ctx.done(`D1 «${name}» ${id}`)
+  return id
 }
 
 async function migrations (ctx: Context) {
-  if (ctx.project.d1 === LOCAL_D1) return ctx.todo('migraciones D1 (tras crear la D1)')
+  if (ctx.project.d1 === LOCAL_D1 || ctx.project.shopD1 === LOCAL_SHOP_D1) return ctx.todo('migraciones D1 (tras crear la D1)')
   if (!ctx.apply) return ctx.todo('aplicar las migraciones D1 pendientes')
   await migrate(ctx.project)
   ctx.done('migraciones D1 al día')

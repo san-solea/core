@@ -62,6 +62,8 @@ El aviso sale igual y dice que los archivos están en `/admin/forms/` y hasta qu
 
 `pnpm exec solea import-forms --from <ID de su D1> --form form-contacto=contacto` lee la D1 de SanSoul (o de otra Soleá), dice cuántos envíos hay por formulario y qué no se puede traer. Con `--apply` los copia con sus notas, etiquetas y enlaces de Drive. No reenvía avisos. Pásalo al preparar la web y otra vez después del cambio de dominio: al repetir solo entra lo que no se copió antes, así que lo borrado en el panel nuevo no vuelve (`--all` lo repasa entero). No se copian las cuentas de correo conectadas ni los adjuntos que solo estén en la KV antigua. El token necesita permiso de D1 en las dos cuentas. Los ID se leen del texto de `src/forms.ts`: si los crea una función, anótalos ahí en un comentario (`// id: 'contacto'`).
 
+Si hay que volver a SanSoul, `pnpm exec solea export-forms --to <ID de su D1> --form contacto=form-contacto` hace lo contrario: le lleva lo recibido aquí desde el cambio, sin repetir. Los adjuntos que no estén en Drive se quedan en este panel.
+
 Para hojas de Google exportadas a CSV: `node node_modules/sansolea/dist/server/forms/scripts/import-sheet.js`.
 
 ## Prueba local

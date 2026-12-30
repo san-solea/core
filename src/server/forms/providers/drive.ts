@@ -52,6 +52,10 @@ export interface StoreRequest extends DriveContext {
 export interface ArchiveRequest extends DriveContext {
   account?: string
   path: string[]
+  // Folder where the path starts, by its ID. Without it, the top of the account's Drive.
+  root?: string
+  // Whose document it is, when others could file one with the same name in the same folder.
+  key?: string
   name: string
   type: string
   bytes: Uint8Array
@@ -202,22 +206,22 @@ export function createDrive ({ fetch }: { fetch: Fetch }) {
   }
 
   // Files one small document (an invoice PDF) under a folder path of the account's
-  // own tree. Idempotent by name: an existing, untrashed file is reused.
-  async function archive ({ db, token, account, path, name, type, bytes, signal }: ArchiveRequest) {
+  // own tree. Idempotent by name (and `key`): an existing, untrashed file is reused.
+  async function archive ({ db, token, account, path, root, key: owner, name, type, bytes, signal }: ArchiveRequest) {
     const headers = { authorization: `Bearer ${token}` }
-    let parent = 'root'
-    let key = 'Archive'
+    let parent = root || 'root'
+    let key = root ? `Archive/id:${root}` : 'Archive'
     for (const part of path) {
       key += `/${part}`
-      parent = await folder({ db, token, account, parent, name: part, path: key, signal })
+      parent = await folder({ db, token, account, parent, name: part, path: key, signal, root })
     }
-    const q = `name = ${quote(name)} and ${quote(parent)} in parents and trashed = false`
+    const q = `name = ${quote(name)} and ${quote(parent)} in parents and trashed = false${owner ? ` and appProperties has { key='document' and value=${quote(owner)} }` : ''}`
     const found = await call(fetch, `${API}?${new URLSearchParams({ q, fields: 'files(id,webViewLink)', pageSize: '1', spaces: 'drive' })}`, { headers, signal }, 'drive_find')
     if (found.files?.[0]?.id) return { id: found.files[0].id, link: found.files[0].webViewLink || null }
     const boundary = `b${crypto.randomUUID().replace(/-/g, '')}`
     const encoder = new TextEncoder()
     const body = new Blob([
-      encoder.encode(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parent], mimeType: type })}\r\n--${boundary}\r\ncontent-type: ${type}\r\n\r\n`),
+      encoder.encode(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parent], mimeType: type, ...(owner ? { appProperties: { document: owner } } : {}) })}\r\n--${boundary}\r\ncontent-type: ${type}\r\n\r\n`),
       bytes,
       encoder.encode(`\r\n--${boundary}--`)
     ])

@@ -1,0 +1,163 @@
+{
+  "AT 1010": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.6, "tax_price": 3.91, "total_price": 22.51}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.37, "tax_price": 4.07, "total_price": 23.44}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.78, "tax_price": 4.15, "total_price": 23.93}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "BE 1000": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 17.15, "tax_price": 3.6, "total_price": 20.75}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.01, "tax_price": 3.99, "total_price": 23.0}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.37, "tax_price": 4.07, "total_price": 23.44}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "BG 1000": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.55, "tax_price": 3.9, "total_price": 22.45}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.33, "tax_price": 4.06, "total_price": 23.39}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 40.87, "tax_price": 8.58, "total_price": 49.45}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "CY 1010": [
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 86.34, "tax_price": 18.13, "total_price": 104.47}}
+  ],
+  "CZ 110 00": [
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.33, "tax_price": 4.06, "total_price": 23.39}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.52, "tax_price": 4.1, "total_price": 23.62}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 29.63, "tax_price": 6.22, "total_price": 35.85}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "DE 10115": [
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 14.22, "tax_price": 2.99, "total_price": 17.21}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 14.23, "tax_price": 2.99, "total_price": 17.22}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 17.31, "tax_price": 3.64, "total_price": 20.95}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "DK 1050": [
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 23.47, "tax_price": 4.93, "total_price": 28.4}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 25.46, "tax_price": 5.35, "total_price": 30.81}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 29.63, "tax_price": 6.22, "total_price": 35.85}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "EE 10111": [
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 20.19, "tax_price": 4.24, "total_price": 24.43}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 20.32, "tax_price": 4.27, "total_price": 24.59}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "FI 00100": [
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 32.26, "tax_price": 6.77, "total_price": 39.03}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 32.4, "tax_price": 6.8, "total_price": 39.2}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "FR 75001": [
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 17.31, "tax_price": 3.64, "total_price": 20.95}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.32, "tax_price": 3.85, "total_price": 22.17}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.72, "tax_price": 3.93, "total_price": 22.65}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "GR 104 31": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 24.18, "tax_price": 5.08, "total_price": 29.26}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 24.7, "tax_price": 5.19, "total_price": 29.89}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 33.59, "tax_price": 7.05, "total_price": 40.64}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "HR 10000": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.99, "tax_price": 3.99, "total_price": 22.98}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 21.67, "tax_price": 4.55, "total_price": 26.22}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "HU 1011": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 20.7, "tax_price": 4.35, "total_price": 25.05}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 20.79, "tax_price": 4.37, "total_price": 25.16}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 29.63, "tax_price": 6.22, "total_price": 35.85}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "IE D02": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 21.26, "tax_price": 4.46, "total_price": 25.72}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 22.51, "tax_price": 4.73, "total_price": 27.24}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "IE D02 X285": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 21.26, "tax_price": 4.46, "total_price": 25.72}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 22.51, "tax_price": 4.73, "total_price": 27.24}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "IT 00118": [
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.37, "tax_price": 4.07, "total_price": 23.44}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 21.24, "tax_price": 4.46, "total_price": 25.7}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 23.94, "tax_price": 5.03, "total_price": 28.97}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "LT 01100": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.21, "tax_price": 4.03, "total_price": 23.24}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.7, "tax_price": 4.14, "total_price": 23.84}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "LU 1111": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.74, "tax_price": 3.94, "total_price": 22.68}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.37, "tax_price": 4.07, "total_price": 23.44}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 20.27, "tax_price": 4.26, "total_price": 24.53}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "LV 1050": [
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "MT VLT 1010": [
+    {"id": 23193, "name": "International Economy", "carrier_name": "Fedex", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 28.76, "tax_price": 6.04, "total_price": 34.8}},
+    {"id": 20597, "name": "Express Saver", "carrier_name": "UPS", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 33.42, "tax_price": 7.02, "total_price": 40.44}}
+  ],
+  "NL 1012": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 17.46, "tax_price": 3.67, "total_price": 21.13}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.37, "tax_price": 4.07, "total_price": 23.44}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.67, "tax_price": 4.13, "total_price": 23.8}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "NL 1012 AB": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 17.46, "tax_price": 3.67, "total_price": 21.13}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.37, "tax_price": 4.07, "total_price": 23.44}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.67, "tax_price": 4.13, "total_price": 23.8}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "PL 02-001": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.99, "tax_price": 3.99, "total_price": 22.98}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 29.63, "tax_price": 6.22, "total_price": 35.85}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 49.89, "tax_price": 10.48, "total_price": 60.37}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "PL 30-001": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 18.99, "tax_price": 3.99, "total_price": 22.98}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 29.63, "tax_price": 6.22, "total_price": 35.85}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 49.89, "tax_price": 10.48, "total_price": 60.37}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "PT 1000-001": [
+    {"id": 20571, "name": "Paq 24", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 5.02, "tax_price": 1.05, "total_price": 6.07}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 28.47, "tax_price": 5.98, "total_price": 34.45}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 29.28, "tax_price": 6.15, "total_price": 35.43}}
+  ],
+  "RO 010011": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 20.84, "tax_price": 4.38, "total_price": 25.22}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 21.49, "tax_price": 4.51, "total_price": 26.0}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "SE 111 20": [
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 28.47, "tax_price": 5.98, "total_price": 34.45}},
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 31.72, "tax_price": 6.66, "total_price": 38.38}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 55.29, "tax_price": 11.61, "total_price": 66.9}}
+  ],
+  "SI 1000": [
+    {"id": 21263, "name": "Internacional Paq Standard", "carrier_name": "Correos", "dropoff": true, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 19.79, "tax_price": 4.16, "total_price": 23.95}},
+    {"id": 30057, "name": "Internacional Paq Standard Domicilio Domicilio", "carrier_name": "Correos", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 23.59, "tax_price": 4.95, "total_price": 28.54}},
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ],
+  "SK 811 01": [
+    {"id": 4, "name": "Internacional Standard", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 27.83, "tax_price": 5.84, "total_price": 33.67}},
+    {"id": 20709, "name": "Internacional Express", "carrier_name": "Correos Express", "dropoff": false, "delivery_to_parcelshop": false, "currency": "EUR", "price": {"base_price": 64.66, "tax_price": 13.58, "total_price": 78.24}}
+  ]
+}
