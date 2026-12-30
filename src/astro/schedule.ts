@@ -65,6 +65,15 @@ interface Context {
   watcher?: unknown
 }
 
+function schedulingData (text: string, extension: string): Record<string, unknown> | null {
+  if (['.json', '.yaml', '.yml'].includes(extension)) return parseEntry(text, extension)
+  // Match Astro's Markdown delimiters, including comments and whitespace. Keep the YAML as
+  // written, since Astro's parser may already have converted an unzoned value to a UTC Date.
+  const [, format, head] = /(?:^\uFEFF?|^\s*\n)(---|\+\+\+)([\s\S]*?\n)(?:---|\+\+\+)/.exec(text) ?? []
+  if (format === '+++') return null
+  return head === undefined ? {} : parseEntry(`---\n${head}---\n`, extension)
+}
+
 // `loader: scheduled(glob({ … }))`. In `astro dev` everything is seen.
 export function scheduled<T extends { name: string, load: (context: any) => Promise<void> }> (loader: T): T & { load: (context: any) => Promise<void> } {
   return {
@@ -83,7 +92,7 @@ export function scheduled<T extends { name: string, load: (context: any) => Prom
         if (!filePath || files.has(filePath)) fail(`«${collection}»: scheduled() necesita una entrada por archivo, con el cargador glob()`)
         files.add(filePath!)
         const text = readFileSync(join(fileURLToPath(context.config.root.href), filePath!), 'utf8')
-        const raw = text.trimStart().startsWith('+++') ? null : parseEntry(text, extname(filePath!))
+        const raw = schedulingData(text, extname(filePath!))
         if (!raw) fail(`${filePath}: no se pueden leer sus fechas; usa YAML o JSON`)
         const data = { ...raw, ...Object.fromEntries([rule.publish, rule.retire, rule.draft, rule.redirectField].flatMap(field => field ? [[field, fieldOf(raw!, field, filePath!)]] : [])) } as Record<string, unknown>
         const times = timesOf(data, rule, schedule.timeZone)

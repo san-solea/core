@@ -74,8 +74,12 @@ describe('what is seen at the moment of the build', () => {
     assert.match(readFileSync(join(root, 'dist/_redirects'), 'utf8'), /\/blog\/rota\/ \/blog\/ 302/)
   })
 
-  it('Markdown can have blank lines before the front matter', async () => {
-    assert.equal(await build({ antes: '\n\n---\nfecha: 2027-06-01\n---\nAún no', fuera: '\n---\nretirar: 2027-01-05\n---\nAntigua' }), '')
+  it('Markdown boundaries follow Astro, with blank lines, comments and mixed fences', async () => {
+    assert.equal(await build({
+      antes: '\n\n---\nfecha: 2027-06-01\n---\nAún no',
+      fuera: '\n--- # inicio\nretirar: 2027-01-05\n--- # cierre\nAntigua',
+      cierre: '---\nfecha: 2027-06-01\n+++\nAún no'
+    }), '')
   })
 
   it('every language in one file: its dates count too, and they have to agree', async () => {
