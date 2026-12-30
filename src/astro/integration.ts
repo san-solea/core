@@ -18,6 +18,13 @@ const RESOLVED_CMS = `\0${VIRTUAL_CMS}`
 // What /admin/ shows (panel.ts). Apart from the rules, which are the project's code.
 export const VIRTUAL_PANELS = 'virtual:sansolea/panels'
 const RESOLVED_PANELS = `\0${VIRTUAL_PANELS}`
+// Where the template and the sites keep their name. `nombre`, the short one, wins when there are both.
+function nameModule (root: string): string {
+  const file = resolve(root, 'src/site.ts')
+  return existsSync(file)
+    ? `import * as own from ${JSON.stringify(file)}\nexport const name = [own.site?.nombre, own.site?.name].find(value => typeof value === 'string' && value.trim())?.trim() ?? ''\n`
+    : "export const name = ''\n"
+}
 
 export interface SoleaOptions {
   // Project file with `export default defineSite({...})`, relative to the root.
@@ -131,7 +138,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
             }, {
               name: 'sansolea:panels',
               resolveId: id => id === VIRTUAL_PANELS ? RESOLVED_PANELS : undefined,
-              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = false\nexport const panel = ${JSON.stringify((await panelOf(root, files)).panel)}\n` : undefined
+              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = false\nexport const panel = ${JSON.stringify((await panelOf(root, files)).panel)}\n${nameModule(root)}` : undefined
             }]
           }
         })

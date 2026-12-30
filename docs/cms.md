@@ -67,7 +67,8 @@ El panel nunca enseña el logo de Sveltia. No hay que configurar nada si la web 
 
 - Al compilar se avisa si falta el logo, si es pequeño para la entrada o si no se distingue sobre fondo claro u oscuro. En ese caso va sobre una placa del color contrario. Un SVG que cambia con `prefers-color-scheme` se usa tal cual.
 - `public/admin/logo.*` sirve para el logotipo completo, con el nombre. El icono pequeño debe ser cuadrado.
-- El título es «Panel · dominio»; `app_title` en `config.yml` lo cambia.
+- El título de la entrada, también con Google o código, es «Admin» y, debajo, el nombre del proyecto: `panel.name` en `src/forms.ts`; si no está, `nombre` o `name` de `site` en `src/site.ts`; si tampoco, el dominio. `app_title` en `config.yml` cambia el título entero.
+- La entrada no enseña «Con la tecnología de Sveltia CMS».
 
 ## Ayuda
 

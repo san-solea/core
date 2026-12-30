@@ -7,8 +7,8 @@
 /* A logo that would not be told from the page. */
 .login-logo[data-plate] { padding: 10px; border-radius: 12px; background: #fff; }
 .login-logo[data-plate="dark"] { background: #171a1c; }
-.login-card h1 { font-size: 22px; line-height: 1.25; }
-.login-card h1 + p { margin-top: -8px; overflow-wrap: anywhere; }
+/* «Admin» and, below, the project. */
+.login-card h1 { font-size: 22px; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; }
 .login-card form { display: grid; gap: 12px; }
 .login-card label { display: grid; gap: 6px; font-weight: 600; }
 /* 16px: below that, iOS zooms in when the field is focused. */

@@ -1,6 +1,6 @@
 ---
 import { site } from 'virtual:sansolea/forms'
-import { panel, shop } from 'virtual:sansolea/panels'
+import { name as own, panel, shop } from 'virtual:sansolea/panels'
 import { helpOf } from './help.ts'
 import css from './panel.css?url'
 import login from './login.css?url&no-inline'
@@ -8,7 +8,7 @@ import js from './login.js?url&no-inline'
 import help from './help.js?url&no-inline'
 
 const lang = site.forms[0]?.lang ?? 'es'
-const name = site.project ?? site.site
+const name = site.panel?.name || own || site.site
 ---
 <!doctype html>
 <html lang={lang}>
@@ -27,6 +27,6 @@ const name = site.project ?? site.site
   {site.access && <script src={help} data-help={helpOf(site, panel, shop)} defer></script>}
 </head>
 <body>
-  <main id="login" class="login" data-site={site.site} data-github={panel.editing || panel.github ? 'true' : undefined} data-logo={panel.login || undefined} data-plate={panel.plate === '#ffffff' ? 'light' : panel.plate ? 'dark' : undefined}><div class="loader" role="status"><span class="spinner" aria-hidden="true"></span><span class="sr-only">{lang === 'es' ? 'Cargando…' : 'Loading…'}</span></div></main>
+  <main id="login" class="login" data-title={panel.title || `Admin\n${name}`} data-github={panel.editing || panel.github ? 'true' : undefined} data-logo={panel.login || undefined} data-plate={panel.plate === '#ffffff' ? 'light' : panel.plate ? 'dark' : undefined}><div class="loader" role="status"><span class="spinner" aria-hidden="true"></span><span class="sr-only">{lang === 'es' ? 'Cargando…' : 'Loading…'}</span></div></main>
 </body>
 </html>

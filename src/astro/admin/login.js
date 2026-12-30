@@ -120,8 +120,7 @@ function render () {
   const typed = main.querySelector('.code')?.value
   main.replaceChildren(h('div', { class: 'login-card' },
     main.dataset.logo ? h('img', { class: 'login-logo', src: main.dataset.logo, alt: '', 'data-plate': main.dataset.plate }) : null,
-    h('h1', {}, state.step === 'code' ? T.codeTitle : T.title),
-    state.step === 'code' ? null : h('p', { class: 'muted' }, main.dataset.site),
+    h('h1', {}, state.step === 'code' ? T.codeTitle : main.dataset.title),
     state.error ? h('p', { class: 'alert alert-error', role: 'alert' }, state.error) : null,
     state.notice ? h('p', { class: 'alert alert-info', role: 'status' }, state.notice) : null,
     state.step === 'code' ? codeView() : startView()))

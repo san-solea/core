@@ -34,6 +34,8 @@ export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | '
 
 // What the help of /admin/ adds to what it works out by itself (docs/cms.md, «Ayuda»).
 export interface PanelSpec {
+  // Name on the sign-in page. Without it, `nombre` or `name` of `site` in src/site.ts; if none, the domain.
+  name?: string
   // Whom to ask: an address, or an `https:` or `tel:` link. Public: it is seen before signing in.
   contact?: string
   // Video about the panel. Public too.

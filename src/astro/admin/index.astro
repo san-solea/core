@@ -1,6 +1,6 @@
 ---
 import { site } from 'virtual:sansolea/forms'
-import { panel, shop } from 'virtual:sansolea/panels'
+import { name, panel, shop } from 'virtual:sansolea/panels'
 import { helpOf } from './help.ts'
 import publish from './publish.js?url'
 import session from './session.js?url&no-inline'
@@ -16,7 +16,9 @@ const access = Boolean(site.access)
 // Whose panel this is. A `logo` or `app_title` in config.yml stays; without any logo, an empty
 // image: the CMS would put its own.
 const EMPTY = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E'
-const brand = { app_title: panel.title || `Panel · ${site.site}`, ...(panel.configured ? {} : { logo: { src: panel.icon || EMPTY, show_in_header: Boolean(panel.icon) } }) }
+// The sign-in page shows it in two lines; everywhere else the line break counts as a space.
+const project = site.panel?.name || name || site.site
+const brand = { app_title: panel.title || `Admin\n${project}`, ...(panel.configured ? {} : { logo: { src: panel.icon || EMPTY, show_in_header: Boolean(panel.icon) } }) }
 // The sign-in page of the CMS shows the same image much larger.
 const large = !panel.login && !panel.configured
   ? 'display: none'
@@ -28,9 +30,9 @@ const large = !panel.login && !panel.configured
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title>{brand.app_title}</title>
+  <title>{panel.title || `Admin · ${project}`}</title>
   {panel.icon && <link rel="icon" href={panel.icon}>}
-  <style is:inline set:html={`.container > .inner > h1 { text-align: center; overflow-wrap: anywhere; }${large && ` .container > .inner > img.logo { ${large} }`}`}></style>
+  <style is:inline set:html={`.container > .inner > h1 { text-align: center; white-space: pre-line; overflow-wrap: anywhere; } .powered-by { display: none; }${large && ` .container > .inner > img.logo { ${large} }`}`}></style>
   <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
   {access && <script is:inline src={session}></script>}
   <script is:inline>window.CMS_MANUAL_INIT = true</script>

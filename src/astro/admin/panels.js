@@ -2,16 +2,16 @@
 // CMS, and the same session (`sveltia-cms.user`), so nothing changes for them if one day there is a CMS.
 ;(() => {
 const main = document.getElementById('panels')
-const { site, access, github, icon, logo, plate } = main.dataset
+const { site, title, access, github, icon, logo, plate } = main.dataset
 const pages = main.dataset.pages.split(' ')
 const ES = {
   orders: 'Pedidos', forms: 'Formularios', mail: 'Correo', help: 'Ayuda', menu: 'Panel', visit: 'Ver la web', signout: 'Cerrar sesión',
-  title: 'Entrar en el panel', github: 'Entrar con GitHub', none: 'Todavía no se puede entrar en este panel. Avisa a quien gestiona la web.',
+  github: 'Entrar con GitHub', none: 'Todavía no se puede entrar en este panel. Avisa a quien gestiona la web.',
   denied: 'Esa cuenta de GitHub no tiene permiso de escritura en el repositorio de esta web.', failed: 'No se ha podido entrar con GitHub. Vuelve a intentarlo.', blocked: 'El navegador ha bloqueado la ventana de GitHub. Permite las ventanas emergentes de esta web y vuelve a intentarlo.', back: 'Entrar de otra forma'
 }
 const EN = {
   orders: 'Orders', forms: 'Forms', mail: 'Mail', help: 'Help', menu: 'Panel', visit: 'Visit the site', signout: 'Sign out',
-  title: 'Sign in to the panel', github: 'Sign in with GitHub', none: 'Nobody can sign in to this panel yet. Tell whoever manages the site.',
+  github: 'Sign in with GitHub', none: 'Nobody can sign in to this panel yet. Tell whoever manages the site.',
   denied: 'That GitHub account has no write access to this site’s repository.', failed: 'Could not sign in with GitHub. Please try again.', blocked: 'The browser blocked the GitHub window. Allow pop-ups for this site and try again.', back: 'Sign in another way'
 }
 const spanish = (navigator.language || 'en').toLowerCase().startsWith('es')
@@ -44,7 +44,7 @@ function signIn (error = '') {
   main.className = 'login'
   main.replaceChildren(h('div', { class: 'login-card' },
     logo ? h('img', { class: 'login-logo', src: logo, alt: '', 'data-plate': plate }) : null,
-    h('h1', {}, T.title), h('p', { class: 'muted' }, site),
+    h('h1', {}, title),
     error ? h('p', { class: 'alert alert-error', role: 'alert' }, error) : null,
     github ? h('button', { type: 'button', class: 'button primary', onclick: withGitHub }, T.github) : h('p', {}, T.none),
     access ? h('a', { class: 'login-github', href: '/admin/login/' }, T.back) : null))

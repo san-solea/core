@@ -11,6 +11,8 @@ declare module 'virtual:sansolea/forms' {
 // Pairs of dates of public/admin/config.yml and rules of `src/cms.ts`.
 declare module 'virtual:sansolea/panels' {
   export const panel: { editing: boolean, manual: boolean, workflow: boolean, github: string, icon: string, login: string, plate: string, configured: boolean, title: string }
+  // `nombre` or `name` of `site` in src/site.ts, or empty.
+  export const name: string
   // The site has a shop, with its panel of orders.
   export const shop: boolean
 }

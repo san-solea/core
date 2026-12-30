@@ -92,6 +92,21 @@ test('without collections /admin/ is the menu of the panels and nothing can be w
   assert.equal(accessOf(broken), null)
 })
 
+test('the name of the site comes from src/site.ts, the short one first', async t => {
+  const nameOf = async (files: Record<string, string>) => {
+    const root = project(t, files)
+    let load: ((id: string) => unknown) | undefined
+    sansolea().hooks['astro:config:setup']({ config: { root: { href: `${pathToFileURL(root).href}/` } }, updateConfig: config => { load = config.vite.plugins[2]?.load }, injectRoute: () => {} })
+    const file = join(root, 'panels.mjs')
+    writeFileSync(file, String(await load?.('\0virtual:sansolea/panels')))
+    return (await import(pathToFileURL(file).href)).name
+  }
+  assert.equal(await nameOf({ 'src/site.ts': "export const site = { name: 'Acme: long slogan', nombre: ' Acme ' }\n" }), 'Acme')
+  assert.equal(await nameOf({ 'src/site.ts': "export const site = { name: 'Acme', nombre: '' }\n" }), 'Acme')
+  assert.equal(await nameOf({ 'src/site.ts': 'export const other = 1\n' }), '')
+  assert.equal(await nameOf({}), '')
+})
+
 // A repeated name leaves the whole panel blank, and nothing else here runs these files.
 test('the scripts of the panels parse', () => {
   for (const name of ['forms-panel.js', 'mail-panel.js']) new Script(readFileSync(join(import.meta.dirname, '../../astro/admin', name), 'utf8'))
