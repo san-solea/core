@@ -266,7 +266,7 @@ Los pagos de la misma cuenta de Stripe que no son de la tienda se ignoran.
 - **Enviar** guarda transportista y seguimiento, los dos opcionales, y avisa al comprador.
 - **Devolver dinero**, todo o por unidades, con el envío como una línea más. La decisión se guarda antes de pedírsela a Stripe y lleva su propio número: dos clics, dos personas o un corte son un solo reembolso. Mientras uno está sin confirmar no se abre otro, ni se envía el pedido. Las unidades vuelven a la venta si el pedido no se había enviado.
 - **Cancelar** un pedido pagado exige devolver antes: devolverlo entero ya lo cancela. Uno sin pagar cierra su página de pago.
-- Un reembolso hecho en Stripe también cambia el pedido, pero sin decir de qué artículos: el resto solo se puede devolver entero.
+- Un reembolso hecho en Stripe también cambia el pedido, pero sin decir de qué artículos: el resto solo se puede devolver entero. Antes de cada devolución se pregunta a Stripe cuánto se ha devuelto ya: si es más de lo que consta, no devuelve nada, pone el pedido al día y pide decidir con la cifra nueva.
 - **Documentos enviados**, con `documents: true` en `src/shop.ts`: una marca manual por pedido, para lo que se manda aparte.
 - **Presupuestos** y **Contactos** son dos pestañas más, si la tienda los usa.
 - **CSV** del filtro que se está viendo, con separador y decimales del idioma del navegador, para abrirlo en una hoja de cálculo.
@@ -521,7 +521,7 @@ pnpm exec solea migrate --shop --desde-sansoul
 pnpm exec solea shop-status --compare antes.json          # «Igual que…», o qué ha cambiado
 ```
 
-`--desde-sansoul` compara el esquema con el que conoce y, si algo no coincide, para sin escribir. Si coincide, apunta como hechas las migraciones que ya trae, aplica el resto y deja en su sitio lo que estaba a medias: un correo que quizá salió queda retenido, y un presupuesto cuyo correo salió consta como enviado. Va antes de la primera publicación con esa base: `solea deploy` a secas fallaría al crear tablas que ya existen. Repetirlo no hace daño; hazlo también cuando el dominio y los avisos de Stripe ya lleguen a Soleá.
+`--desde-sansoul` compara el esquema con el que conoce y, si algo no coincide, para sin escribir. Si coincide, apunta como hechas las migraciones que ya trae, aplica el resto y deja en su sitio lo que estaba a medias: un correo que quizá salió queda retenido, un presupuesto cuyo correo salió consta como enviado, y un pago rechazado con la página aún abierta vuelve a estar pendiente. También para si queda abierta la página de pago de un presupuesto que ya no es la vigente: podría cobrar un precio antiguo. Va antes de la primera publicación con esa base: `solea deploy` a secas fallaría al crear tablas que ya existen. Repetirlo no hace daño; hazlo también cuando el dominio y los avisos de Stripe ya lleguen a Soleá, antes de una hora. Entre tanto, que nadie devuelva dinero.
 
 Los pagos abiertos en SanSoul se aplican al llegar su aviso. Su factura se emite con el botón del pedido, igual que la de las ventas que SanSoul no hubiera facturado. Tras un reembolso por importe hecho allí, solo se puede devolver el resto entero.
 
