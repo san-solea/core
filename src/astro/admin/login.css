@@ -15,10 +15,10 @@
 .login-card .input { width: 100%; height: 44px; font-size: 16px; }
 .login-card .code { height: 56px; font-size: 26px; letter-spacing: 4px; text-align: center; font-variant-numeric: tabular-nums; }
 .login-card .button { width: 100%; min-height: 44px; height: auto; justify-content: center; gap: 10px; font-size: 15px; font-weight: 600; }
-.login-card .plain { min-height: 44px; padding: 0 4px; border: 0; font: inherit; color: var(--sui-primary-accent-color-text); background: none; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.login-card .plain { min-height: 44px; padding: 0 4px; border: 0; font: inherit; color: var(--sui-color-accent-text); background: none; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .login-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
-.login-or { display: flex; align-items: center; gap: 12px; color: hsl(var(--sui-foreground-color-4-hsl)); }
-.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid hsl(var(--sui-border-color-3-hsl)); }
-.login-github { justify-self: center; display: inline-flex; align-items: center; min-height: 44px; color: hsl(var(--sui-foreground-color-3-hsl)); }
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--sui-color-text-tertiary); }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--sui-color-border-secondary); }
+.login-github { justify-self: center; display: inline-flex; align-items: center; min-height: 44px; color: var(--sui-color-text-secondary); }
 .login-card .alert { margin: 0; }
-.login-card :focus-visible, .login-card .input:focus { outline: 2px solid var(--sui-primary-accent-color); outline-offset: 1px; }
+.login-card :focus-visible, .login-card .input:focus { outline: 2px solid var(--sui-color-accent); outline-offset: 1px; }

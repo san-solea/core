@@ -187,10 +187,8 @@ function adoptTheme () {
   }
   const style = window.parent.getComputedStyle(parentRoot)
   for (let index = 0; index < style.length; index++) if (style[index].startsWith('--sui-')) root.style.setProperty(style[index], style.getPropertyValue(style[index]))
-  const lightness = Number(style.getPropertyValue('--sui-background-color-1-hsl').trim().split(/\s+/)[2]?.replace('%', ''))
   const declared = window.parent.document.documentElement.dataset.theme
   if (declared === 'dark' || declared === 'light') root.dataset.theme = declared
-  else if (Number.isFinite(lightness)) root.dataset.theme = lightness < 50 ? 'dark' : 'light'
   root.dataset.embedded = 'true'
 }
 

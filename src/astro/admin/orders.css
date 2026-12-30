@@ -1,29 +1,29 @@
 /* Orders panel: only what panel.css does not have. A site without a shop never loads it. */
 .orders-layout { margin-top: 0; border-top: 0; }
 .orders-toolbar + .alert { margin-bottom: 12px; }
-.alert + .orders-layout { margin-top: 12px; border-top: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+.alert + .orders-layout { margin-top: 12px; border-top: 1px solid var(--sui-color-border-secondary); }
 .orders-bar .search { flex: 1 1 200px; }
 .orders-bar .select { flex: 0 1 auto; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.detail-pane a:not(.button) { color: var(--sui-primary-accent-color-text); }
+.detail-pane a:not(.button) { color: var(--sui-color-accent-text); }
 .detail-pane .actions + .fields { margin-top: 12px; }
 .num, .data-table td.num, .data-table th.num { text-align: end; font-variant-numeric: tabular-nums; }
 .data-table .col-items { min-width: 200px; max-width: 420px; }
-.next-step, .detail-pane .boxed { margin-top: 12px; padding: 12px; border: 1px solid hsl(var(--sui-border-color-3-hsl)); border-radius: 6px; background: hsl(var(--sui-background-color-2-hsl)); }
+.next-step, .detail-pane .boxed { margin-top: 12px; padding: 12px; border: 1px solid var(--sui-color-border-secondary); border-radius: 6px; background: var(--sui-color-background); }
 .next-step .actions:first-child { margin-top: 0; }
 .next-step form { margin-top: 12px; }
-.detail-pane form label { font-size: var(--sui-font-size-small); }
+.detail-pane form label { font-size: var(--sui-font-size-sm); }
 .detail-pane form > :is(.editor-grid, p, .actions) { margin-top: 10px; }
 .detail-pane form label > :is(.input, .select) { margin-top: 4px; }
 .lines { width: 100%; border-collapse: collapse; }
-.lines td, .lines th { padding: 6px 0; text-align: start; vertical-align: top; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); font-weight: 400; }
+.lines td, .lines th { padding: 6px 0; text-align: start; vertical-align: top; border-bottom: 1px solid var(--sui-color-border-secondary); font-weight: 400; }
 .lines td + td, .lines th + td { padding-inline-start: 12px; }
 .lines .num { text-align: end; white-space: nowrap; }
 .lines .total > * { font-weight: 700; border-bottom: 0; }
 .lines .select { min-width: 64px; }
 .address { white-space: pre-line; overflow-wrap: anywhere; font-style: normal; }
 .history { list-style: none; margin: 0; padding: 0; }
-.history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+.history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--sui-color-border-secondary); }
 .history li > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .history .small { display: block; }
 .stock-page { flex: 1; overflow: auto; padding: 12px 16px 32px; }
@@ -42,10 +42,10 @@
 @media (max-width: 599px) {
   .orders-table, .orders-table tbody { display: block; width: 100%; }
   .orders-table thead { display: none; }
-  .orders-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+  .orders-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; border-bottom: 1px solid var(--sui-color-border-secondary); }
   .orders-table td { padding: 0; border: 0; min-width: 0; max-width: none; }
-  .orders-table .col-buyer { order: 1; font-size: var(--sui-font-size-default); font-weight: 600; color: hsl(var(--sui-foreground-color-2-hsl)); }
-  .orders-table .col-total { order: 2; font-size: var(--sui-font-size-default); }
+  .orders-table .col-buyer { order: 1; font-size: var(--sui-font-size-md); font-weight: 600; color: var(--sui-color-text); }
+  .orders-table .col-total { order: 2; font-size: var(--sui-font-size-md); }
   .orders-table .col-items { order: 3; grid-column: 1 / -1; min-width: 0; max-width: none; }
   .orders-table .col-state { order: 4; }
   .orders-table .col-date { order: 5; }
@@ -60,9 +60,9 @@
 }
 
 /* The editor of a quote. */
-.quote-heading { margin: 12px 0 0; padding-bottom: 4px; font-size: var(--sui-font-size-default); }
+.quote-heading { margin: 12px 0 0; padding-bottom: 4px; font-size: var(--sui-font-size-md); }
 .quote-lines { list-style: none; margin: 0; padding: 0; }
-.quote-lines li { display: grid; grid-template-columns: minmax(180px, 1fr) 72px auto 96px minmax(76px, auto) 36px; align-items: start; gap: 8px; padding: 8px 0; border-bottom: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+.quote-lines li { display: grid; grid-template-columns: minmax(180px, 1fr) 72px auto 96px minmax(76px, auto) 36px; align-items: start; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--sui-color-border-secondary); }
 .quote-lines li > :is(span, .button) { line-height: 32px; }
 .quote-lines .input { width: 100%; }
 .quote-line-name { display: grid; gap: 2px; }
@@ -71,7 +71,7 @@
 .quote-editor .editor-field .inline label { flex: none; margin: 0; }
 .quote-editor .editor-field .inline .select { margin: 0; }
 .quote-editor [hidden] { display: none; }
-.quote-actions { position: sticky; bottom: -32px; margin-top: 16px; padding: 8px 0 12px; background: hsl(var(--sui-background-color-1-hsl)); border-top: 1px solid hsl(var(--sui-border-color-3-hsl)); }
+.quote-actions { position: sticky; bottom: -32px; margin-top: 16px; padding: 8px 0 12px; background: var(--sui-color-background-content); border-top: 1px solid var(--sui-color-border-secondary); }
 .preline { white-space: pre-line; }
 .contacts { max-width: 860px; }
 .stock-page > .actions > p { flex: 1 1 320px; margin: 0; }

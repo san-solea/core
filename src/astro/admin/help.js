@@ -64,14 +64,14 @@ function blocks (open, role, links) {
 async function showPage () {
   const dark = window.matchMedia('(prefers-color-scheme: dark)')
   const theme = () => {
-    let value = dark.matches ? 'dark' : 'light'
+    const root = document.documentElement
+    const declared = outer?.dataset.theme
+    root.dataset.theme = ['dark', 'light'].includes(declared) ? declared : dark.matches ? 'dark' : 'light'
     if (outer) {
-      const root = window.parent.document.querySelector('.sui.app-shell') || window.parent.document.body
-      const lightness = Number(window.parent.getComputedStyle(root).getPropertyValue('--sui-background-color-1-hsl').trim().split(/\s+/)[2]?.replace('%', ''))
-      if (['dark', 'light'].includes(outer.dataset.theme)) value = outer.dataset.theme
-      else if (Number.isFinite(lightness)) value = lightness < 50 ? 'dark' : 'light'
+      const shell = window.parent.document.querySelector('.sui.app-shell') || window.parent.document.body
+      const style = window.parent.getComputedStyle(shell)
+      for (const name of style) if (name.startsWith('--sui-')) root.style.setProperty(name, style.getPropertyValue(name))
     }
-    document.documentElement.dataset.theme = value
   }
   theme()
   dark.addEventListener('change', theme)

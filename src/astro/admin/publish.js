@@ -52,31 +52,40 @@ const T = (navigator.language || 'en').toLowerCase().startsWith('es') ? ES : EN
 // Its own colours: the names of Sveltia's change between versions; only its theme is followed.
 const STYLES = `
 :host { all: initial; position: fixed; z-index: 1000; right: 16px; bottom: 16px; max-width: calc(100vw - 32px);
-  --bg: #fff; --hover: #eaebec; --text: #0c0d0e; --line: #b2b7bc; --soft: #c9cccf; --link: #1466b8; color-scheme: light;
-  font: 15px/1.45 "Source Sans 3", system-ui, sans-serif; color: var(--text); }
-:host([data-theme="dark"]) { --bg: #121416; --hover: #25292d; --text: #f0f2f3; --line: #373d43; --soft: #2e3338; --link: #66b3ff; color-scheme: dark; }
+  --link: var(--sui-color-accent-text, light-dark(#1466b8, #3399ff)); color-scheme: light;
+  font: var(--sui-font-size-md, 15px)/1.5 var(--sui-font-family-body, "Source Sans 3", system-ui, sans-serif); }
+:host([data-theme="dark"]) { color-scheme: dark; }
 * { box-sizing: border-box; }
 button, a { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-.card, .chip { border: 1px solid var(--line); background: var(--bg); box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
-.chip { display: flex; align-items: center; gap: 8px; margin-left: auto; min-height: 44px; padding: 8px 16px; border-radius: 22px; font-weight: 600; text-align: left; }
-.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
-.card { width: 420px; max-width: 100%; max-height: min(70vh, 560px); display: flex; flex-direction: column; border-top: 4px solid var(--tone); border-radius: 8px; }
-[data-tone="error"] { --tone: hsl(0 72% 50%); }
-[data-tone="info"] { --tone: hsl(210 80% 45%); }
-[data-tone="warning"] { --tone: hsl(40 90% 45%); }
-header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 16px; }
-h2 { flex: 1; margin: 0; font-size: 17px; line-height: 1.3; }
-header button { width: 44px; height: 44px; border-radius: 50%; font-size: 22px; line-height: 1; }
-header button:hover, .chip:hover { background: var(--hover); }
-.body { padding: 0 16px 16px; overflow: auto; }
+.card, .chip { color: var(--notice-text); background: var(--notice-bg); border: 1px solid var(--notice-border);
+  box-shadow: 0 8px 16px var(--sui-popup-shadow-color, #0006); }
+.chip { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-height: 44px; padding: 8px 14px; border-radius: 999px; text-align: start; }
+.card { width: 420px; max-width: 100%; max-height: min(70vh, 560px); display: flex; flex-direction: column; border-radius: var(--sui-control-md-border-radius, 4px); }
+[data-tone="error"] { --notice-text: var(--sui-color-error-text, light-dark(#760a0a, #f58989));
+  --notice-bg: var(--sui-color-error-background, light-dark(#f6d5d5, #240f0f));
+  --notice-border: var(--sui-color-error-border, light-dark(#ca6868, #8f3232)); }
+[data-tone="info"] { --notice-text: var(--sui-color-info-text, light-dark(#0a4076, #89bff5));
+  --notice-bg: var(--sui-color-info-background, light-dark(#d5e6f6, #0f1a24));
+  --notice-border: var(--sui-color-info-border, light-dark(#86add5, #32618f)); }
+[data-tone="warning"] { --notice-text: var(--sui-color-warning-text, light-dark(#76520a, #f5d189));
+  --notice-bg: var(--sui-color-warning-background, light-dark(#f6ebd5, #241d0f));
+  --notice-border: var(--sui-color-warning-border, light-dark(#d5ba86, #8f7032)); }
+.icon { flex: none; width: 1em; overflow: hidden; white-space: nowrap; direction: ltr;
+  font: 400 24px/1 "Material Symbols Outlined"; font-feature-settings: "liga";
+  font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; user-select: none; }
+header { display: flex; align-items: center; gap: 8px; padding-inline: 8px 4px; }
+h2 { flex: 1; margin: 0; font: inherit; font-weight: 600; }
+header button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--sui-control-md-border-radius, 4px); }
+header button:hover, .chip:hover { background: color-mix(in srgb, var(--notice-bg), var(--notice-text) 10%); }
+.body { padding: 0 12px 12px; overflow: auto; overflow-wrap: anywhere; }
 p { margin: 8px 0; }
 ul { margin: 0; padding: 0; list-style: none; }
-li { padding: 10px 0; border-top: 1px solid var(--soft); overflow-wrap: anywhere; }
+li { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--notice-border), transparent 40%); }
 li strong, li span { display: block; }
 .fix { font-weight: 600; }
-a { display: inline-block; padding: 6px 0; color: var(--link); }
+a { display: inline-block; padding: 6px 0; text-decoration: underline; }
 summary { cursor: pointer; padding: 10px 0; }
 /* On phones the CMS has a bar at the bottom and its «New» button on the right. */
 @media (max-width: 480px) { :host { left: 12px; right: 12px; bottom: 76px; max-width: none; pointer-events: none; } .card { width: 100%; pointer-events: auto; } .chip { margin: 0; max-width: calc(100% - 72px); pointer-events: auto; } }
@@ -187,6 +196,7 @@ const opened = () => {
 }
 
 const editing = () => /^#\/collections\/[^/]+\/(entries\/|new)/.test(location.hash)
+const icon = name => h('span', { class: 'icon', 'aria-hidden': 'true' }, name)
 
 // The entry that is open or just saved, or how many have a date.
 function datesView () {
@@ -225,13 +235,14 @@ function render () {
     else dismissed.set(signature(result))
     expanded = false
     render()
+    host?.shadowRoot.querySelector('.chip')?.focus()
   }
   const stays = shown.dates || result.state === 'failed'
   root.replaceChildren(h('style', {}, STYLES), expanded
     ? h('section', { class: 'card', 'data-tone': shown.tone, role: shown.tone === 'error' ? 'alert' : 'status', 'aria-label': T.region },
-      h('header', {}, h('h2', {}, shown.title), h('button', { type: 'button', 'aria-label': stays ? T.minimize : T.close, onclick: close }, stays ? '–' : '×')),
+      h('header', {}, icon(shown.tone), h('h2', {}, shown.title), h('button', { type: 'button', 'aria-label': stays ? T.minimize : T.close, onclick: close }, icon(stays ? 'remove' : 'close'))),
       h('div', { class: 'body' }, shown.body))
-    : h('button', { type: 'button', class: 'chip', 'data-tone': shown.tone, 'aria-expanded': 'false', onclick: () => { expanded = true; render() } }, h('span', { class: 'dot' }), shown.chip))
+    : h('button', { type: 'button', class: 'chip', 'data-tone': shown.tone, 'aria-expanded': 'false', onclick: () => { expanded = true; render(); root.querySelector('header button')?.focus() } }, icon(shown.tone), shown.chip))
 }
 
 async function read () {
