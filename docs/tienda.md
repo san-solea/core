@@ -510,6 +510,25 @@ Las migraciones de `migrations-shop/` solo añaden: nunca se cambia una publicad
 
 Quien cambie uno de estos formatos debe seguir leyendo los anteriores.
 
+## Traspaso desde SanSoul
+
+La base de una tienda de SanSoul sirve tal cual: no se copia, cambia de motor. **Solo uno puede trabajar con ella a la vez**, así que antes de cada cambio los dos tienen el cobro cerrado y el cron apagado, y la cola del que sale está vacía. Pon su ID en `COMMERCE_DB`, usa las mismas series de factura e importa las solicitudes ([formularios](formularios.md)).
+
+```sh
+pnpm exec solea shop-status --json > antes.json           # recuentos, importes y último número de cada serie
+pnpm exec solea migrate --shop --desde-sansoul --check    # solo comprueba
+pnpm exec solea migrate --shop --desde-sansoul
+pnpm exec solea shop-status --compare antes.json          # «Igual que…», o qué ha cambiado
+```
+
+`--desde-sansoul` compara el esquema con el que conoce y, si algo no coincide, para sin escribir. Si coincide, apunta como hechas las migraciones que ya trae, aplica el resto y deja en su sitio lo que estaba a medias: un correo que quizá salió queda retenido, y un presupuesto cuyo correo salió consta como enviado. Va antes de la primera publicación con esa base: `solea deploy` a secas fallaría al crear tablas que ya existen. Repetirlo no hace daño; hazlo también cuando el dominio y los avisos de Stripe ya lleguen a Soleá.
+
+Los pagos abiertos en SanSoul se aplican al llegar su aviso. Su factura se emite con el botón del pedido, igual que la de las ventas que SanSoul no hubiera facturado. Tras un reembolso por importe hecho allí, solo se puede devolver el resto entero.
+
+`solea migrate --shop --a-sansoul` es la vuelta: aparca los avisos que SanSoul no entiende hasta volver a Soleá, y se niega si queda un reembolso sin confirmar. SanSoul ve el total devuelto, no el desglose por artículo, y no deja enviar un pedido con una parte devuelta. No restaures una copia de la base para volver: borraría los pedidos y facturas posteriores.
+
+Las tres órdenes trabajan con la base de Cloudflare, no con la local, y piden `CLOUDFLARE_API_TOKEN`.
+
 ## Límites
 
 - 10 productos distintos y 10 unidades de cada uno por pedido.
