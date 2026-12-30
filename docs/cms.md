@@ -176,10 +176,10 @@ No es un secreto: las imágenes subidas son públicas desde que se publica cualq
 | Opción | Plan Free, permisos y recuperación |
 | --- | --- |
 | Cron del Worker | Reutiliza el cron de formularios, uno de los cinco por cuenta. El Worker pide `repository_dispatch` con un token de la App acotado al repositorio, que necesita `Contents: write`. D1 espacia y conserva los reintentos. |
-| Alarma de Durable Object | Usa una alarma por objeto y consume cuota de Durable Objects (almacenamiento SQLite en Free). Cloudflare reintenta hasta seis veces si la alarma lanza un error. El sitio tendría que rearmar la alarma y comprobar si GitHub terminó. Usa el mismo permiso GitHub y sigue esperando la compilación. |
+| Alarma de Durable Object | Usa una alarma por objeto. En Free cuenta para las 100 000 solicitudes diarias de Durable Objects y necesita almacenamiento SQLite. Cloudflare reintenta hasta seis veces si la alarma lanza un error. El sitio tendría que rearmar la alarma y comprobar si GitHub terminó. Usa el mismo permiso GitHub y sigue esperando la compilación. |
 | Programador de la agencia | Un cron central o temporizador del VPS recibe el calendario de cada web. Necesita un token por repositorio o una App instalada en todos ellos y debe conservar reintentos y alertas si el programador se cae. |
 
-[Límites de Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Alarmas de Durable Objects](https://developers.cloudflare.com/durable-objects/api/alarms/) · [Límites de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/) · [Permisos del evento de GitHub](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
+[Límites de Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Alarmas de Durable Objects](https://developers.cloudflare.com/durable-objects/api/alarms/) · [Cuotas de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) · [Permisos del evento de GitHub](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
 
 ## Si un cambio no se publica
 
