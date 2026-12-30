@@ -78,7 +78,8 @@ describe('what is seen at the moment of the build', () => {
     assert.equal(await build({
       antes: '\n\n---\nfecha: 2027-06-01\n---\nAún no',
       fuera: '\n--- # inicio\nretirar: 2027-01-05\n--- # cierre\nAntigua',
-      cierre: '---\nfecha: 2027-06-01\n+++\nAún no'
+      cierre: '---\nfecha: 2027-06-01\n+++\nAún no',
+      fusion: '---\nbase: &base\n  fecha: 2027-06-01\n<<: *base\n---\nAún no'
     }), '')
   })
 
