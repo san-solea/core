@@ -4,7 +4,7 @@ Catálogo en archivos, carrito, envío e impuestos calculados en el servidor y p
 
 Hay catálogo, envío e IVA por destino, pago, panel de pedidos, avisos por correo, reembolsos, facturas, presupuestos, aviso de compra a medias y contactos. No hay variantes de producto, cupones, suscripciones ni descargas.
 
-Dos tiendas de ejemplo, montadas solo con lo que se explica aquí: [`examples/tienda`](../examples/tienda/), que lo usa todo, y [`examples/tienda-2`](../examples/tienda-2/), en inglés, con existencias, un solo país y sin facturas propias.
+Dos tiendas de ejemplo, montadas solo con lo que se explica aquí: [`examples/tienda`](https://github.com/san-solea/core/tree/main/examples/tienda), que lo usa todo, y [`examples/tienda-2`](https://github.com/san-solea/core/tree/main/examples/tienda-2), en inglés, con existencias, un solo país y sin facturas propias.
 
 ## Montarla
 
@@ -156,7 +156,7 @@ De Packlink se usa el servicio más barato de `company` que se entrega en el dom
 | Responde, pero esa empresa no va | A presupuesto |
 
 - Cada respuesta vale 30 minutos (5 si fue un fallo) y se guarda por su pregunta exacta: destino, caja y peso. Si caduca antes de pagar se pregunta otra vez, y si el precio es otro se enseña y no se cobra. Con la página de pago ya abierta, el importe no cambia: dura lo que `sessionMinutes`.
-- A `fallback` no se le suma `surcharge`: ponlo ya incluido. Como el resto de importes, lleva el IVA de la regla, que se quita si la venta va exenta. Ponlo por país y peso: los precios cambian mucho (28/12/2026, 5 kg con Correos: 18,86 € a Alemania y 42,89 € a Finlandia). [`examples/tienda/src/shop.ts`](../examples/tienda/src/shop.ts) trae una tabla con los precios de ese día, con IVA y más 1 € de recargo, redondeados hacia arriba; repásala de vez en cuando. A un país donde la empresa no va, no se le pone.
+- A `fallback` no se le suma `surcharge`: ponlo ya incluido. Como el resto de importes, lleva el IVA de la regla, que se quita si la venta va exenta. Ponlo por país y peso: los precios cambian mucho (28/12/2026, 5 kg con Correos: 18,86 € a Alemania y 42,89 € a Finlandia). [`examples/tienda/src/shop.ts`](https://github.com/san-solea/core/blob/main/examples/tienda/src/shop.ts) trae una tabla con los precios de ese día, con IVA y más 1 € de recargo, redondeados hacia arriba; repásala de vez en cuando. A un país donde la empresa no va, no se le pone.
 - Correos tiene hasta 2 kg «Paq Light», a menudo a la mitad de precio, si los tres lados de la caja suman 90 cm como mucho (visto el 28/12/2026): elige `boxCm` con eso en cuenta. Si la caja no cabe ahí, la reserva de hasta 2 kg tiene que ser la del envío normal.
 - El peso es la suma de los productos con su embalaje. Varias unidades se preguntan como una sola caja de `boxCm`: comprueba que quepan con `maxKg` o `maxUnits`.
 - Sin `PACKLINK_API_KEY` se pregunta el precio público, solo con `COMMERCE_ENV=test`. En una tienda real, sin clave se cobra `fallback`. **La consulta con clave está sin probar**: falta una cuenta.
