@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FILES } from './files.ts'
 
 // Package root (dist/cli/ or src/cli/ → ../..): template/ and migrations/ live there.
 export const PACKAGE_ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..'))
@@ -13,13 +14,7 @@ export const PACKAGE_VERSION: string = JSON.parse(readFileSync(join(PACKAGE_ROOT
 export const LOCAL_D1 = '00000000-0000-4000-8000-000000000000'
 export const PACKAGE_MIGRATIONS_TABLE = 'sansolea_migrations'
 
-export const FILES = {
-  cloudflare: 'cloudflare.config.ts',
-  astro: 'astro.config.mjs',
-  forms: 'src/forms.ts',
-  site: 'src/site.ts',
-  cms: 'public/admin/config.yml'
-}
+export { FILES }
 
 export interface Project {
   root: string

@@ -8,6 +8,9 @@ import { checkCsp, runCspBuild } from './csp.ts'
 import type { CspOptions } from './csp.ts'
 import { warnMediaSizes } from './media.ts'
 import { configOf, editable, panelOf } from './panel.ts'
+import { openSchedule, planOf, writeRetired } from './schedule.ts'
+import type { ScheduleOptions } from './schedule.ts'
+import type { Schedule } from './admin/schedule.ts'
 import { runSeoBuild } from './seo/build.ts'
 import type { Logger, SeoOptions } from './seo/build.ts'
 
@@ -33,6 +36,8 @@ export interface SoleaOptions {
   seo?: SeoOptions | false
   // Content Security Policy in every prerendered page. `true`, or the sources to add to each directive.
   csp?: boolean | CspOptions
+  // Collections whose entries come out or are taken down by date (docs/cms.md). Off without it.
+  schedule?: ScheduleOptions
 }
 
 // Minimal structural types: `astro` stays an optional peer of the package.
@@ -70,12 +75,12 @@ export function mirrorOf (root: string): { origins: string[], fileMax: number } 
 }
 
 // `virtual:sansolea/cms`, for /admin/: the pairs of dates of the CMS configuration and the rules of
-// the project (`src/cms.ts`, optional). A site without CMS or with an unreadable `config.yml` has none.
-function cmsModule (root: string): string {
+// the project (`src/cms.ts`, optional), and the dates that publish or take down (`schedule`). A site without CMS or with an unreadable `config.yml` has none.
+function cmsModule (root: string, schedule: Schedule | null): string {
   let pairs: ReturnType<typeof datePairs> = []
   try { pairs = datePairs(parse(readFileSync(resolve(root, 'public/admin/config.yml'), 'utf8'))) } catch {}
   const file = resolve(root, 'src/cms.ts')
-  return `${existsSync(file) ? `import * as project from ${JSON.stringify(file)}` : 'const project = {}'}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = ${JSON.stringify(pairs)}\n`
+  return `${existsSync(file) ? `import * as project from ${JSON.stringify(file)}` : 'const project = {}'}\nexport const rules = Array.isArray(project.default) ? project.default : []\nexport const pairs = ${JSON.stringify(pairs)}\nexport const schedule = ${JSON.stringify(schedule)}\n`
 }
 
 // Exposes `virtual:sansolea/forms`: `default` is the validated manifest the
@@ -87,6 +92,7 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
   let publicDir: string | undefined
   let srcDir: string | undefined
   let project = ''
+  let schedule: Schedule | null = null
   const csp = options.csp === true ? {} : options.csp || undefined
   if (csp) checkCsp(csp)
   return {
@@ -102,17 +108,20 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
       async 'astro:build:done' ({ dir, logger }) {
         warnMediaSizes(project, [publicDir, srcDir], fileURLToPath(dir.href), logger)
         for (const notice of (await panelOf(project, publicDir)).notices) logger.warn(notice)
+        const retired = writeRetired(fileURLToPath(dir.href), logger)
         if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger)
         if (options.seo === false) return
         const seo = options.seo ?? {}
         const cms = seo.audit === undefined && process.env.SOLEA_CMS_EDIT === '1'
         if (cms) logger.info('cambio guardado en el CMS: los errores de SEO se avisan y no impiden publicar')
-        runSeoBuild(fileURLToPath(dir.href), origin, { ...seo, report: process.env.SOLEA_REPORT || undefined, ...(cms ? { audit: 'warn' } : {}) }, logger)
+        // A link to what now leads somewhere else is not broken.
+        runSeoBuild(fileURLToPath(dir.href), origin, { ...seo, redirected: retired, report: process.env.SOLEA_REPORT || undefined, ...(cms ? { audit: 'warn' } : {}) }, logger)
       },
       'astro:config:setup' ({ config, updateConfig, injectRoute }) {
         const root = fileURLToPath(config.root.href)
         const files = config.publicDir ? fileURLToPath(config.publicDir.href) : resolve(root, 'public')
         project = root
+        schedule = openSchedule(options.schedule)
         const editing = editable(configOf(files))
         const file = resolve(root, options.forms ?? 'src/forms.ts')
         const mirror = mirrorOf(root)
@@ -129,16 +138,16 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
               name: 'sansolea:forms',
               resolveId: id => id === VIRTUAL_FORMS ? RESOLVED : undefined,
               load: (id: string) => id === RESOLVED
-                ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport const mirror = ${JSON.stringify(mirror)}\nexport default ${manifest}\n`
+                ? `import site from ${JSON.stringify(file)}\nimport { buildManifest } from 'sansolea/astro/define'\nexport { site }\nexport const mirror = ${JSON.stringify(mirror)}\nexport default ${schedule ? `{ ...${manifest}, schedule: ${JSON.stringify(planOf(root))} }` : manifest}\n`
                 : undefined
             }, {
               name: 'sansolea:cms',
               resolveId: id => id === VIRTUAL_CMS ? RESOLVED_CMS : undefined,
-              load: (id: string) => id === RESOLVED_CMS ? cmsModule(root) : undefined
+              load: (id: string) => id === RESOLVED_CMS ? cmsModule(root, schedule) : undefined
             }, {
               name: 'sansolea:panels',
               resolveId: id => id === VIRTUAL_PANELS ? RESOLVED_PANELS : undefined,
-              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = false\nexport const panel = ${JSON.stringify((await panelOf(root, files)).panel)}\n${nameModule(root)}` : undefined
+              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = false\nexport const panel = ${JSON.stringify({ ...(await panelOf(root, files)).panel, dates: Boolean(schedule) })}\n${nameModule(root)}` : undefined
             }]
           }
         })

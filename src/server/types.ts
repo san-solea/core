@@ -111,6 +111,27 @@ export interface AccessSpec {
 // the Worker, which gives them after signing in: never in a page.
 export interface PanelLink { label: string, url: string }
 
+// What `scheduled()` found when the site was built (astro/schedule.ts). It lives only in the Worker:
+// nobody without a session gets the title of what is not out yet.
+export interface ScheduleItem {
+  collection: string
+  // As in the CMS address.
+  id: string
+  title: string
+  kind?: string
+  // Only while it is to come.
+  publish?: number
+  retire?: number
+}
+export interface SchedulePlan {
+  // Instant the build took as «now».
+  built: number
+  timeZone: string
+  // Instants after it in which the site has to be built again, in order.
+  changes: number[]
+  items: ScheduleItem[]
+}
+
 export interface Manifest {
   version: number
   site: string
@@ -120,6 +141,7 @@ export interface Manifest {
   publish?: PublishSpec
   access?: AccessSpec
   links?: PanelLink[]
+  schedule?: SchedulePlan
   // `<page>#<form id>` (or `*#<form id>` for any page) → spec reference.
   forms: Record<string, string>
   specs: Record<string, FormSpec>

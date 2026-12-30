@@ -306,11 +306,19 @@ function fromMedia (output: string, { root, content }: Input): PublishIssue[] {
   }))
 }
 
+// A date of `schedule` that cannot be read (astro/schedule.ts).
+function fromDates (output: string, { content }: Input): PublishIssue[] {
+  return [...plain(output).matchAll(/sansolea: (\S+): no se entiende la fecha de «([^»]+)»/g)].flatMap(([, file, field]) => {
+    const entry = content?.entries.find(candidate => candidate.file === file)
+    return entry ? [{ level: 'error' as const, ...at(entry, labelAt(entry.fields, field!)), text: 'No se entiende la fecha.', fix: 'Elígela otra vez en el calendario.' }] : []
+  })
+}
+
 const BREAKS_WITH_DATA = /\b(TypeError|RangeError)\b|Cannot read propert|is not (a function|iterable)|Invalid (time value|date)/
 
 export function explainFailure (output: string, input: Input): Explanation {
   const { root, content, changed } = input
-  let issues = [...schemaErrors(output).flatMap(error => fromSchema(error, input)), ...fromMedia(output, input)]
+  let issues = [...schemaErrors(output).flatMap(error => fromSchema(error, input)), ...fromMedia(output, input), ...fromDates(output, input)]
   // `seo.audit: 'error'` in the project: the audit is what stops it.
   if (!issues.length && /\d+ errores de SEO/.test(output)) issues = input.audit.filter(issue => issue.level === 'error').flatMap(issue => fromAudit(issue, content) ?? [])
   // A template that breaks with the data (`undefined.map`): the field this publication left wrong.

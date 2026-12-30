@@ -12,6 +12,8 @@ export interface Panel {
   manual: boolean
   // Saving makes a draft for someone to review (`editorial_workflow`).
   workflow: boolean
+  // Entries come out or are taken down by date (`schedule`).
+  dates?: boolean
   // Where to sign in with GitHub when the CMS is not there to do it; empty, nowhere.
   github: string
   // Browser tab and top left corner. Empty: none.

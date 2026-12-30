@@ -66,11 +66,29 @@ const large = !panel.login && !panel.configured
   </script>
   <!-- Rules about several fields, before saving. Apart: if it fails, the CMS opens without them. -->
   <script>
-    import { pairs, rules } from 'virtual:sansolea/cms'
+    import { pairs, rules, schedule } from 'virtual:sansolea/cms'
     import { ownRules } from './rules.ts'
+    import { scheduleRules, timesOf } from './schedule.ts'
     import { registerValidators } from './validators.ts'
     const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
-    registerValidators(window.CMS, [...ownRules(pairs), ...rules], lang)
+    registerValidators(window.CMS, [...ownRules(pairs), ...(schedule ? scheduleRules(schedule) : []), ...rules], lang)
+    // What was just saved has a date: publish.js says when it comes out, without waiting for the build.
+    if (schedule) {
+      try {
+        window.CMS.registerEventListener({
+          name: 'postSave',
+          handler ({ entry }) {
+            const { data, collection, slug } = entry.toJS()
+            const rule = schedule.collections[collection]
+            if (!rule) return
+            const title = [data.title, data.titulo, data.name, data.nombre].find(value => typeof value === 'string' && value.trim())
+            window.dispatchEvent(new CustomEvent('solea-dates', { detail: { collection, id: slug, title: title ?? slug, timeZone: schedule.timeZone, ...timesOf(data, rule, schedule.timeZone) } }))
+          }
+        })
+      } catch (error) {
+        console.error('sansolea: the dates are said once published', error)
+      }
+    }
   </script>
   <!-- Why a change was not published, and what to improve in what was. -->
   <script src={publish} defer></script>

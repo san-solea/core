@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { applies, messagesOf } from '../../astro/admin/rules.ts'
 import type { CmsField, CmsRule } from '../../astro/admin/rules.ts'
-import { FILES } from '../project.ts'
+import { FILES } from '../files.ts'
 
 // What the CMS lets a person edit: the entries of `public/admin/config.yml` with the labels they
 // see there. The notices speak in those terms, never in paths or field names.

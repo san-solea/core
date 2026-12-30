@@ -46,6 +46,7 @@ export async function publishRoute ({ request, env, ctx, path, manifest, mailer,
   const row = rows.find(item => item.sha === status.sha)
   return jsonResponse({
     ...status,
+    ...(manifest.schedule ? { schedule: { built: manifest.schedule.built, timeZone: manifest.schedule.timeZone, items: manifest.schedule.items } } : {}),
     // To whom it was said, only if it was: the person decides whether to call someone.
     ...(status.fault === 'system' || status.mirror ? { notified: row?.notice === 'sent' && row.notice_fault === 'system' ? row.notice_to : null, maintenance: recipients(manifest, { fault: 'system', email: '' }) } : {})
   })

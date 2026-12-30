@@ -5,7 +5,7 @@ import type { Panel } from '../panel.ts'
 // the links of the project, is not here: the Worker gives it to whoever may see it.
 
 export interface HelpInput {
-  panel: Pick<Panel, 'editing' | 'manual' | 'workflow' | 'github'>
+  panel: Pick<Panel, 'editing' | 'manual' | 'workflow' | 'github' | 'dates'>
   // Host of the site and what `panel` in defineSite adds.
   site: string
   contact?: string
@@ -24,7 +24,7 @@ export interface HelpText { title: string, intro: string, blocks: HelpBlock[], m
 const line = (condition: unknown, text: string, extra: Omit<HelpLine, 'text'> = {}): HelpLine[] => condition ? [{ text, ...extra }] : []
 
 export function helpText (input: HelpInput, lang: 'es' | 'en'): HelpText {
-  const { panel: { editing, manual, workflow, github }, site, access, forms, shop } = input
+  const { panel: { editing, manual, workflow, github, dates }, site, access, forms, shop } = input
   const es = lang === 'es'
   const t = (spanish: string, english: string) => es ? spanish : english
   const blocks: HelpBlock[] = [{
@@ -49,6 +49,7 @@ export function helpText (input: HelpInput, lang: 'es' | 'en'): HelpText {
         ...line(manual && !workflow, t('«Guardar» no publica. Para que se vea en la web, pulsa «Guardar y publicar» o, al terminar varios cambios, «Publicar cambios» en el menú de tu cuenta.', '“Save” does not publish. To see it on the site, press “Save and Publish” or, after several changes, “Publish Changes” in your account menu.')),
         ...line(manual && !workflow, t('Se publica todo lo guardado, también lo de otras personas.', 'Everything saved is published, other people’s changes included.')),
         ...line(!manual && !workflow, t('Al guardar, el cambio se publica solo.', 'When you save, the change is published on its own.')),
+        ...line(Boolean(dates), t('Si le pones una fecha futura a lo que se publica por fecha, sale solo ese día. Hasta entonces no se ve en la web, y el panel dice cuándo saldrá.', 'If what is published by date has a future date, it comes out on its own that day. Until then it is not on the site, and the panel says when it will.')),
         ...line(true, t('La web tarda uno o dos minutos en actualizarse. Si algo lo impide, el panel te dice qué corregir.', 'The site takes a minute or two to update. If something stops it, the panel tells you what to fix.'))
       ]
     })

@@ -6,6 +6,7 @@ export type { CmsEntry, CmsResult, CmsRule } from './admin/rules.ts'
 export * as schema from './seo/jsonld.ts'
 export type { JsonLd } from './seo/jsonld.ts'
 export type { CspOptions } from './csp.ts'
+export type { ScheduleOptions, ScheduleRule } from './schedule.ts'
 export type { SeoOptions } from './seo/build.ts'
 export type { LlmsOptions, RobotsOptions } from './seo/files.ts'
 

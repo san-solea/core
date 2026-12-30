@@ -16,6 +16,13 @@ const ES = {
   mirrorTitle: 'Publicado, con un retraso', mirrorChip: 'Publicado, con un retraso',
   warnings: 'Publicado. Se puede mejorar', warningsChip: n => `${n} ${n === 1 ? 'aviso' : 'avisos'} en la web`,
   warningsIntro: 'Tu cambio ya está en la web. Esto no impide publicar, pero conviene corregirlo:',
+  waiting: 'Programada: todavía no está en la web', retiring: 'Se retirará sola', gone: 'Retirada de la web', dates: 'Con fecha',
+  out: at => `Se publicará el ${at}.`, outChip: at => `Se publicará el ${at}`, hidden: 'Hasta entonces no se ve en la web.',
+  off: at => `Se retirará el ${at}.`, offChip: at => `Se retirará el ${at}`, wasOff: at => `Se retiró el ${at}. Aquí se conserva.`,
+  offNow: 'Al publicar este cambio deja de verse en la web.',
+  outLate: at => `Tenía que publicarse el ${at}. La web se está actualizando; si tarda, lo reintenta sola.`, offLate: at => `Tenía que retirarse el ${at}. La web se está actualizando; si tarda, lo reintenta sola.`, late: 'Actualizando la web por fecha',
+  unpublished: 'Está guardado sin publicar, así que la fecha aún no cuenta. Pulsa «Guardar y publicar» o «Publicar cambios».', unpublishedTitle: 'Guardado, sin programar todavía',
+  datesChip: n => `${n} con fecha`,
   others: n => `En otras entradas (${n})`, open: 'Abrir', field: 'campo', page: 'Página', close: 'Cerrar', minimize: 'Minimizar', region: 'Resultado de la publicación'
 }
 const EN = {
@@ -29,6 +36,13 @@ const EN = {
   mirrorTitle: 'Published, with a delay', mirrorChip: 'Published, with a delay',
   warnings: 'Published. It can be better', warningsChip: n => `${n} ${n === 1 ? 'notice' : 'notices'} on the site`,
   warningsIntro: 'Your change is on the site. This does not stop it, but it is worth fixing:',
+  waiting: 'Scheduled: not on the site yet', retiring: 'It will be taken down', gone: 'Taken down', dates: 'With a date',
+  out: at => `It will be published on ${at}.`, outChip: at => `To be published on ${at}`, hidden: 'Until then it is not on the site.',
+  off: at => `It will be taken down on ${at}.`, offChip: at => `To be taken down on ${at}`, wasOff: at => `It was taken down on ${at}. It is kept here.`,
+  offNow: 'Once this change is published, it is no longer on the site.',
+  outLate: at => `It had to be published on ${at}. The site is being updated; if it takes long, it tries again on its own.`, offLate: at => `It had to be taken down on ${at}. The site is being updated; if it takes long, it tries again on its own.`, late: 'Updating the site by date',
+  unpublished: 'It is saved but not published, so the date does not count yet. Press “Save and Publish” or “Publish Changes”.', unpublishedTitle: 'Saved, not scheduled yet',
+  datesChip: n => `${n} with a date`,
   others: n => `In other entries (${n})`, open: 'Open', field: 'field', page: 'Page', close: 'Close', minimize: 'Minimize', region: 'Publication result'
 }
 const T = (navigator.language || 'en').toLowerCase().startsWith('es') ? ES : EN
@@ -91,6 +105,10 @@ const dismissed = {
 }
 
 let host, root, result, expanded, watching = null, timer = 0
+// Dates of what has been saved since the site was built, by entry; the one just saved; and whether
+// that save asked to publish.
+const saved = new Map()
+let last = '', skipped = false, shownKey = ''
 
 // The same notices after another publication are not news.
 const signature = data => JSON.stringify([data.state, data.fault, data.state === 'failed' || data.mirror ? data.sha : '', data.mirror, data.issues.map(issue => [issue.collection, issue.id, issue.field, issue.page, issue.text])])
@@ -127,22 +145,85 @@ function view (data) {
   }
 }
 
+// ---- Dates (`schedule` in astro.config.mjs) ----
+const keyOf = item => `${item.collection}/${item.id}`
+const dateText = (at, timeZone) => new Intl.DateTimeFormat(T === ES ? 'es' : 'en', { timeZone, day: 'numeric', month: 'long', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit' }).format(at)
+
+// What there is to say of an entry with dates; null once it is out for good.
+function datesOf (item) {
+  const now = Date.now()
+  const { publish, retire, unpublished } = item
+  const say = at => dateText(at, item.timeZone)
+  // Already in the site as it was built.
+  const done = at => at <= item.built
+  const name = h('strong', {}, `${item.kind ? `${item.kind} ` : ''}«${item.title}»`)
+  const with_ = (title, chip, ...lines) => ({ title, chip, at: retire ?? publish, body: [name, ...(unpublished ? [T.unpublished] : lines).map(text => h('p', {}, text))] })
+  const view = retire !== undefined && retire <= now
+    ? done(retire) ? with_(T.gone, T.gone, T.wasOff(say(retire))) : item.fresh ? with_(T.gone, T.gone, T.offNow) : with_(T.late, T.late, T.offLate(say(retire)))
+    : publish !== undefined && publish > now
+      ? { ...with_(T.waiting, T.outChip(say(publish)), T.out(say(publish)), T.hidden, ...(retire ? [T.off(say(retire))] : [])), at: publish, upcoming: true }
+      : publish !== undefined && !done(publish) && !item.fresh
+        ? with_(T.late, T.late, T.outLate(say(publish)))
+        : retire !== undefined ? { ...with_(T.retiring, T.offChip(say(retire)), T.off(say(retire))), upcoming: true } : null
+  return view && { tone: 'info', ...view, ...(unpublished ? { title: T.unpublishedTitle, chip: T.unpublishedTitle } : {}) }
+}
+
+function datedItems () {
+  const { built = 0, timeZone, items = [] } = result?.schedule ?? {}
+  const all = new Map(items.map(item => [keyOf(item), { ...item, built, timeZone }]))
+  for (const [key, item] of saved) {
+    if (built > item.savedAt) saved.delete(key)
+    else all.set(key, { kind: all.get(key)?.kind, ...item, built: 0, fresh: true })
+  }
+  return all
+}
+
+const opened = () => {
+  const [, collection, id] = /^#\/collections\/([^/?]+)\/entries\/([^?]+)/.exec(location.hash) ?? []
+  try { return id ? `${decodeURIComponent(collection)}/${decodeURIComponent(id)}` : '' } catch { return '' }
+}
+
+// The entry that is open or just saved, or how many have a date.
+function datesView () {
+  const all = datedItems()
+  const key = [last, opened()].find(key => key && all.has(key))
+  const view = key && datesOf(all.get(key))
+  if (view) return { ...view, key: `dates:${key}`, open: key === last, dates: true }
+  if (opened()) return null
+  const next = [...all.values()].map(item => ({ item, view: datesOf(item) })).filter(({ view }) => view?.upcoming).sort((a, b) => a.view.at - b.view.at)
+  if (!next.length) return null
+  return {
+    tone: 'info', key: 'dates', title: T.dates, chip: T.datesChip(next.length), dates: true,
+    body: [h('ul', {}, next.map(({ item, view }) => h('li', {}, view.body, h('a', { href: link(item), onclick: () => { expanded = false; render() } }, T.open))))]
+  }
+}
+
 function render () {
   // While there is a newer result on its way, Sveltia says so and the old one would confuse.
-  const shown = result && result.pending !== true && !watching ? view(result) : null
-  const hidden = shown && result.state !== 'failed' && dismissed.get() === signature(result)
-  if (!shown || hidden) { host?.remove(); host = null; return }
+  const told = result && result.pending !== true && !watching ? view(result) : null
+  const seen = told && result.state !== 'failed' && dismissed.get() === signature(result)
+  const dates = datesView()
+  // A failure first; then the entry in hand; the count of those with a date, only if there is nothing else.
+  const shown = told && !seen && (result.state === 'failed' || !dates || dates.key === 'dates') ? told : dates
+  if ((shown?.key ?? 'result') !== shownKey) { shownKey = shown?.key ?? 'result'; expanded = undefined }
+  if (!shown) { host?.remove(); host = null; return }
   if (!host) {
     host = document.createElement('solea-publish')
     root = host.attachShadow({ mode: 'open' })
     document.body.append(host)
   }
   host.dataset.theme = document.documentElement.dataset.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-  expanded ??= shown.open && dismissed.get() !== signature(result)
-  const close = () => { dismissed.set(signature(result)); expanded = false; render() }
+  expanded ??= Boolean(shown.open) && (shown.dates || dismissed.get() !== signature(result))
+  const close = () => {
+    if (shown.dates) last = ''
+    else dismissed.set(signature(result))
+    expanded = false
+    render()
+  }
+  const stays = shown.dates || result.state === 'failed'
   root.replaceChildren(h('style', {}, STYLES), expanded
     ? h('section', { class: 'card', 'data-tone': shown.tone, role: shown.tone === 'error' ? 'alert' : 'status', 'aria-label': T.region },
-      h('header', {}, h('h2', {}, shown.title), h('button', { type: 'button', 'aria-label': result.state === 'failed' ? T.minimize : T.close, onclick: close }, result.state === 'failed' ? '–' : '×')),
+      h('header', {}, h('h2', {}, shown.title), h('button', { type: 'button', 'aria-label': stays ? T.minimize : T.close, onclick: close }, stays ? '–' : '×')),
       h('div', { class: 'body' }, shown.body))
     : h('button', { type: 'button', class: 'chip', 'data-tone': shown.tone, 'aria-expanded': 'false', onclick: () => { expanded = true; render() } }, h('span', { class: 'dot' }), shown.chip))
 }
@@ -197,6 +278,9 @@ window.fetch = async function (...args) {
   try {
     const url = String(args[0]?.url ?? args[0])
     const body = args[1]?.body
+    if (/\/graphql$/.test(url) && typeof body === 'string' && body.includes('createCommitOnBranch')) skipped = /\[skip ci\]/i.test(body)
+    // «Publicar cambios»: what was only saved counts from now on.
+    else if (response.ok && /\/dispatches$/.test(url)) for (const item of saved.values()) item.unpublished = false
     if (response.ok && (/\/dispatches$/.test(url) || (/\/graphql$/.test(url) && typeof body === 'string' && body.includes('createCommitOnBranch')))) watch()
   } catch {}
   return response
@@ -204,12 +288,21 @@ window.fetch = async function (...args) {
 
 function start () {
   try { window.CMS?.registerEventListener?.({ name: 'postSave', handler: watch }) } catch {}
+  window.addEventListener('solea-dates', ({ detail }) => {
+    const key = keyOf(detail)
+    saved.set(key, { ...detail, savedAt: Date.now(), unpublished: skipped })
+    last = key
+    shownKey = ''
+    render()
+  })
+  // Another entry: what was said of the last one saved is no longer in the way.
+  window.addEventListener('hashchange', () => { if (last !== opened()) last = ''; render() })
   // Signing in happens in this page and gives no event.
-  let last = ''
+  let before = ''
   const session = () => {
     const now = token()
-    if (now === last) return
-    last = now
+    if (now === before) return
+    before = now
     result = undefined
     watching = null
     if (now) check()

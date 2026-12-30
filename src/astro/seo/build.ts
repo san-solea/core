@@ -37,6 +37,8 @@ export interface SeoOptions {
   // 301 between an address with and without its final slash, added to `_redirects` for every page and
   // every rule of the project. `false` leaves `public/_redirects` as it is.
   slashRedirects?: boolean
+  // Addresses taken down by date that lead to another page (`schedule`).
+  redirected?: string[]
   // File where the findings are left as JSON (`SOLEA_REPORT`, set by `solea deploy`).
   report?: string
 }
@@ -110,11 +112,12 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
   if (dynamic > MAX_DYNAMIC) logger.error(`_redirects: ${dynamic} reglas desde la primera con * o :nombre; Cloudflare ignora las que pasen de ${MAX_DYNAMIC}. Pon las exactas antes`)
 
   if (options.audit === false) return
+  const redirected = new Set(options.redirected?.map(path => decodePath(path).replace(/\/$/, '')))
   const result = audit(pages, {
     origin,
     ignoreLinks: ['/api/', '/admin', ...(options.ignoreLinks ?? [])],
     schemaOmit: options.schemaOmit,
-    assetExists: path => existsSync(join(dir, path))
+    assetExists: path => existsSync(join(dir, path)) || redirected.has(path.replace(/\/$/, ''))
   })
   if (options.report) writeFileSync(options.report, JSON.stringify(result.issues))
   const warnings = together(result.warnings)

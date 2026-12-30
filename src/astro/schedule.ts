@@ -1,0 +1,138 @@
+// Publishing and taking down by date. `scheduled()` wraps the loader of a collection and leaves out
+// of it what is not to be seen at the moment of the build: whatever comes from the collection (pages,
+// lists, sitemap, RSS, search) lacks it, without each page having to remember. The rest of the
+// instants of the content travel in the Worker, which asks for a new build when each one arrives
+// (server/publish/schedule.ts).
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseEntry, readContent } from '../cli/publish/content.ts'
+import { TIME_ZONE, stateOf, timesOf, validTarget } from './admin/schedule.ts'
+import type { Schedule, ScheduleRule, State, Times } from './admin/schedule.ts'
+import type { ScheduleItem, SchedulePlan } from '../server/types.ts'
+
+export type { ScheduleRule }
+
+export interface ScheduleOptions {
+  // Default: Europe/Madrid.
+  timeZone?: string
+  // By the name of the collection, the same in `src/content.config.ts` and in `config.yml`.
+  collections: Record<string, ScheduleRule>
+}
+
+interface Found extends Times { collection: string, id: string, file: string, title: string, state: State, target: string }
+interface Shared { schedule: Schedule, now: number, wrapped: Set<string>, found: Map<string, Found[]> }
+
+// The integration and `src/content.config.ts` are loaded apart, in the same process.
+const KEY = Symbol.for('sansolea.schedule')
+const store = globalThis as unknown as Record<symbol, Shared | undefined>
+const current = () => store[KEY]
+
+const fail = (text: string): never => { throw new Error(`sansolea: ${text} (docs/cms.md, «Publicar y retirar por fecha»)`) }
+
+export function openSchedule (options: ScheduleOptions | undefined, now = Date.now()): Schedule | null {
+  store[KEY] = undefined
+  if (!options) return null
+  const { timeZone = TIME_ZONE, collections } = options
+  try { new Intl.DateTimeFormat('en', { timeZone }) } catch { fail(`\`schedule.timeZone\`: «${timeZone}» no es una zona horaria`) }
+  for (const [name, rule] of Object.entries(collections)) {
+    if (!rule.publish && !rule.retire) fail(`\`schedule\`: «${name}» no dice qué fecha cuenta; pon \`publish\`, \`retire\` o los dos`)
+    if ((rule.redirect || rule.redirectField) && (!rule.retire || !rule.page?.startsWith('/') || !rule.page.includes('{id}'))) fail(`\`schedule\`: para redirigir lo retirado de «${name}» hacen falta \`retire\` y \`page\`, por ejemplo '/blog/{id}/'`)
+    if (rule.redirect && !validTarget(rule.redirect)) fail(`\`schedule\`: \`redirect\` de «${name}» tiene que empezar por / o https://`)
+  }
+  const schedule = { timeZone, collections }
+  store[KEY] = { schedule, now, wrapped: new Set(), found: new Map() }
+  return schedule
+}
+
+interface LoaderEntry { id: string, filePath?: string }
+interface Context {
+  collection: string
+  store: { entries: () => Array<[string, LoaderEntry]>, delete: (id: string) => void }
+  logger: { info: (text: string) => void }
+  config: { root: { href: string } }
+  watcher?: unknown
+}
+
+// `loader: scheduled(glob({ … }))`. In `astro dev` everything is seen.
+export function scheduled<T extends { name: string, load: (context: any) => Promise<void> }> (loader: T): T & { load: (context: any) => Promise<void> } {
+  return {
+    ...loader,
+    async load (context: Context) {
+      await loader.load(context)
+      const { collection } = context
+      const shared = current()
+      const rule = shared?.schedule.collections[collection] ?? fail(`«${collection}» usa scheduled() y no está en \`schedule\` de astro.config.mjs`)
+      const { schedule, now, wrapped, found } = shared!
+      wrapped.add(collection)
+      const list: Found[] = []
+      const files = new Set<string>()
+      for (const [id, { filePath }] of context.store.entries()) {
+        // As written in the file: the schema of the project may drop the field or read it in another zone.
+        if (!filePath || files.has(filePath)) fail(`«${collection}»: scheduled() necesita una entrada por archivo, con el cargador glob()`)
+        files.add(filePath!)
+        const text = readFileSync(join(fileURLToPath(context.config.root.href), filePath!), 'utf8')
+        const data = text.startsWith('+++') ? null : parseEntry(text, extname(filePath!))
+        if (!data) fail(`${filePath}: no se pueden leer sus fechas; usa YAML o JSON`)
+        const times = timesOf(data!, rule, schedule.timeZone)
+        for (const [field, at] of [[rule.publish, times.publish], [rule.retire, times.retire]] as const) {
+          if (Number.isNaN(at)) fail(`${filePath}: no se entiende la fecha de «${field}» («${String(data![field!])}»). Se escribe 2027-01-05 o 2027-01-05 10:00`)
+        }
+        if (times.publish === undefined && times.retire === undefined) continue
+        const own = rule.redirectField ? data![rule.redirectField] : undefined
+        const target = typeof own === 'string' && validTarget(own.trim()) ? own.trim() : rule.redirect ?? ''
+        const title = [data!.title, data!.titulo, data!.name, data!.nombre].find(value => typeof value === 'string' && value.trim())
+        list.push({ collection, id, file: filePath!, title: String(title ?? id), state: stateOf(times, now), target, ...times })
+      }
+      found.set(collection, list)
+      const hidden = list.filter(({ state }) => state !== 'live')
+      if (!hidden.length) return
+      const count = (state: State) => hidden.filter(item => item.state === state).length
+      context.logger.info(`${collection}: ${count('waiting')} sin publicar todavía y ${count('retired')} retiradas por fecha${context.watcher ? '; en desarrollo se ven' : ''}`)
+      if (!context.watcher) for (const { id } of hidden) context.store.delete(id)
+    }
+  }
+}
+
+const all = (shared: Shared): Found[] => [...shared.found.values()].flat()
+
+// What the Worker carries: the instants to come and, for the panel, the entry each one is of.
+export function planOf (root: string): SchedulePlan | undefined {
+  const shared = current()
+  if (!shared) return undefined
+  const { now, schedule: { timeZone } } = shared
+  const entries = new Map(readContent(root)?.entries.map(entry => [entry.file, entry]))
+  const found = all(shared)
+  const items = found.filter(({ state, retire }) => state !== 'live' || retire !== undefined).map(({ collection, id, file, title, publish, retire, state }): ScheduleItem => {
+    // As the CMS knows it. What is already out only has one date left.
+    const entry = entries.get(file)
+    return { collection, id: entry?.id ?? id, title: entry?.title ?? title, ...(entry ? { kind: entry.kind } : {}), ...(state === 'waiting' ? { publish } : {}), ...(retire === undefined ? {} : { retire }) }
+  })
+  const changes = found.flatMap(({ publish, retire, state }) => state === 'retired' ? [] : [publish, retire]).filter((at): at is number => at !== undefined && at > now)
+  return { built: now, timeZone, changes: [...new Set(changes)].sort((a, b) => a - b), items }
+}
+
+const NOTE = '# Generado por sansolea: páginas retiradas por fecha.'
+
+// Leaves the redirects of what is retired in `_redirects`, before the rules of the project: they are
+// exact, and Cloudflare reads those first. 302: the entry comes back if its date is changed.
+// Returns the addresses that lead somewhere else.
+export function writeRetired (dir: string, logger: { warn: (text: string) => void }): string[] {
+  const shared = current()
+  if (!shared) return []
+  const missing = Object.keys(shared.schedule.collections).filter(name => !shared.wrapped.has(name))
+  // Without it, everything would come out before its time.
+  if (missing.length) fail(`\`schedule\`: falta \`scheduled()\` en el cargador de «${missing.join('», «')}», en src/content.config.ts`)
+  const rules = new Map<string, string>()
+  for (const { collection, id, state, target } of all(shared)) {
+    if (state !== 'retired' || !target) continue
+    const from = encodeURI(shared.schedule.collections[collection]!.page!.replace('{id}', id))
+    if (from.replace(/\/$/, '') === encodeURI(target).replace(/\/$/, '')) { logger.warn(`${from}: retirada y redirigida a sí misma; responde 404`); continue }
+    rules.set(from, target)
+  }
+  if (!rules.size) return []
+  const file = join(dir, '_redirects')
+  const project = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  writeFileSync(file, `${NOTE}\n${[...rules].map(([from, to]) => `${from} ${to} 302`).join('\n')}\n\n${project}`.trimEnd() + '\n')
+  return [...rules.keys()]
+}

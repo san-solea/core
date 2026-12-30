@@ -45,6 +45,10 @@
       "types": "./dist/astro/endpoint.d.ts",
       "default": "./dist/astro/endpoint.js"
     },
+    "./astro/schedule": {
+      "types": "./dist/astro/schedule.d.ts",
+      "default": "./dist/astro/schedule.js"
+    },
     "./astro/Form.astro": "./src/astro/Form.astro",
     "./astro/Email.astro": "./src/astro/Email.astro",
     "./astro/client/email": "./src/astro/client/email.ts",

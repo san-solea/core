@@ -17,6 +17,7 @@ import { mailAdmin } from '../mail/admin.ts'
 import { createMailer } from '../mail/index.ts'
 import { publishRoute } from '../publish/admin.ts'
 import { sendNotices } from '../publish/notice.ts'
+import { runSchedule } from '../publish/schedule.ts'
 import {
   findSubmission, hitRate, insertSubmission, loadSubmission, requireDatabase, stageUpload, stagedUploads, sweepOrphanUploads, uploadKey
 } from './store.ts'
@@ -233,6 +234,7 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
     },
     async scheduled (_event: unknown, env: Env, ctx: WaitContext) {
       const db = requireDatabase(env)
+      ctx.waitUntil(runSchedule({ env, db, manifest, mailer: providers, fetch: send, now }).catch(error => console.error('publish_schedule_error', error?.name, String(error?.message).slice(0, 200))))
       // The warnings first: a copy to Drive can use up the subrequests of the invocation.
       ctx.waitUntil(warnExpiring({ env, db, providers, now, site: env.FORMS_SITE || manifest.site })
         .catch(error => console.error('forms_expiry_warning_error', error?.name, String(error?.message).slice(0, 200)))

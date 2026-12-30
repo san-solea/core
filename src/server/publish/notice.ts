@@ -26,7 +26,7 @@ export function recipients (manifest: Manifest, run: Pick<RunRow, 'fault' | 'ema
   return usable(run.email) ? [run.email.toLowerCase()] : own
 }
 
-const siteOf = (env: Env, manifest: Manifest): string => env.FORMS_SITE || manifest.site
+export const siteOf = (env: Env, manifest: Manifest): string => env.FORMS_SITE || manifest.site
 export const entryPath = (issue: PublishIssue): string => issue.collection && issue.id
   ? `/admin/#/collections/${encodeURIComponent(issue.collection)}/entries/${issue.id.split('/').map(encodeURIComponent).join('/')}`
   : '/admin/'

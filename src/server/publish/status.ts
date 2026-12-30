@@ -9,6 +9,8 @@ import type { PublishIssue, RunRow } from './store.ts'
 const SKIP = /\[(?:skip[ -](?:ci|actions)|(?:ci|actions)[ -]skip|no[ -]ci)\]/i
 const CMS = /\[cms\](?: \+\d+)?$/
 export const WORKFLOW = 'deploy.yml'
+// The button «Publicar cambios» of the CMS and the dates (schedule.ts): both publish all that is saved.
+export const PUBLISH_EVENT = 'sveltia-cms-publish'
 // A scheduled execution of an older deploy.yml only refreshes the mirror: it publishes nothing.
 const publishes = (event?: string): boolean => event !== 'schedule'
 
