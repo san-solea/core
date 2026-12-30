@@ -361,6 +361,31 @@ describe('refunds', () => {
     assert.equal((await shop.send(`orders/${pending.id}/refund`, refund('all', 1850))).body.error, 'order_not_refundable')
   })
 
+  test('money already returned that this base did not know of is not returned again', async () => {
+    const shop = site()
+    const order = await shop.paid()
+    const { payment_intent_id: intent } = (await rows('SELECT payment_intent_id FROM orders WHERE id = ?', order.id))[0]
+    stripe.refunds.push({ id: 're_refused', status: 'failed', amount: 200, payment_intent: intent }, { id: 're_elsewhere', status: 'succeeded', amount: 600, payment_intent: intent })
+    assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 1850))).body.error, 'refund_state_changed')
+    assert.equal(stripe.refunds.length, 2)
+    assert.deepEqual(await rows('SELECT payment_status AS state, refund_amount_minor AS back FROM orders WHERE id = ?', order.id), [{ state: 'partially_refunded', back: 600 }])
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM refunds'))[0].n, 0)
+    // With the new figure in sight, the rest goes back.
+    assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 1250, 600))).body.refund.status, 'done')
+    assert.equal(await stateOf(order.id), 'refunded/cancelled')
+  })
+
+  test('Stripe does not say what was returned before: nothing is asked for', async () => {
+    const shop = site()
+    const order = await shop.paid()
+    stripe.mode = 'down'
+    assert.ok((await shop.send(`orders/${order.id}/refund`, refund('all', 1850))).status >= 500)
+    stripe.mode = 'ok'
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM refunds'))[0].n, 0)
+    assert.equal((await shop.send(`orders/${order.id}/refund`, refund('all', 1850))).body.refund.status, 'done')
+    assert.equal(stripe.refunds.length, 1)
+  })
+
   test('Stripe did it but its answer was lost: pressing again does not repeat it', async () => {
     const shop = site()
     const order = await shop.paid()
@@ -383,7 +408,7 @@ describe('refunds', () => {
     const never = await shop.paid()
     stripe.mode = 'cut'
     await shop.send(`orders/${made.id}/refund`, refund('all', 1850))
-    stripe.mode = 'down'
+    stripe.mode = 'unsent'
     await shop.send(`orders/${never.id}/refund`, refund('all', 1850))
     stripe.mode = 'ok'
     await maintain(shop.env, db, shop.catalog, now() + 60)
@@ -401,7 +426,7 @@ describe('refunds', () => {
     const shop = site()
     const order = await shop.paid()
     const body = refund('all', 1850)
-    stripe.mode = 'down'
+    stripe.mode = 'unsent'
     await shop.send(`orders/${order.id}/refund`, body)
     const fake = globalThis.fetch
     let pressed = false

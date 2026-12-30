@@ -2,7 +2,7 @@ import type { OrderRow, OrderSnapshot, ShopEnv } from '../types.ts'
 import { ShopError } from './http.ts'
 import { PRODUCT_ID as UUID } from './limits.ts'
 import { spread } from './money.ts'
-import { paymentStatements } from './orders.ts'
+import { applyPaymentState, paymentStatements } from './orders.ts'
 import { lineKey } from './quotes.ts'
 import { INTENT_ID, stripeRequest } from './stripe.ts'
 
@@ -102,11 +102,24 @@ async function applyAnswer (db: D1Database, order: OrderRow, refund: RefundRow, 
   else await complete(db, order, refund, answer.id, now)
 }
 
-// The refund of this id in Stripe, or null when Stripe never made it.
-async function lookUp (env: ShopEnv, order: OrderRow, refund: RefundRow): Promise<any> {
+async function refundsInStripe (env: ShopEnv, order: OrderRow): Promise<any[]> {
   const list = await stripeRequest(env, `/refunds?payment_intent=${order.payment_intent_id}&limit=100`)
   if (!Array.isArray(list.data)) throw new ShopError('payment_provider_invalid_response', 502)
-  return list.data.find((entry: any) => entry?.metadata?.commerce_refund === refund.id) ?? null
+  return list.data
+}
+
+// The refund of this id in Stripe, or null when Stripe never made it.
+const lookUp = async (env: ShopEnv, order: OrderRow, refund: RefundRow) => (await refundsInStripe(env, order)).find(entry => entry?.metadata?.commerce_refund === refund.id) ?? null
+
+// Money may have gone back without this base knowing it yet: returned from Stripe, or by the engine the shop had
+// before, whose event is late. Returning it again would be a second refund. The order is brought up to date and the
+// person decides with the new figure.
+async function requireKnown (db: D1Database, env: ShopEnv, order: OrderRow, now: number): Promise<void> {
+  const returned = (await refundsInStripe(env, order)).reduce((sum, entry) => sum + (['failed', 'canceled'].includes(entry?.status) ? 0 : entry?.amount), 0)
+  if (!Number.isSafeInteger(returned)) throw new ShopError('payment_provider_invalid_response', 502)
+  if (returned <= order.refund_amount_minor) return
+  await applyPaymentState(db, order, { state: 'refund', refundAmount: returned, paymentIntentId: order.payment_intent_id }, now)
+  throw new ShopError('refund_state_changed', 409)
 }
 
 // A refusal that asking again would repeat.
@@ -172,7 +185,7 @@ export async function refundOrder (db: D1Database, env: ShopEnv, orderId: string
   const [orders, known, returned] = await db.batch<any>([
     db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId),
     db.prepare('SELECT * FROM refunds WHERE id = ?').bind(id),
-    db.prepare("SELECT i.item, i.quantity FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = ? AND r.status = 'done'").bind(orderId)
+    db.prepare("SELECT i.item, i.quantity, r.status FROM refund_items i JOIN refunds r ON r.id = i.refund_id WHERE r.order_id = ? AND r.status IN ('done', 'requested')").bind(orderId)
   ])
   const order: OrderRow | undefined = orders.results[0]
   if (!order) throw new ShopError('order_not_found', 404)
@@ -184,12 +197,14 @@ export async function refundOrder (db: D1Database, env: ShopEnv, orderId: string
     if (reason.length > 500) throw new ShopError('invalid_refund')
     if (!['paid', 'partially_refunded'].includes(order.payment_status) || !(INTENT_ID.test(order.payment_intent_id ?? '') || byTransfer(order))) throw new ShopError('order_not_refundable', 409)
     if (body.refunded_minor !== order.refund_amount_minor) throw new ShopError('refund_state_changed', 409)
-    const done: Chosen[] = returned.results
+    const done: Chosen[] = returned.results.filter(({ status }) => status === 'done')
     const remaining = order.amount_total_minor - order.refund_amount_minor
     const items = chooseItems(refundableLines(JSON.parse(order.snapshot_json) as OrderSnapshot, done), body.items, remaining)
     const amount = items.reduce((sum, item) => sum + item.amount_minor, 0)
     if (amount !== body.amount_minor || amount > remaining) throw new ShopError('refund_state_changed', 409)
     if (amount < 1) throw new ShopError('invalid_refund')
+    if (returned.results.length > done.length) throw new ShopError('refund_in_progress', 409)
+    if (!byTransfer(order)) await requireKnown(db, env, order, now)
     const [inserted, , stored] = await db.batch<any>([
       db.prepare(`
         INSERT OR IGNORE INTO refunds (id, order_id, refunded_before_minor, amount_minor, status, reason, created_at, updated_at)

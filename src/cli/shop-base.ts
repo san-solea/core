@@ -49,7 +49,10 @@ const COUNTS: Array<{ group: string, tables: string[], sql: string }> = [
   { group: 'reembolsos por artículo', tables: ['refunds'], sql: 'SELECT status AS key, COUNT(*) AS n, SUM(amount_minor) AS minor FROM refunds GROUP BY 1' }
 ]
 
-export async function shopStatus (base: ShopBase): Promise<ShopStatus> {
+// Somebody can still pay it. SanSoul calls `failed` a declined card whose page is open for another try.
+export const openPayment = (now: number) => `session_id IS NOT NULL AND (payment_status = 'pending' OR (payment_status = 'failed' AND expires_at > ${now}))`
+
+export async function shopStatus (base: ShopBase, now = Math.floor(Date.now() / 1000)): Promise<ShopStatus> {
   const tables = new Set((await base.read("SELECT name FROM sqlite_master WHERE type = 'table'")).map(row => String(row.name)))
   if (!tables.has('orders') || !tables.has('outbox')) throw new CliError('la base no es de una tienda: no tiene pedidos')
   const counts: ShopStatus['counts'] = {}
@@ -63,7 +66,7 @@ export async function shopStatus (base: ShopBase): Promise<ShopStatus> {
   return {
     at: new Date().toISOString(),
     counts,
-    open: await base.read("SELECT id, session_id, amount_total_minor AS minor, expires_at, snapshot_json ->> '$.quote.reference' AS quote FROM orders WHERE payment_status = 'pending' AND session_id IS NOT NULL ORDER BY expires_at"),
+    open: await base.read(`SELECT id, amount_total_minor AS minor, expires_at, snapshot_json ->> '$.quote.reference' AS quote FROM orders WHERE ${openPayment(now)} ORDER BY expires_at`),
     notices: await base.read(['outbox', ...(tables.has('quote_outbox') ? ['quote_outbox'] : [])].map(queue => `SELECT event_type AS type, status, CASE WHEN next_attempt_at >= 32503680000 THEN 'retenido' ELSE '' END AS held, COALESCE(last_error, '') AS error, COUNT(*) AS n FROM ${queue} WHERE status <> 'delivered' GROUP BY 1, 2, 3, 4`).join(' UNION ALL '))
   }
 }
@@ -74,6 +77,13 @@ export function compareStatus (before: ShopStatus, after: ShopStatus): string[] 
   return [...new Set([...Object.keys(before.counts), ...Object.keys(after.counts)])].sort()
     .filter(key => write(before.counts[key]) !== write(after.counts[key]))
     .map(key => `${key}: antes ${write(before.counts[key])}, ahora ${write(after.counts[key])}`)
+}
+
+// What moves by itself, or on purpose with the change: said apart, so nobody takes «Igual» for more than it is.
+export function compareMoving (before: ShopStatus, after: ShopStatus): string[] {
+  const notices = ({ notices: rows }: ShopStatus) => rows.map(({ type, status, held, error, n }) => `${type} ${n} ${[status, held, error].filter(Boolean).join(', ')}`).sort().join('; ') || 'ninguno'
+  const open = ({ open: rows }: ShopStatus) => rows.map(row => row.id).sort().join(', ') || 'ninguno'
+  return ([['Avisos sin entregar', notices], ['Pagos abiertos', open]] as const).filter(([, of]) => of(before) !== of(after)).map(([what, of]) => `${what}: antes ${of(before)}; ahora ${of(after)}`)
 }
 
 const when = (time: unknown) => new Date(Number(time) * 1000).toISOString().slice(0, 16).replace('T', ' ')
@@ -101,5 +111,7 @@ export async function reportStatus (project: Project, { json = false, compare }:
   }
   const changes = compareStatus(before, status)
   console.log(changes.length ? `Ha cambiado desde ${before.at}:\n${changes.map(line => `  ${line}`).join('\n')}` : `Igual que ${before.at}: pedidos, importes, facturas y numeración.`)
+  const moving = compareMoving(before, status)
+  if (moving.length) console.log(`Para repasar:\n${moving.map(line => `  ${line}`).join('\n')}`)
   return !changes.length
 }

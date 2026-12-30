@@ -353,7 +353,7 @@ describe('refunds', () => {
   test('one of the panel still without confirmation is not taken for another of the same amount', async () => {
     const shop = site()
     const order = await shop.sold([{ id: PLAIN, quantity: 1 }, { id: BOOK, quantity: 1 }])
-    stripe.mode = 'down'
+    stripe.mode = 'unsent'
     await shop.send(`orders/${order.id}/refund`, { id: crypto.randomUUID(), refunded_minor: 0, amount_minor: 1995, items: [{ item: BOOK, quantity: 1 }] })
     stripe.mode = 'ok'
     assert.deepEqual((await rows('SELECT status FROM refunds')).map(row => row.status), ['requested'])

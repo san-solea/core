@@ -71,7 +71,7 @@ export async function resetDatabase (): Promise<D1Database> {
 }
 
 // Stripe as the engine sees it: sessions by idempotency key, and the failures it can have.
-export type StripeMode = 'ok' | 'down' | 'error' | 'reject' | 'cut' | 'busy'
+export type StripeMode = 'ok' | 'down' | 'error' | 'reject' | 'cut' | 'busy' | 'unsent'
 export interface FakeStripe {
   mode: StripeMode
   requests: Array<{ method: string, path: string, headers: Headers, form: URLSearchParams | null }>
@@ -132,6 +132,7 @@ export function fakeStripe (): FakeStripe {
     }
     if (url.pathname === '/v1/refunds') {
       if (request.method === 'GET') return Response.json({ object: 'list', data: state.refunds.filter(refund => refund.payment_intent === url.searchParams.get('payment_intent')) })
+      if (state.mode === 'unsent') throw new TypeError('network')
       if (state.refusal) return Response.json({ error: { type: 'invalid_request_error', code: state.refusal.code } }, { status: state.refusal.status })
       const key = request.headers.get('idempotency-key')!
       let refund = state.refunds.find(entry => entry.key === key)

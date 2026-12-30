@@ -206,6 +206,9 @@ export async function exportForms (project: Project, { to, toAccount = project.a
   for (const [id, old] of map) console.log(`  ${id} → ${old}: ${pending.submissions.filter(row => formOf(String(row.form_key)) === id).length}`)
   const files = pending.submissions.filter(row => row.files !== '[]' && !row.files_purged_at && !pending.drive.some(file => file.submission_id === row.id)).length
   if (files) console.log(`  ! ${files} envío(s) con adjuntos que no están en Drive: se quedan en el panel de Soleá.`)
+  const ids = new Set(pending.submissions.map(row => row.id))
+  const unsent = (await own("SELECT DISTINCT submission_id FROM forms_jobs WHERE state <> 'sent' AND IFNULL(last_error, '') <> 'discarded'")).filter(row => ids.has(row.submission_id!)).length
+  if (unsent) console.log(`  ! ${unsent} envío(s) con su aviso sin salir: el aviso no se copia. Envíalo desde el panel de Soleá antes de apagarlo.`)
   if (!apply) return console.log('Sin cambios; con --apply se copia.')
   const seen = pending.submissions.map((row): Statement => ({ sql: 'INSERT OR IGNORE INTO forms_imported (submission_id) VALUES (?)', params: [row.id!] }))
   const list = statements(pending, map, Date.now(), false)

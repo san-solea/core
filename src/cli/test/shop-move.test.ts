@@ -8,7 +8,7 @@ import type { TestContext } from 'node:test'
 import { exportForms } from '../history.ts'
 import { MIGRATIONS_DIR, SHOP_MIGRATIONS_DIR } from '../project.ts'
 import type { Project } from '../project.ts'
-import { compareStatus, shopBase, shopStatus } from '../shop-base.ts'
+import { compareMoving, compareStatus, shopBase, shopStatus } from '../shop-base.ts'
 import type { Row, ShopBase, Statement } from '../shop-base.ts'
 import { fromSansoul, toSansoul } from '../shop-move.ts'
 
@@ -149,6 +149,101 @@ describe('migrate --shop --desde-sansoul', () => {
   })
 })
 
+describe('what SanSoul leaves in its own way', () => {
+  const invoice = (db: DatabaseSync, order: string, reference: string, number: number, kind = 'invoice') => db.prepare("INSERT INTO invoices (kind, order_id, reference, series, number, issued_at, total_minor, data_json) VALUES (?, ?, ?, 'T-2026', ?, 1, 1000, '{}')").run(kind, order, reference, number)
+  const quoted = (db: DatabaseSync, id: string) => db.exec(`INSERT INTO quotes (id, year, number, version, status, data_json, currency, total_minor, token_hash, order_id, sent_at, valid_until, created_at, updated_at) VALUES ('${id}', 2026, 1, 1, 'sent', '{"validityDays":15}', 'eur', 1000, '${'b'.repeat(64)}', NULL, 100, 200, 1, 1)`)
+
+  it('a declined card is still an open payment', async () => {
+    const db = sansoul()
+    for (const [id, expires] of [['retry', NOW + 600], ['old', NOW - 90000]] as const) {
+      order(db, id, 'failed', 'awaiting_payment')
+      db.prepare('UPDATE orders SET expires_at = ? WHERE id = ?').run(expires, id)
+    }
+    assert.deepEqual((await shopStatus(baseOf(db), NOW)).open.map(entry => entry.id), ['retry'])
+    const said = (await fromSansoul(baseOf(db), applier(db), { now: NOW })).join('\n')
+    assert.deepEqual(all(db, 'SELECT id, payment_status AS state FROM orders ORDER BY id'), [{ id: 'old', state: 'failed' }, { id: 'retry', state: 'pending' }])
+    assert.match(said, /1 pago rechazado tiene la página abierta[^]*Pagos abiertos: retry\./)
+  })
+
+  it('stops while a payment page of a quote could charge an old price', async () => {
+    const db = sansoul()
+    quoted(db, 'q')
+    order(db, 'loose', 'pending', 'awaiting_payment')
+    db.exec('DROP TRIGGER orders_snapshot_immutable')
+    db.prepare(`UPDATE orders SET expires_at = ?, snapshot_json = '{"quote":{"id":"q"}}'`).run(NOW + 600)
+    db.exec(reference.schema.find(([, name]) => name === 'orders_snapshot_immutable')![3])
+    const before = dump(db)
+    await assert.rejects(fromSansoul(baseOf(db), applier(db), { now: NOW }), /páginas de pago de presupuestos.*\(pedidos loose\)/)
+    assert.equal(dump(db), before)
+    db.exec("UPDATE quotes SET order_id = 'loose'")
+    await fromSansoul(baseOf(db), applier(db), { now: NOW })
+  })
+
+  it('an answer of Gmail that was lost is not asked for again', async () => {
+    const db = sansoul()
+    order(db, 'a', 'paid', 'ready')
+    notice(db, 'a', 'payment.paid', 'pending', {}, null, 'gmail_send_ambiguous_503')
+    notice(db, 'a', 'buyer.shipped', 'pending', {}, null, 'gmail_grant_invalid')
+    await fromSansoul(baseOf(db), applier(db), { now: NOW })
+    assert.deepEqual([row(db, 'a:payment.paid')!.last_error, row(db, 'a:payment.paid')!.next_attempt_at, row(db, 'a:buyer.shipped')!.next_attempt_at], ['maybe_sent:sansoul', HELD, 5])
+  })
+
+  it('the second pass completes what this engine delivered in between, and nothing older', async () => {
+    const db = sansoul()
+    await fromSansoul(baseOf(db), applier(db), { now: NOW })
+    order(db, 'before', 'paid', 'shipped')
+    notice(db, 'before', 'payment.paid', 'delivered')
+    order(db, 'known', 'paid', 'ready')
+    notice(db, 'known', 'buyer.confirmation', 'delivered')
+    order(db, 'between', 'paid', 'ready')
+    notice(db, 'between', 'payment.paid', 'delivered')
+    order(db, 'credited', 'partially_refunded', 'cancelled')
+    notice(db, 'credited', 'payment.partially_refunded', 'delivered', { refundAmountMinor: 300 })
+    invoice(db, 'credited', 'order', 1)
+    invoice(db, 'credited', 'refund-300', 2, 'credit_note')
+    db.prepare("UPDATE outbox SET updated_at = ? WHERE order_id <> 'before'").run(NOW)
+    await fromSansoul(baseOf(db), applier(db), { now: NOW + 60 })
+    assert.equal(row(db, 'between:buyer.confirmation')?.status, 'pending')
+    assert.equal(row(db, 'before:buyer.confirmation'), undefined)
+    assert.equal(row(db, 'credited:invoice.credit:300'), undefined, 'SanSoul had issued it')
+  })
+
+  it('an invoice SanSoul sent to the buyer meanwhile is not sent again', async () => {
+    const db = sansoul()
+    await fromSansoul(baseOf(db), applier(db), { now: NOW })
+    for (const [index, id] of ['theirs', 'ours'].entries()) {
+      order(db, id, 'paid', 'ready')
+      invoice(db, id, 'order', index + 1)
+      notice(db, id, 'invoice.buyer', 'pending', { invoiceId: index + 1 })
+    }
+    await toSansoul(baseOf(db), { now: NOW })
+    notice(db, 'theirs', 'buyer.invoice', 'delivered')
+    db.prepare("UPDATE outbox SET updated_at = ? WHERE event_type = 'buyer.invoice'").run(NOW + 5)
+    await fromSansoul(baseOf(db), applier(db), { now: NOW + 60 })
+    assert.deepEqual([row(db, 'theirs:invoice.buyer')!.status, row(db, 'ours:invoice.buyer')!.status, row(db, 'ours:invoice.buyer')!.next_attempt_at], ['delivered', 'pending', NOW + 60])
+  })
+
+  it('a quote sent again and cut lasts what its last mail said, and both links stay', async () => {
+    const db = sansoul({ shared: true })
+    quoted(db, 'q')
+    db.prepare("INSERT INTO quote_links (quote_id, token_hash, sent_at) VALUES ('q', ?, ?)").run('c'.repeat(64), NOW)
+    await fromSansoul(baseOf(db), applier(db), { now: NOW })
+    assert.deepEqual(all(db, 'SELECT version, valid_until FROM quotes'), [{ version: 1, valid_until: NOW + 15 * 86400 }])
+    assert.equal(all(db, 'SELECT * FROM quote_links').length, 1)
+  })
+
+  it('names the orders whose full invoice was never credited, and sees any table that is not of the shop', async () => {
+    const db = sansoul()
+    order(db, 'full', 'refunded', 'cancelled')
+    db.exec("UPDATE orders SET refund_amount_minor = 1000")
+    invoice(db, 'full', 'order', 1)
+    invoice(db, 'full', 'replacement', 2)
+    assert.match((await fromSansoul(baseOf(db), applier(db), { now: NOW, check: true })).join('\n'), /Con factura completa y dinero devuelto: full/)
+    db.exec('CREATE TABLE xcfg_other (id INTEGER)')
+    await assert.rejects(fromSansoul(baseOf(db), applier(db), { now: NOW }), /table xcfg_other: sobra/)
+  })
+})
+
 describe('migrate --shop --a-sansoul', () => {
   const ready = async () => {
     const db = sansoul()
@@ -207,7 +302,9 @@ it('shop-status counts the same on both sides and says what changed', async () =
   const later = await shopStatus(baseOf(db))
   assert.deepEqual(compareStatus(before, later), ['pedidos: pending / awaiting_payment: antes nada, ahora 1 (1000)'])
   assert.deepEqual(later.open.map(entry => entry.id), ['b'])
-  assert.doesNotMatch(JSON.stringify(later), /example\.invalid/)
+  notice(db, 'a', 'payment.paid')
+  assert.deepEqual(compareMoving(before, await shopStatus(baseOf(db))), ['Avisos sin entregar: antes ninguno; ahora payment.paid 1 pending', 'Pagos abiertos: antes ninguno; ahora b'])
+  assert.doesNotMatch(JSON.stringify(later), /example\.invalid|cs_test/)
 })
 
 describe('with Cloudflare', () => {
