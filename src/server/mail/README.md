@@ -107,8 +107,17 @@ Resend recibe el id del trabajo como `Idempotency-Key`: un reintento del mismo t
 ### Puesta en marcha: `sh do new --only cloudflare,mail --apply`
 
 - Activa Cloudflare Email Sending en la zona del proyecto con un token de cuenta que dura una hora y se borra al
-  terminar. Cloudflare añade solo `cf-bounce.<dominio>` (MX y SPF) y `cf-bounce._domainkey`, y `_dmarc` solo si no
-  existe. No toca el MX ni el SPF de la raíz, así que convive con Email Routing, Brevo, SMTP2GO y Resend.
+  terminar. Cloudflare añade `cf-bounce.<dominio>` (MX y SPF) y `cf-bounce._domainkey`, y un `_dmarc` con `p=reject`
+  si no hay ninguno. No toca el MX ni el SPF de la raíz, así que convive con Email Routing, Brevo, SMTP2GO y Resend.
+- Antes de activar, mira `_dmarc` (con `CLOUDFLARE_API_TOKEN`, porque el token temporal solo lee DNS):
+  - Si no existe y la zona tiene otro correo (MX o SPF en la raíz, o DKIM de otro servicio), crea
+    `TXT _dmarc` = `v=DMARC1; p=none;` y lo comprueba. Si no aparece, no activa el envío. Así el `p=reject` de
+    Cloudflare no hace que se rechace correo legítimo del cliente. Un MX nulo o un SPF `v=spf1 -all` no cuentan.
+  - Si no existe y no hay otro correo, deja que Cloudflare ponga `p=reject`.
+  - Si existe (TXT o CNAME), no lo toca. Con un CNAME, Cloudflare puede añadir igualmente un TXT `p=reject`: tras
+    activar se espera unos segundos y se borra solo ese TXT nuevo. Si aún no ha salido, avisa para repetir el paso;
+    al repetirlo, un TXT junto al CNAME se avisa y no se borra.
+  - La simulación anuncia el registro que crearía.
 - Escribe `MAIL_CLOUDFLARE: forms@<dominio>` en `params.worker_vars` de `hugo.yml`.
 - Compara los destinatarios de los avisos (formularios de `worker/forms.generated.js` y `COMMERCE_NOTIFY_TO`) con las
   direcciones verificadas de la cuenta. Los que faltan reciben por la cuenta compartida. Con `--verify-mails`,
