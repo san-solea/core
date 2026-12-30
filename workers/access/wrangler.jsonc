@@ -13,7 +13,7 @@
     // Identificador público de la GitHub App «seacomoseo-acceso»; su secreto va aparte.
     "GITHUB_APP_CLIENT_ID": "Iv23liTxxUcbTXb2V5Rg",
     // Webs que pueden entrar con GitHub y con Google: nombres exactos o «*.cuenta.workers.dev».
-    "FORMS_OAUTH_RELAY_HOSTS": "sansolea-demo.seacomoseo.workers.dev,sansolea-acceso.seacomoseo.workers.dev,sante.komun.org,solea.reposante.workers.dev,solea.jumalegal.workers.dev,clasessalsaybachata.es,solea.clasessalsaybachata.workers.dev,clasessalsaybachata.netlify.app,site.tabicaoficinas.workers.dev,distrito41experience.com,solea.distrito41.workers.dev",
+    "FORMS_OAUTH_RELAY_HOSTS": "sansolea-demo.seacomoseo.workers.dev,sansolea-acceso.seacomoseo.workers.dev,sante.komun.org,solea.reposante.workers.dev,solea.jumalegal.workers.dev,clasessalsaybachata.es,solea.clasessalsaybachata.workers.dev,clasessalsaybachata.netlify.app,site.tabicaoficinas.workers.dev,distrito41experience.com,solea.distrito41.workers.dev,detierraypaja.com,solea.detierraypaja.workers.dev,detierraypaja.netlify.app",
     // {"organizacion/repositorio": 2} deja sin valor la primera clave de ese sitio.
     "KEY_VERSIONS": "{}"
   }
