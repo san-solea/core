@@ -4,6 +4,8 @@ import { createFormsWorker } from '../../forms/worker.ts'
 import { createBindings, credentials, manifest } from '../../forms/test/helpers.ts'
 import { sendNotices } from '../../publish/notice.ts'
 import { createMailer } from '../../mail/index.ts'
+import { createBroker, siteKey } from '../broker.ts'
+import { pack, sealPass, unpack } from '../pass.ts'
 import { operationOf } from '../graphql.ts'
 import { writable } from '../paths.ts'
 import type { Env, Manifest } from '../../types.ts'
@@ -21,6 +23,8 @@ let calls: { method: string, url: string, body: any, auth: string | null }[]
 let google: { status: number, claims: Record<string, unknown> }
 let exchanged: URLSearchParams
 let githubStatus: number
+const codes = new Map<string, { address: URL }>()
+let count = 0
 let ip = 0
 let db: D1Database
 const now = () => clock
@@ -30,6 +34,14 @@ const fakeFetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const url = String(input)
   if (url === 'https://oauth2.googleapis.com/token') {
     exchanged = init.body as URLSearchParams
+    const issued = codes.get(exchanged.get('code')!)
+    if (!issued && exchanged.get('code')!.startsWith('issued-')) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+    if (issued) {
+      // Like Google: one use, and only with the client and the return address it was asked with.
+      codes.delete(exchanged.get('code')!)
+      if (['client_id', 'redirect_uri'].some(name => issued.address.searchParams.get(name) !== exchanged.get(name)) || issued.address.searchParams.has('code_challenge') !== exchanged.has('code_verifier')) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+      return Response.json({ id_token: `x.${encode({ aud: exchanged.get('client_id'), iss: 'https://accounts.google.com', exp: clock / 1000 + 60, nonce: issued.address.searchParams.get('nonce'), email: 'ana@example.test', email_verified: true, hd: 'example.test' })}.x` })
+    }
     return Response.json({ id_token: `x.${encode(google.claims)}.x` }, { status: google.status })
   }
   const body = typeof init.body === 'string' ? JSON.parse(init.body) : null
@@ -182,14 +194,12 @@ describe('Google', () => {
   })
 
   test('its own client, without touching the one of Gmail', async () => {
-    env.FORMS_GOOGLE_REDIRECT = 'https://old.example.test/api/forms/google/relay'
-    Object.assign(env, { ACCESS_GOOGLE_CLIENT_ID: 'entering', ACCESS_GOOGLE_CLIENT_SECRET: 'entering-secret', ACCESS_GOOGLE_REDIRECT: 'https://acceso.example.test/api/forms/google/relay' })
+    Object.assign(env, { ACCESS_GOOGLE_CLIENT_ID: 'entering', ACCESS_GOOGLE_CLIENT_SECRET: 'entering-secret' })
     const flow = await start()
     assert.equal(flow.url.searchParams.get('client_id'), 'entering')
-    assert.equal(flow.url.searchParams.get('redirect_uri'), env.ACCESS_GOOGLE_REDIRECT)
     google.claims.aud = 'entering'
     assert.equal((await back(flow)).headers.get('location'), '/admin/login/#google')
-    assert.deepEqual([exchanged.get('client_id'), exchanged.get('client_secret'), exchanged.get('redirect_uri')], ['entering', 'entering-secret', env.ACCESS_GOOGLE_REDIRECT])
+    assert.deepEqual([exchanged.get('client_id'), exchanged.get('client_secret'), exchanged.get('redirect_uri')], ['entering', 'entering-secret', `${SITE}/api/forms/admin/google/callback`])
     assert.equal(env.FORMS_GOOGLE_CLIENT_ID, 'client')
     // A token for the Gmail client is not one for entering.
     const other = await start()
@@ -197,6 +207,115 @@ describe('Google', () => {
     // Half configured: no Google, instead of the other client.
     env.ACCESS_GOOGLE_CLIENT_SECRET = ''
     assert.equal((await call('access/options', { method: 'GET' })).body.google, false)
+  })
+
+  describe('through the agency’s Worker', () => {
+    const RELAY = 'https://acceso.example.test/api/access/google/relay'
+    const FORWARDS = 'https://acceso.example.test/api/forms/google/relay'
+    const CALLBACK = '/api/forms/admin/google/callback'
+    const MASTER = 'm'.repeat(40)
+    const agency = { SITE_KEYS_SECRET: MASTER, GOOGLE_CLIENT_ID: 'entering', GOOGLE_CLIENT_SECRET: 'only-here', FORMS_OAUTH_RELAY_HOSTS: 'example.test,hostile.test' }
+    const broker = createBroker({ fetch: fakeFetch, now })
+    // What Google does: back to the return address of the request, with a code tied to it and the state as it came.
+    const visit = async (address: URL | string) => {
+      const response = await broker.fetch(new Request(address), agency)
+      return response.status === 302 ? new URL(response.headers.get('location')!) : null
+    }
+    const relay = async (address: URL, more = '') => {
+      const code = `issued-${++count}`
+      codes.set(code, { address })
+      return await visit(`${address.searchParams.get('redirect_uri')}?state=${encodeURIComponent(address.searchParams.get('state')!)}${more || `&code=${code}`}`)
+    }
+    const finish = (query: string, cookie: string) => call(`forms/admin/google/callback${query}`, { method: 'GET', headers: { cookie } })
+    const begin = async () => {
+      Object.assign(env, { CMS_TOKEN_KEY: await siteKey(MASTER, REPO), ACCESS_GOOGLE_CLIENT_ID: 'entering', ACCESS_GOOGLE_REDIRECT: RELAY })
+      return await start()
+    }
+
+    test('someone on the list gets in, and the site never has the code nor the client’s secret', async () => {
+      const flow = await begin()
+      assert.equal((await call('access/options', { method: 'GET' })).body.google, true)
+      assert.equal(flow.url.searchParams.get('redirect_uri'), RELAY)
+      const target = await relay(flow.url)
+      assert.equal(target!.origin + target!.pathname, SITE + CALLBACK)
+      assert.equal(target!.searchParams.get('code'), null)
+      assert.deepEqual([exchanged.get('client_secret'), exchanged.get('redirect_uri')], ['only-here', RELAY])
+      const answer = await finish(target!.search, flow.cookie)
+      assert.equal(answer.headers.get('location'), '/admin/login/#google')
+      // A code already used gives no other pass.
+      const spent = await visit(`${RELAY}?state=${flow.state}&code=issued-${count}`)
+      assert.deepEqual([spent!.searchParams.get('pass'), spent!.searchParams.get('error')], [null, 'exchange'])
+      assert.match(answer.headers.get('set-cookie')!, /solea_session=solea_/)
+    })
+
+    test('a site of the list cannot collect a sign-in started at another', async () => {
+      const flow = await begin()
+      const hostile = `https://hostile.test${CALLBACK}`
+      const [body, signature] = flow.url.searchParams.get('state')!.split('.')
+      const original = `?state=${body}.${signature}`
+      // Changing the return address of the state changes nothing: the pass goes where the nonce says.
+      const forged = new URL(flow.url)
+      forged.searchParams.set('state', `${pack({ ...unpack<object>(body), s: hostile })}.${signature}`)
+      const target = await relay(forged)
+      assert.equal(target!.hostname, 'example.test')
+      // And there, the browser of whoever opened the address did not start anything.
+      assert.equal((await finish(`${original}&pass=${target!.searchParams.get('pass')}`, '')).headers.get('location'), '/admin/login/#expired')
+      // By the return address that forwards codes («Conectar Gmail»), with whatever state: the code does reach the
+      // hostile site, but neither this site nor the agency's Worker takes it.
+      for (const redirect of new Set([FORWARDS, RELAY])) {
+        const old = new URL(flow.url)
+        old.searchParams.set('redirect_uri', redirect)
+        old.searchParams.set('state', `${pack({ s: hostile })}.x`)
+        const loose = await relay(old)
+        const code = loose?.searchParams.get('code')
+        if (redirect === FORWARDS) assert.ok(code)
+        if (!code) continue
+        assert.equal((await finish(`${original}&code=${code}`, flow.cookie)).headers.get('location'), '/admin/login/#failed')
+        for (const door of [FORWARDS, RELAY]) {
+          const redeemed = await visit(`${door}${original}&code=${code}`)
+          assert.equal(redeemed?.searchParams.get('pass') ?? null, null, door)
+        }
+      }
+      // Changing the nonce too: the pass that reaches the hostile site says it is for it, or is signed with its key.
+      const { n } = unpack<{ n: string }>(flow.url.searchParams.get('nonce'))
+      for (const p of [REPO, 'hostile/web']) {
+        const other = new URL(forged)
+        other.searchParams.set('nonce', pack({ n, s: hostile, p }))
+        const stolen = await relay(other)
+        assert.equal(stolen!.hostname, 'hostile.test')
+        assert.equal((await finish(`${original}&pass=${stolen!.searchParams.get('pass')}`, flow.cookie)).headers.get('location'), '/admin/login/#failed', p)
+      }
+      assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM admin_sessions').first<{ n: number }>())!.n, 0)
+    })
+
+    test('a pass is for one minute, one browser and one key; a refusal is told', async () => {
+      const flow = await begin()
+      const good = (await relay(flow.url))!
+      clock += 61_000
+      assert.equal((await finish(good.search, flow.cookie)).headers.get('location'), '/admin/login/#failed')
+      const again = await begin()
+      const { n } = unpack<{ n: string }>(again.url.searchParams.get('nonce'))
+      const pass = { n: n!, s: SITE + CALLBACK, p: REPO, e: clock + 60_000, email: 'ana@example.test', verified: true, hd: 'example.test' }
+      assert.equal((await finish(`?state=${again.state}&pass=${await sealPass('site_other', pass)}`, again.cookie)).headers.get('location'), '/admin/login/#failed')
+      const refused = (await relay(again.url, '&error=access_denied'))!
+      assert.equal((await finish(refused.search, again.cookie)).headers.get('location'), '/admin/login/#cancelled')
+      const strange = new URL(again.url)
+      strange.searchParams.set('state', `${pack({ s: 'https://not-listed.test' + CALLBACK, p: REPO })}.x`)
+      assert.equal(await relay(strange), null)
+      // The return address of before, which forwards the code, is not used to sign in.
+      env.ACCESS_GOOGLE_REDIRECT = FORWARDS
+      assert.equal((await call('access/options', { method: 'GET' })).body.google, false)
+    })
+
+    test('without the key of the site, Google is not offered', async () => {
+      await begin()
+      delete env.CMS_TOKEN_KEY
+      assert.equal((await call('access/options', { method: 'GET' })).body.google, false)
+      // Nor with the shared return address of «Conectar Gmail».
+      for (const name of ['ACCESS_GOOGLE_CLIENT_ID', 'ACCESS_GOOGLE_REDIRECT'] as const) delete env[name]
+      env.FORMS_GOOGLE_REDIRECT = FORWARDS
+      assert.equal((await call('access/options', { method: 'GET' })).body.google, false)
+    })
   })
 
   test('the state of a visitor never connects a Gmail account', async () => {

@@ -6,6 +6,7 @@ import { cloudflare, FILES, formRecipients, hasBinding, LOCAL_D1, PACKAGE_ROOT, 
 import type { Project } from './project.ts'
 import { planUpdate } from './template.ts'
 import { compareVersions } from './upgrade.ts'
+import { PASS_PATH } from '../server/access/pass.ts'
 
 // `solea doctor`: what a site needs before it is handed over. It only reads. What cannot be looked
 // at from here (no token, no network) is said, never taken for good.
@@ -79,6 +80,10 @@ export async function doctor (project: Project, options: DoctorOptions = {}): Pr
         if (people) add('Acceso', 'ok', `${people} ${people === 1 ? 'persona entra' : 'personas entran'} sin GitHub`)
         else add('Acceso', 'missing', 'nadie en la lista. Ejecuta: pnpm exec solea access add <correo>')
       } catch (error) { add('Acceso', 'unknown', reason(error)) }
+    }
+    const shared = hasBinding(root, 'ACCESS_GOOGLE_REDIRECT')
+    if (shared ? !(code(FILES.cloudflare).includes(PASS_PATH) && hasBinding(root, 'CMS_TOKEN_KEY') && hasBinding(root, 'CMS_TOKEN_URL')) : hasBinding(root, 'FORMS_GOOGLE_REDIRECT') && !hasBinding(root, 'ACCESS_GOOGLE_CLIENT_ID')) {
+      add('Acceso', 'missing', `no se ofrece entrar con Google. En cloudflare.config.ts: ACCESS_GOOGLE_CLIENT_ID, ACCESS_GOOGLE_REDIRECT terminado en ${PASS_PATH}, CMS_TOKEN_URL y CMS_TOKEN_KEY (los dos juntos, o el CMS no guarda)`)
     }
   } else if (!relay) add('Acceso', 'missing', 'nadie puede entrar en /admin/: falta access: true en src/forms.ts o base_url en config.yml')
   else add('Acceso', 'ok', `solo con GitHub, por ${relay.replace(/^https?:\/\//, '')}`)

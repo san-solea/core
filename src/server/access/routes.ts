@@ -1,6 +1,5 @@
 // /api/access/*: how someone without a GitHub account gets a session of /admin/. What it answers
 // never tells whether an address is on the list.
-import { googleConfigured } from '../forms/grants.ts'
 import { FormsError, isSameOrigin, jsonResponse, sha256Hex, timingSafeEqual } from '../forms/http.ts'
 import { validAddress } from '../forms/mime.ts'
 import { escapeHtml } from '../forms/render.ts'
@@ -64,7 +63,7 @@ export async function accessRoute (input: AccessRequest): Promise<Response> {
   if (!manifest.access) throw new FormsError('not_found', 404)
   const db = requireDatabase(env)
   if (request.method === 'GET' && path === 'options') {
-    return jsonResponse({ google: googleConfigured(accessGoogle(env)), code: Boolean(await mailer.resolve(env, 'access.code').catch(() => null)) })
+    return jsonResponse({ google: Boolean(accessGoogle(env)), code: Boolean(await mailer.resolve(env, 'access.code').catch(() => null)) })
   }
   if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET, POST' })
   if (!isSameOrigin(request, manifest.origins)) throw new FormsError('origin_forbidden', 403)

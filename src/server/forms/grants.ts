@@ -186,24 +186,33 @@ export function hostAllowed (list: string | undefined, host: string): boolean {
     .some(rule => rule.startsWith('*.') ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule)
 }
 
+// The return address of a site of the list, or null.
+export function relayTarget (env: Env, address: unknown): URL | null {
+  try {
+    const target = new URL(String(address))
+    return target.protocol === 'https:' && target.pathname === RELAY_TARGET && !target.search && !target.username && !target.port && hostAllowed(env.FORMS_OAUTH_RELAY_HOSTS, target.hostname) ? target : null
+  } catch {
+    return null
+  }
+}
+
 // GET /api/forms/google/relay: active only where FORMS_OAUTH_RELAY_HOSTS lists
 // the sites it may forward to. Holds no secret and stores nothing: the state's
 // target is read (not trusted); the site still checks the signature, the
-// browser cookie and PKCE, and the code is useless without the client secret.
+// browser cookie and PKCE. Only for «Conectar Gmail», which starts inside the
+// panel: anyone who opens a changed address sends the code to another site of
+// the list. Signing in has its own return address (access/pass.ts).
 export function relayCallback ({ request, env }: { request: Request, env: Env }) {
   const url = new URL(request.url)
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
   if (!env.FORMS_OAUTH_RELAY_HOSTS) return new Response('Not found', { status: 404, headers })
-  let target
+  let address
   try {
-    const payload: { s: string } = JSON.parse(new TextDecoder().decode(unb64(String(url.searchParams.get('state') || '').split('.')[0])))
-    target = new URL(payload.s)
-  } catch {
-    return page('Enlace no válido', 'Vuelve al panel de tu web y pulsa «Conectar Gmail» otra vez.', 400)
-  }
-  if (target.protocol !== 'https:' || target.pathname !== RELAY_TARGET || target.search || target.username || target.port || !hostAllowed(env.FORMS_OAUTH_RELAY_HOSTS, target.hostname)) {
-    return page('Enlace no válido', 'Esta web no está autorizada para conectar Gmail por este enlace.', 400)
-  }
+    address = (JSON.parse(new TextDecoder().decode(unb64(String(url.searchParams.get('state') || '').split('.')[0]))) as { s?: string }).s
+  } catch {}
+  if (!address) return page('Enlace no válido', 'Vuelve al panel de tu web y pulsa «Conectar Gmail» otra vez.', 400)
+  const target = relayTarget(env, address)
+  if (!target) return page('Enlace no válido', 'Esta web no está autorizada para conectar Gmail por este enlace.', 400)
   for (const key of ['code', 'state', 'error', 'scope']) {
     const value = url.searchParams.get(key)
     if (value !== null) target.searchParams.set(key, value)

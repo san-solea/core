@@ -1,16 +1,20 @@
 // The agency's Worker (one for every site; `workers/access/`), which is the only one that holds the
 // private key of the GitHub App. It does three things:
 //   POST /token?repo=owner/repo      + the site's key → a GitHub token of that repository
-//   GET  /api/forms/google/relay     the return address of Google for every site (grants.ts)
+//   GET  /api/access/google/relay    the return address of Google for signing in to every site (pass.ts)
+//   GET  /api/forms/google/relay     the one of «Conectar Gmail» (grants.ts)
 //   GET  /auth, /callback            signing in to the CMS with GitHub (github.ts)
 // It stores nothing. A site's key is derived from its repository, so there is no list to keep: a
 // site stops working by taking its repository out of the App and raising its number in KEY_VERSIONS
 // (another repository could have the same name some day).
 import { githubLogin } from './github.ts'
-import { relayCallback } from '../forms/grants.ts'
+import { exchange } from './google.ts'
+import { PASS_MS, PASS_PATH, sealPass, unpack } from './pass.ts'
+import { relayCallback, relayTarget } from '../forms/grants.ts'
 import { timingSafeEqual } from '../forms/http.ts'
 import { validRepo } from './token.ts'
 import type { GitHubLoginEnv } from './github.ts'
+import type { Ticket } from './pass.ts'
 import type { Env, Fetch, Now } from '../types.ts'
 
 const API = 'https://api.github.com'
@@ -27,6 +31,9 @@ export interface BrokerEnv extends GitHubLoginEnv {
   SITE_KEYS_SECRET?: string
   // {"owner/repo": 2} once the first key of that site is no longer good.
   KEY_VERSIONS?: string
+  // The client of Google for signing in. Its secret lives only here, not in the sites.
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
 }
 
 const b64 = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -81,12 +88,36 @@ async function issue (request: Request, env: BrokerEnv, fetch: Fetch, now: Now):
   return json({ token, expires_at })
 }
 
+// Google's answer to a sign-in. Where it goes comes from the nonce of its token, which nobody can change;
+// the state only serves to return a refusal, which carries nothing.
+async function signIn (request: Request, env: BrokerEnv, fetch: Fetch, now: Now): Promise<Response> {
+  const url = new URL(request.url)
+  const state = url.searchParams.get('state') ?? ''
+  const go = (target: URL, name: string, value: string) => {
+    target.searchParams.set('state', state)
+    target.searchParams.set(name, value)
+    return new Response(null, { status: 302, headers: { location: target.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } })
+  }
+  const starter = relayTarget(env as Env, unpack<Ticket>(state.split('.')[0]).s)
+  const code = url.searchParams.get('code')
+  if (!starter) return json({ error: 'forbidden' }, 400)
+  if (!code) return go(starter, 'error', 'cancelled')
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SITE_KEYS_SECRET || env.SITE_KEYS_SECRET.length < 32) return json({ error: 'not_configured' }, 503)
+  const claims = await exchange(fetch, { code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: `${url.origin}${url.pathname}` }, now())
+  const { n, s, p } = unpack<Ticket>(claims.nonce)
+  const target = relayTarget(env as Env, s)
+  if (!target || !n || !s || !validRepo(p)) return go(starter, 'error', 'exchange')
+  const pass = { n, s, p, e: now() + PASS_MS, email: claims.email ?? '', verified: claims.email_verified === true, hd: claims.hd ?? '' }
+  return go(target, 'pass', await sealPass(await siteKey(env.SITE_KEYS_SECRET, p, versionOf(env, p)), pass))
+}
+
 export function createBroker ({ fetch = (...args) => globalThis.fetch(...args), now = Date.now }: { fetch?: Fetch, now?: Now } = {}) {
   return {
     async fetch (request: Request, env: BrokerEnv): Promise<Response> {
       const { pathname } = new URL(request.url)
       try {
         if (pathname === '/token') return request.method === 'POST' ? await issue(request, env, fetch, now) : json({ error: 'method_not_allowed' }, 405)
+        if (pathname === PASS_PATH && request.method === 'GET') return await signIn(request, env, fetch, now)
         if (pathname === '/api/forms/google/relay' && request.method === 'GET') return relayCallback({ request, env: env as Env })
         const login = await githubLogin(request, env, fetch)
         if (login) return login

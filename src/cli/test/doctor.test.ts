@@ -97,6 +97,19 @@ describe('solea doctor', () => {
     assert.deepEqual(state(await doctor(readProject(root), { ...network, gh }), 'Copia en GitLab'), ['missing'])
   })
 
+  it('says when Google is not offered to sign in: return address of before, or no key of the site', async () => {
+    const { root, edit } = site('google')
+    edit('src/forms.ts', text => text.replace(/(\n\s*repo:[^\n]+\n)/, '$1  access: true,\n'))
+    const google = async () => state(await doctor(readProject(root), network), 'Acceso').filter(value => value === 'missing').length
+    const before = await google()
+    edit('cloudflare.config.ts', text => text.replace('ASSETS:', "CMS_TOKEN_KEY: bindings.secret(),\n      CMS_TOKEN_URL: bindings.text('https://acceso.example.com/token'),\n      ACCESS_GOOGLE_REDIRECT: bindings.text('https://acceso.example.com/api/forms/google/relay'),\n      ASSETS:"))
+    assert.equal(await google(), before + 1)
+    edit('cloudflare.config.ts', text => text.replace('/api/forms/google/relay', '/api/access/google/relay'))
+    assert.equal(await google(), before)
+    edit('cloudflare.config.ts', text => text.replace('CMS_TOKEN_KEY: bindings.secret(),', ''))
+    assert.equal(await google(), before + 1)
+  })
+
   it('sees an old engine, the old way in, the shared Gmail, stuck mail and a failed publication', async () => {
     const { root, edit } = site('vieja')
     edit('public/admin/config.yml', text => text.replace('https://acceso.seacomoseo.com', 'https://sveltia-cms-auth.sansoul.workers.dev').replace(/media_libraries:[\s\S]+?(?=# Solo si)/, ''))
