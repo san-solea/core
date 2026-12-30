@@ -9,6 +9,8 @@ export interface ScheduleRule {
   publish?: string
   // Field with the date it is taken down on. Always optional for whoever edits.
   retire?: string
+  // Optional boolean field of a project that already has drafts.
+  draft?: string
   // Address of each entry, only to redirect it once retired: `/blog/{id}/`.
   page?: string
   // Where a retired entry leads: `/blog/`. Without it, its address answers 404.
@@ -26,8 +28,14 @@ export interface Schedule {
 export interface Times { publish?: number, retire?: number }
 
 export const TIME_ZONE = 'Europe/Madrid'
-const DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)? ?(Z|[+-]\d{2}:?\d{2})?$/
+const DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)? ?(Z|[+-]\d{2}:?\d{2})?$/
 const DAY = 86_400_000
+
+function utcWall (year: number, month: number, day: number, hour: number, minute: number, second: number): number {
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  return date.setUTCHours(hour, minute, second)
+}
 
 const formats = new Map<string, Intl.DateTimeFormat>()
 // What the clocks of the zone say at an instant, as if it were UTC.
@@ -35,7 +43,7 @@ function wallOf (at: number, timeZone: string): number {
   let format = formats.get(timeZone)
   if (!format) formats.set(timeZone, format = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }))
   const part = Object.fromEntries(format.formatToParts(at).map(({ type, value }) => [type, Number(value)]))
-  return Date.UTC(part.year!, part.month! - 1, part.day!, part.hour!, part.minute!, part.second!)
+  return utcWall(part.year!, part.month!, part.day!, part.hour!, part.minute!, part.second!)
 }
 
 // A date of an entry → its instant. Without an hour, the day starts at midnight. Null: empty;
@@ -44,24 +52,26 @@ function wallOf (at: number, timeZone: string): number {
 export function instantOf (value: unknown, timeZone = TIME_ZONE): number | null {
   if (value instanceof Date) return value.getTime()
   if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) return null
-  const [, year, month, day, hour = '0', minute = '0', second = '0', zone] = DATE.exec(String(value).trim()) ?? []
-  if (!year) return NaN
-  const wall = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))
+  const [, year, month, day, hour = '0', minute = '0', second = '0', fraction = '', zone] = DATE.exec(String(value).trim()) ?? []
+  if (!year || Number(year) === 0 || !month || Number(month) < 1 || Number(month) > 12) return NaN
+  const wall = utcWall(Number(year), Number(month), Number(day), Number(hour), Number(minute), Number(second))
+  const ms = Number(fraction.padEnd(3, '0').slice(0, 3))
   // 31 February would be another day.
-  if (new Date(wall).getUTCDate() !== Number(day) || Number(month) > 12 || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) return NaN
-  if (zone === 'Z') return wall
+  if (new Date(wall).getUTCDate() !== Number(day) || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) return NaN
+  if (zone === 'Z') return wall + ms
   if (zone) {
     const hours = Number(zone.slice(1, 3))
     const minutes = Number(zone.slice(-2))
     if (hours > 23 || minutes > 59) return NaN
-    return wall - (zone[0] === '-' ? -1 : 1) * (hours * 60 + minutes) * 60_000
+    return wall + ms - (zone[0] === '-' ? -1 : 1) * (hours * 60 + minutes) * 60_000
   }
   const before = wall - (wallOf(wall - DAY, timeZone) - (wall - DAY))
   const after = wall - (wallOf(wall + DAY, timeZone) - (wall + DAY))
-  return wallOf(before, timeZone) !== wall && wallOf(after, timeZone) === wall ? after : before
+  return (wallOf(before, timeZone) !== wall && wallOf(after, timeZone) === wall ? after : before) + ms
 }
 
 export function timesOf (data: Record<string, unknown>, rule: ScheduleRule, timeZone = TIME_ZONE): Times {
+  if (rule.draft && data[rule.draft] === true) return {}
   const read = (field?: string) => (field ? instantOf(data[field], timeZone) : null) ?? undefined
   const [publish, retire] = [read(rule.publish), read(rule.retire)]
   return { ...(publish === undefined ? {} : { publish }), ...(retire === undefined ? {} : { retire }) }

@@ -16,6 +16,8 @@ describe('dates of an entry', () => {
     assert.equal(iso('2027-01-05T10:00:00.000Z'), '2027-01-05T10:00Z')
     assert.equal(iso('2027-01-05T10:00:00-03:00'), '2027-01-05T13:00Z')
     assert.equal(iso('2027-01-05T10:00+0530'), '2027-01-05T04:30Z')
+    assert.equal(iso('2027-01-05T10:00:00.001Z'), '2027-01-05T10:00:00.001Z')
+    assert.equal(iso('0099-01-05T10:00:00Z'), '0099-01-05T10:00Z')
   })
 
   test('the night the clocks change', () => {
@@ -34,7 +36,7 @@ describe('dates of an entry', () => {
 
   test('empty is not a date; what cannot be read is said', () => {
     for (const value of [undefined, null, '', '  ']) assert.equal(iso(value), null)
-    for (const value of ['05/01/2027', '2027-02-31', '2027-13-01', '2027-01-05 25:00', '2027-01-05 12:00+01:60', 'mañana', true]) assert.ok(Number.isNaN(iso(value)), String(value))
+    for (const value of ['05/01/2027', '2027-02-31', '2027-00-05', '2027-13-01', '2027-01-05 25:00', '2027-01-05 12:00+01:60', 'mañana', true]) assert.ok(Number.isNaN(iso(value)), String(value))
   })
 
   test('waiting, live, retired', () => {
@@ -48,6 +50,7 @@ describe('dates of an entry', () => {
     assert.equal(is({}), 'live')
     // An event: its date does not publish it.
     assert.equal(stateOf(timesOf({ inicio: '2027-06-01' }, { retire: 'fin' }), now), 'live')
+    assert.deepEqual(timesOf({ fecha: '2027-06-01', borrador: true }, { ...rule, draft: 'borrador' }), {})
   })
 })
 

@@ -148,7 +148,7 @@ sansolea({
 })
 ```
 
-2. En `src/content.config.ts`, envuelve el cargador de esas colecciones: `loader: scheduled(glob({ … }))`, con `import { scheduled } from 'sansolea/astro/schedule'`. Si falta, la compilación se detiene. Solo vale con `glob()` y un archivo YAML, JSON o Markdown por entrada.
+2. En `src/content.config.ts`, envuelve el cargador de esas colecciones: `loader: scheduled(glob({ … }))`, con `import { scheduled } from 'sansolea/astro/schedule'`. Si falta, la compilación se detiene. Solo vale con `glob()` y un archivo YAML, JSON o Markdown por entrada. Si la colección ya tiene borradores, declara su campo booleano (`draft: 'borrador'`) para omitir sus fechas. El filtro de borradores de la web sigue siendo el que decide si se ven.
 3. En `config.yml`, los campos. El de la entrada, con hora si el cliente la quiere elegir:
 
 ```yaml

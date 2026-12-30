@@ -85,7 +85,7 @@ export function scheduled<T extends { name: string, load: (context: any) => Prom
         const text = readFileSync(join(fileURLToPath(context.config.root.href), filePath!), 'utf8')
         const raw = text.trimStart().startsWith('+++') ? null : parseEntry(text, extname(filePath!))
         if (!raw) fail(`${filePath}: no se pueden leer sus fechas; usa YAML o JSON`)
-        const data = { ...raw, ...Object.fromEntries([rule.publish, rule.retire, rule.redirectField].flatMap(field => field ? [[field, fieldOf(raw!, field, filePath!)]] : [])) } as Record<string, unknown>
+        const data = { ...raw, ...Object.fromEntries([rule.publish, rule.retire, rule.draft, rule.redirectField].flatMap(field => field ? [[field, fieldOf(raw!, field, filePath!)]] : [])) } as Record<string, unknown>
         const times = timesOf(data, rule, schedule.timeZone)
         for (const [field, at] of [[rule.publish, times.publish], [rule.retire, times.retire]] as const) {
           if (Number.isNaN(at)) fail(`${filePath}: no se entiende la fecha de «${field}» («${String(data[field!])}»). Se escribe 2027-01-05 o 2027-01-05 10:00`)
