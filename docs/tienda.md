@@ -20,7 +20,7 @@ Lo mínimo, en orden. Todo lo demás es opcional y se añade después en `src/sh
 | Listado, carrito y página de vuelta, con el diseño de la web | `src/pages/` y `src/components/` ([Carrito](#carrito)) |
 | Condiciones de venta, con su `legalVersion` | Una página de la web |
 | Clave y aviso de Stripe | [Stripe](#stripe) |
-| Cuenta de correo | `/admin/mail/` o el secreto `MAIL_ACCOUNTS`, con `"fallback": true` para que valga para todo ([correo](correo.md)) |
+| Cuenta de correo, mejor por la API de un proveedor que por SMTP ([Avisos](#avisos)) | `/admin/mail/` o el secreto `MAIL_ACCOUNTS`, con `"fallback": true` para que valga para todo ([correo](correo.md)) |
 
 Después, `solea provision`, `solea migrate`, `solea deploy` y una compra de prueba.
 
@@ -303,6 +303,7 @@ notices: {
 - Sin cuenta o sin destinatario el aviso queda **retenido**, nunca como enviado. El panel lo dice arriba; una vez arreglado, «Enviar ahora».
 - Si se corta cuando el correo podía haber salido, no se repite solo: el panel pide comprobarlo.
 - El plan gratuito da 10 ms de CPU por petición y cifrar un correo gasta casi todo. Por eso cada correo sale en su propia petición: el Worker se llama a sí mismo en `/api/commerce/notices` con una firma. Si su dirección no le responde (un dominio que aún apunta a otro sitio), envía uno y el cron sigue con el resto cada media hora.
+- Conecta el proveedor por su API (`smtp2go`, `brevo` o `resend`) y no por `smtp`: gasta menos en los peores casos. El correo de un presupuesto con su PDF, ocho envíos por cada vía en la demo con SMTP2GO: por SMTP, hasta 24 ms y mediana de 10; por la API, hasta 12 y mediana de 9. Lo que queda es, sobre todo, dibujar el PDF. A la clave le basta el permiso de enviar (`/email/send` en SMTP2GO). Cloudflare Email Sending no sirve para el comprador en el plan gratuito: solo llega a direcciones verificadas.
 
 ## Facturas
 
