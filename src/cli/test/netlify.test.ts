@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after } from 'node:test'
-import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, stageNetlifyAssets, syncSecret, teamUsesCredits, validateNetlify, workerDeploymentMessage } from '../netlify.ts'
+import { SECRET_NAME, TEAM_DEPLOYS, askedByDate, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, stageNetlifyAssets, syncSecret, teamUsesCredits, validateNetlify, workerDeploymentMessage } from '../netlify.ts'
 import type { NetlifyDeploy, NetlifySite } from '../netlify.ts'
 import { mergeSettings } from '../provision.ts'
 import { planUpdate } from '../template.ts'
@@ -330,4 +330,18 @@ test('the rules for the final slash stay in Cloudflare: Netlify does it by itsel
   assert.doesNotMatch(toml, /from = "\/fardo"/)
   assert.match(toml, /from = "\/vieja"/)
   assert.match(toml, /from = "\/index\.php\/"/)
+})
+
+test('only a publication asked for by date fails when the mirror has to wait', () => {
+  const file = join(temp, 'event.json')
+  const asked = (event: object, name = 'repository_dispatch') => {
+    writeFileSync(file, JSON.stringify(event))
+    return askedByDate({ GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: file })
+  }
+  assert.equal(asked({ client_payload: { scheduled: '2027-01-05T09:00:00.000Z' } }), true)
+  // The button «Publicar cambios».
+  assert.equal(asked({ client_payload: {} }), false)
+  assert.equal(asked({ client_payload: null }), false)
+  assert.equal(asked({ client_payload: { scheduled: 'x' } }, 'push'), false)
+  assert.equal(askedByDate({ GITHUB_EVENT_NAME: 'repository_dispatch', GITHUB_EVENT_PATH: join(temp, 'none.json') }), false)
 })

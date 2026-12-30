@@ -194,6 +194,13 @@ export async function teamUsesCredits (site: NetlifySite, { token, fetch = globa
   }
 }
 
+// The Worker asked for this publication because a date arrived (server/publish/schedule.ts). The
+// button «Publicar cambios» sends the same event without `scheduled`.
+export function askedByDate (env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.GITHUB_EVENT_NAME !== 'repository_dispatch' || !env.GITHUB_EVENT_PATH) return false
+  try { return Boolean(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).client_payload?.scheduled) } catch { return false }
+}
+
 async function decisionFor (site: NetlifySite, sha: string, token: string, catchUp = false): Promise<Decision> {
   const credits = await teamUsesCredits(site, { token })
   return deployDecision({ deploys: await listDeploys(site.id, { token }), teamDeploys: credits ? await listTeamDeploys(site, { token }) : [], sha, credits, serving: site.published_deploy?.id, catchUp })
@@ -349,7 +356,7 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
   const decision = await decisionFor(site, edition ? version : sha, token, catchUp)
   if (!decision.deploy) {
     // The Worker already has this edition. The mirror can catch up separately when the limit lifts.
-    if (decision.throttled && edition && process.env.GITHUB_EVENT_NAME === 'repository_dispatch') throw new CliError(`el espejo de Netlify sigue con lo de antes de la última fecha: ${decision.reason}`)
+    if (decision.throttled && edition && askedByDate()) throw new CliError(`el espejo de Netlify sigue con lo de antes de la última fecha: ${decision.reason}`)
     console.log(`::${decision.throttled ? 'warning' : 'notice'}::Espejo de Netlify omitido: ${decision.reason}`)
     return
   }
