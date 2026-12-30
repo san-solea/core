@@ -87,6 +87,16 @@ describe('project files', () => {
     writeFileSync(file, "export const analytics = { custom: '<x>', ga4: 'G-OLD' }\n")
     writeMeasurementId(root, 'G-CCC333')
     assert.equal(readFileSync(file, 'utf8'), "export const analytics = { custom: '<x>', ga4: 'G-CCC333' }\n")
+    writeFileSync(file, `export const analytics = {
+  // ga4: 'G-NO',
+  custom: '<script>const options = { test: true }</script>',
+  leadContact: true, // opt-in
+  consentMode: 'ads' /* measured */
+}\n`)
+    assert.deepEqual(readAnalytics(root), { ga4: '', leadContact: true, consentMode: 'ads' })
+    writeMeasurementId(root, 'G-DDD444')
+    assert.deepEqual(readAnalytics(root), { ga4: 'G-DDD444', leadContact: true, consentMode: 'ads' })
+    assert.match(readFileSync(file, 'utf8'), /\/\/ ga4: 'G-NO'/)
   })
 })
 

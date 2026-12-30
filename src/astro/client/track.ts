@@ -41,7 +41,8 @@ export function initTracking (leadContact = false) {
     const encoded = target.dataset.soleaLink
     const decoded = encoded === undefined ? undefined : decodeLink(encoded)
     const hidden = decoded === undefined ? undefined : resolveLink(decoded, document.baseURI)
-    const link = contactLink(target.getAttribute('href') ?? hidden?.href ?? '')
+    const href = target.getAttribute('href') ?? hidden?.href ?? ''
+    const link = contactLink(href)
     if (!link && custom === undefined) return
     const name = eventName(custom)
     if (!name) return
@@ -49,8 +50,9 @@ export function initTracking (leadContact = false) {
     const type = link?.type ?? 'custom'
     track({ name, id, type, label: link?.label ?? (target.textContent ?? '').trim().slice(0, 100) })
     const choice = target.dataset.leadContact
-    const booking = type === 'custom' && choice === 'true'
-    if (leadContact && name === 'contact' && choice !== 'false' && (booking || direct.has(type))) {
+    const booking = type === 'custom' && choice === 'true' && !/^https:\/\/goo\.gl\/maps(?:[/?#]|$)/i.test(href)
+    const directLink = direct.has(type) && (type !== 'telegram' || /^https:\/\/t\.me\/[a-z0-9_]+\/?(?:[?#]|$)/i.test(href))
+    if (leadContact && name === 'contact' && choice !== 'false' && (booking || directLink)) {
       const alias = target.dataset.leadLabel
       // Avoid copying phone numbers, addresses or the text of WhatsApp messages into a new event.
       const label = alias && /^[a-z][a-z0-9_-]{0,59}$/i.test(alias) ? alias : booking ? 'booking' : type
@@ -58,7 +60,7 @@ export function initTracking (leadContact = false) {
     }
   }
   document.addEventListener('click', linkActivated)
-  document.addEventListener('sansolea:link-auxclick', linkActivated)
+  if (leadContact) document.addEventListener('sansolea:link-auxclick', linkActivated)
   document.addEventListener('sansolea:form-sent', event => {
     const form = event.target as HTMLFormElement
     // Put aside as possible spam: not a contact until a person says so.

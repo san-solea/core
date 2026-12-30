@@ -20,4 +20,6 @@ export interface AnalyticsOptions {
   leadContact?: boolean
   // Advanced Consent Mode v2. Both modes start with advertising denied.
   consentMode?: 'ads' | 'analytics-and-ads'
+  // Change alongside the banner's policy. false lets the banner own persistence.
+  consentVersion?: string | false
 }

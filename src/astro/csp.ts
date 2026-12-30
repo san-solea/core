@@ -143,7 +143,8 @@ export function runCspBuild (dir: string, publicDir: string | undefined, origin:
       .flatMap(tag => messageDestination(tag.action ?? '')?.sources ?? [])
     const base = contacts.length ? merge(BASE, { 'form-action': contacts }) : BASE
     const ga4 = html.includes('googletagmanager.com')
-    const policy = merge(ga4 ? merge(base, ads ? merge(GA4, ads) : GA4) : base, options)
+    const advertising = ads && tags(withoutComments(html), 'script').some(tag => tag['data-solea-ga4'] !== undefined)
+    const policy = merge(ga4 ? merge(base, advertising ? merge(GA4, ads) : GA4) : base, options)
     for (const problem of blocked(html, policy, origin)) if (!warnings.has(problem)) warnings.set(problem, file)
     // With 'unsafe-inline' a hash would cancel it.
     const scripts = policy['script-src']!

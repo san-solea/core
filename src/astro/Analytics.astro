@@ -10,7 +10,7 @@ type Props = AnalyticsOptions
 
 // A site still on workers.dev has no host of its own yet: nothing to tell apart.
 const own = Astro.site?.hostname ?? ''
-const { ga4 = '', custom = '', domain = own && !own.endsWith('.workers.dev') ? own : false, leadContact, consentMode } = Astro.props
+const { ga4 = '', custom = '', domain = own && !own.endsWith('.workers.dev') ? own : false, leadContact, consentMode, consentVersion = '1' } = Astro.props
 if (ga4 && !/^G-[A-Z0-9]+$/.test(ga4)) throw new Error(`sansolea <Analytics>: «${ga4}» no es un ID de medición de GA4 (G-…)`)
 const hosts = domain === false ? [] : [domain].flat().map(host => {
   const name = host.toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/^www\./, '')
@@ -20,15 +20,15 @@ const hosts = domain === false ? [] : [domain].flat().map(host => {
 const active = import.meta.env.PROD && Boolean(ga4 || custom)
 ---
 {active && ga4 && (
-  <script is:inline define:vars={{ id: ga4, hosts, leadContact: leadContact === true, consentMode: consentMode ?? false }}>
+  <script is:inline data-solea-ga4 define:vars={{ id: ga4, hosts, leadContact: leadContact === true, consentMode: consentMode ?? false, consentVersion }}>
     window.dataLayer = window.dataLayer || []
     window.gtag = function () { window.dataLayer.push(arguments) }
     const measured = !hosts.length || hosts.includes(location.hostname.replace(/^www\./, ''))
     if (!measured) window[`ga-disable-${id}`] = true
     if (measured && !/bot|crawler|spider|slurp/i.test(navigator.userAgent)) {
-      document.currentScript.toggleAttribute('data-solea-lead-contact', leadContact)
+      document.currentScript?.toggleAttribute('data-solea-lead-contact', leadContact)
       if (consentMode) {
-        const key = `solea:google-consent:v2:${consentMode}`
+        const key = consentVersion === false ? '' : `solea:google-consent:v2:${consentMode}:${consentVersion}`
         const state = (choice = {}) => {
           const permission = allowed => allowed ? 'granted' : 'denied'
           const ads = choice.ads === true
@@ -41,14 +41,14 @@ const active = import.meta.env.PROD && Boolean(ga4 || custom)
         }
         window.gtag('consent', 'default', state())
         try {
-          const saved = JSON.parse(localStorage.getItem(key))
+          const saved = key && JSON.parse(localStorage.getItem(key))
           if (saved && typeof saved.ads === 'boolean' && typeof saved.analytics === 'boolean') window.gtag('consent', 'update', state(saved))
         } catch { /* Storage is optional. The defaults still apply. */ }
         document.addEventListener('sansolea:consent', ({ detail }) => {
           if (typeof detail?.ads !== 'boolean' || (consentMode !== 'ads' && typeof detail.analytics !== 'boolean')) return
           const choice = { ads: detail.ads, analytics: detail.analytics === true, personalization: detail.personalization === true }
           window.gtag('consent', 'update', state(choice))
-          try { localStorage.setItem(key, JSON.stringify(choice)) } catch { /* The update still applies on this page. */ }
+          try { if (key) localStorage.setItem(key, JSON.stringify(choice)) } catch { /* The update still applies on this page. */ }
         })
       }
       window.gtag('js', new Date())

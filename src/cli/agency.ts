@@ -147,14 +147,20 @@ export const DIMENSIONS: Array<[string, string]> = [['id', 'ID'], ['label', 'Lab
 const ACK = 'I acknowledge that I have the necessary privacy disclosures and rights from my end users for the collection and processing of their data, including the association of such data with the visitation information Google Analytics collects from my site and/or app property.'
 
 // `export const analytics… = { … }` in src/site.ts.
-const ANALYTICS = /export const analytics\b[^=]*=\s*\{([^}]*)\}/
+const ANALYTICS = /export const analytics\b[^=]*=\s*\{((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^}"'`])*)\}/d
+const GA4_FIELD = /(?:^|,)\s*ga4:\s*(['"])([^'"]*)\1(?=\s*(?:,|$))/d
+const withoutComments = (source: string) => source.replace(
+  /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+  (token, string: string | undefined) => string ?? token.replace(/[^\r\n]/g, ' ')
+)
 
 export function readAnalytics (root: string) {
   const file = join(root, FILES.site)
-  const block = existsSync(file) ? ANALYTICS.exec(readFileSync(file, 'utf8'))?.[1] : undefined
-  const body = block?.replace(/^\s*\/\/.*$/gm, '') ?? ''
+  const block = existsSync(file) ? ANALYTICS.exec(withoutComments(readFileSync(file, 'utf8')))?.[1] : undefined
+  const body = block ?? ''
+  const id = GA4_FIELD.exec(body)?.[2] ?? ''
   return {
-    ga4: block === undefined ? null : /\bga4:\s*['"](G-[A-Z0-9]+)['"]/.exec(body)?.[1] ?? '',
+    ga4: block === undefined ? null : /^G-[A-Z0-9]+$/.test(id) ? id : '',
     leadContact: /(?:^|,)\s*leadContact:\s*true\s*(?:,|$)/.test(body),
     consentMode: /(?:^|,)\s*consentMode:\s*['"](ads|analytics-and-ads)['"]\s*(?:,|$)/.exec(body)?.[1]
   }
@@ -163,14 +169,16 @@ export function readAnalytics (root: string) {
 export function writeMeasurementId (root: string, id: string) {
   const file = join(root, FILES.site)
   const text = readFileSync(file, 'utf8')
-  const block = ANALYTICS.exec(text)
+  const block = ANALYTICS.exec(withoutComments(text))
   if (!block) {
     writeFileSync(file, `${text.trimEnd()}\n\n// Analítica (solo en producción): ver <Analytics> de sansolea.\nexport const analytics = { ga4: '${id}' }\n`)
     return
   }
-  const body = block[1].trim()
-  const next = /\bga4:/.test(body) ? body.replace(/\bga4:\s*['"][^'"]*['"]/, `ga4: '${id}'`) : (body ? `ga4: '${id}', ${body}` : `ga4: '${id}'`)
-  writeFileSync(file, text.replace(block[0], block[0].replace(`{${block[1]}}`, `{ ${next} }`)))
+  const [offset] = block.indices![1]!
+  const body = block[1]
+  const value = GA4_FIELD.exec(body)?.indices?.[2]
+  if (value) writeFileSync(file, text.slice(0, offset + value[0]) + id + text.slice(offset + value[1]))
+  else writeFileSync(file, text.slice(0, offset) + ` ga4: '${id}'${body.trim() ? ',' : ''} ` + text.slice(offset))
 }
 
 export async function ga4 (ctx: Context) {
