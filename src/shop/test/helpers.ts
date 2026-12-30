@@ -78,7 +78,7 @@ export interface FakeStripe {
   sessions: Map<string, any>
   refunds: any[]
   // Next refusal of a refund.
-  refusal: { status: number, code: string } | null
+  refusal: { status: number, code: string, reading?: boolean } | null
   // Answers of other services (GitHub, the mail provider) in the tests that use them.
   others: Record<string, (request: Request) => Response | Promise<Response>>
   restore: () => void
@@ -131,7 +131,7 @@ export function fakeStripe (): FakeStripe {
       return Response.json(session)
     }
     if (url.pathname === '/v1/refunds') {
-      if (request.method === 'GET') return Response.json({ object: 'list', data: state.refunds.filter(refund => refund.payment_intent === url.searchParams.get('payment_intent')) })
+      if (request.method === 'GET' && !state.refusal?.reading) return Response.json({ object: 'list', data: state.refunds.filter(refund => refund.payment_intent === url.searchParams.get('payment_intent')) })
       if (state.mode === 'unsent') throw new TypeError('network')
       if (state.refusal) return Response.json({ error: { type: 'invalid_request_error', code: state.refusal.code } }, { status: state.refusal.status })
       const key = request.headers.get('idempotency-key')!

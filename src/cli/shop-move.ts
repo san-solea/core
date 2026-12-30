@@ -106,11 +106,12 @@ export function arrival (now: number): Array<Statement & { says?: (n: number) =>
     // and only those are asked about to Stripe if their event does not come. One day more, for the event that was lost.
     {
       sql: `UPDATE orders SET payment_status = 'pending', updated_at = ${now} WHERE payment_status = 'failed' AND session_id IS NOT NULL AND session_closed_at IS NULL AND expires_at > ${now - 24 * 60 * 60}`,
-      says: n => `${plural(n, 'pago rechazado tiene', 'pagos rechazados tienen')} la página abierta para otro intento: ${n === 1 ? 'pasa' : 'pasan'} de «fallido» a «pendiente».`
+      says: n => `${plural(n, 'pago rechazado puede', 'pagos rechazados pueden')} tener la página abierta para otro intento: ${n === 1 ? 'pasa' : 'pasan'} de «fallido» a «pendiente».`
     },
-    // SanSoul does not say whether the mail had left, so it is not sent again: a person looks.
+    // SanSoul does not say whether the mail had left, so it is not sent again: a person looks. What only this engine
+    // sends was cut here, between two passes: it knows by itself how to go on.
     {
-      sql: `UPDATE outbox SET status = 'pending', claimed_at = NULL, next_attempt_at = ${HELD}, last_error = 'maybe_sent:sansoul', updated_at = ${now} WHERE ${MAIL} AND (status = 'processing' OR (status = 'pending' AND next_attempt_at < ${HELD} AND last_error LIKE '%ambiguous%'))`,
+      sql: `UPDATE outbox SET status = 'pending', claimed_at = NULL, next_attempt_at = ${HELD}, last_error = 'maybe_sent:sansoul', updated_at = ${now} WHERE ${MAIL} AND ((status = 'processing' AND event_type NOT IN (${list(OURS)})) OR (status = 'pending' AND next_attempt_at < ${HELD} AND last_error LIKE '%ambiguous%'))`,
       says: n => `${plural(n, 'aviso se quedó', 'avisos se quedaron')} a medias en SanSoul: puede que el correo saliera. Quedan retenidos; compruébalos en Pedidos antes de enviarlos.`
     },
     // SanSoul already sent the buyer the same document meanwhile.

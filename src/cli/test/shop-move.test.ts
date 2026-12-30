@@ -131,6 +131,7 @@ describe('migrate --shop --desde-sansoul', () => {
     const db = sansoul({ shared: true })
     order(db, 'cut', 'paid', 'ready')
     notice(db, 'cut', 'payment.paid', 'processing', {}, NOW - 900)
+    notice(db, 'cut', 'invoice.issue', 'processing', {}, NOW - 900)
     order(db, 'back', 'partially_refunded', 'cancelled')
     notice(db, 'back', 'payment.partially_refunded', 'pending', { refundAmountMinor: 300 })
     db.exec("INSERT INTO invoices (kind, order_id, reference, series, number, issued_at, total_minor, data_json) VALUES ('invoice', 'back', 'order', 'T-2026', 1, 1, 1000, '{}')")
@@ -141,6 +142,8 @@ describe('migrate --shop --desde-sansoul', () => {
     const said = (await fromSansoul(baseOf(db), applier(db), { now: NOW })).join('\n')
     assert.deepEqual({ ...row(db, 'cut:payment.paid'), payload_json: 0 }, { status: 'pending', next_attempt_at: HELD, last_error: 'maybe_sent:sansoul', payload_json: 0 })
     assert.equal(row(db, 'cut:buyer.confirmation')?.status, 'pending')
+    // Only Soleá issues invoices: cut here, between two passes, and it goes on by itself.
+    assert.equal(row(db, 'cut:invoice.issue')!.status, 'processing')
     assert.equal(JSON.parse(String(row(db, 'back:invoice.credit:300')!.payload_json)).refundAmountMinor, 300)
     assert.equal(all(db, "SELECT tracking FROM order_shipments WHERE order_id = 'sent'")[0]!.tracking, 'ABC')
     assert.deepEqual(all(db, 'SELECT status, version, valid_until FROM quotes'), [{ status: 'sent', version: 1, valid_until: 100 + 15 * 86400 }])
@@ -162,7 +165,7 @@ describe('what SanSoul leaves in its own way', () => {
     assert.deepEqual((await shopStatus(baseOf(db), NOW)).open.map(entry => entry.id), ['retry'])
     const said = (await fromSansoul(baseOf(db), applier(db), { now: NOW })).join('\n')
     assert.deepEqual(all(db, 'SELECT id, payment_status AS state FROM orders ORDER BY id'), [{ id: 'old', state: 'failed' }, { id: 'retry', state: 'pending' }])
-    assert.match(said, /1 pago rechazado tiene la página abierta[^]*Pagos abiertos: retry\./)
+    assert.match(said, /1 pago rechazado puede tener la página abierta[^]*Pagos abiertos: retry\./)
   })
 
   it('stops while a payment page of a quote could charge an old price', async () => {

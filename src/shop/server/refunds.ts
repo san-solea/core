@@ -115,7 +115,12 @@ const lookUp = async (env: ShopEnv, order: OrderRow, refund: RefundRow) => (awai
 // before, whose event is late. Returning it again would be a second refund. The order is brought up to date and the
 // person decides with the new figure.
 async function requireKnown (db: D1Database, env: ShopEnv, order: OrderRow, now: number): Promise<void> {
-  const returned = (await refundsInStripe(env, order)).reduce((sum, entry) => sum + (['failed', 'canceled'].includes(entry?.status) ? 0 : entry?.amount), 0)
+  // A key that may not look into refunds may not make them either: said as when Stripe refuses one.
+  const list = await refundsInStripe(env, order).catch(error => {
+    const refused = refusal(error)
+    throw refused ? new ShopError(refused, 409) : error
+  })
+  const returned = list.reduce((sum, entry) => sum + (['failed', 'canceled'].includes(entry?.status) ? 0 : entry?.amount), 0)
   if (!Number.isSafeInteger(returned)) throw new ShopError('payment_provider_invalid_response', 502)
   if (returned <= order.refund_amount_minor) return
   await applyPaymentState(db, order, { state: 'refund', refundAmount: returned, paymentIntentId: order.payment_intent_id }, now)

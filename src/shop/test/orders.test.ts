@@ -375,6 +375,18 @@ describe('refunds', () => {
     assert.equal(await stateOf(order.id), 'refunded/cancelled')
   })
 
+  test('a key that may not even look into refunds says which permission is missing', async () => {
+    const shop = site()
+    const order = await shop.paid()
+    for (const [status, error] of [[403, 'refund_permission_missing'], [404, 'refund_rejected']] as const) {
+      stripe.refusal = { status, code: 'x', reading: true }
+      const answer = await shop.send(`orders/${order.id}/refund`, refund('all', 1850))
+      assert.deepEqual([answer.status, answer.body.error], [409, error])
+    }
+    stripe.refusal = null
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM refunds'))[0].n, 0)
+  })
+
   test('Stripe does not say what was returned before: nothing is asked for', async () => {
     const shop = site()
     const order = await shop.paid()

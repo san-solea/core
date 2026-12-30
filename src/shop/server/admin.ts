@@ -518,7 +518,13 @@ export async function handleAdmin (request: Request, env: ShopEnv, catalog: Cata
   if (!orderId || !action || !(action === 'refund' || Object.hasOwn(ACTIONS, action))) throw new ShopError('not_found', 404)
 
   let refundId: string | null = null
-  if (action === 'refund') refundId = await refundOrder(db, env, orderId, body, now)
+  if (action === 'refund') {
+    refundId = await refundOrder(db, env, orderId, body, now).catch(error => {
+      // It may have found money returned elsewhere, with its own notices to send.
+      if (error instanceof ShopError && error.code === 'refund_state_changed') wake()
+      throw error
+    })
+  }
   else {
     const order = await db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<OrderRow>()
     if (!order) throw new ShopError('order_not_found', 404)
