@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { editionOf } from '../astro/schedule.ts'
 import { CliError, FILES, hasBinding, run, setBinding } from './project.ts'
 import type { Project } from './project.ts'
 import type { Context } from './provision.ts'
@@ -330,8 +331,13 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
   // when this commit is already published.
   const secret = await syncSecret({ site, worker: project.name, account: project.account, netlifyToken: token, cloudflareToken })
   console.log(`Secreto del proxy: Netlify ${secret.netlifyCreated ? 'creado' : 'sin cambios'}, Worker ${secret.workerUpdated ? 'actualizado' : 'sin cambios'}.`)
-  const decision = await decisionFor(site, sha, token)
+  // With pages that come out or go by date, the same commit is not the same site.
+  const edition = editionOf(project.root)
+  const version = [sha || 'local', edition].filter(Boolean).join(' ')
+  const decision = await decisionFor(site, edition ? version : sha, token)
   if (!decision.deploy) {
+    // Nobody would try again: the Worker already has its new version. Failing, it is told by mail.
+    if (decision.throttled && edition && process.env.GITHUB_EVENT_NAME === 'repository_dispatch') throw new CliError(`el espejo de Netlify sigue con lo de antes de la última fecha: ${decision.reason}`)
     console.log(`::${decision.throttled ? 'warning' : 'notice'}::Espejo de Netlify omitido: ${decision.reason}`)
     return
   }
@@ -346,7 +352,7 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
     mkdirSync(join(staging, 'no-functions'))
     run('npx', ['--yes', `netlify-cli@${NETLIFY_CLI_VERSION}`, 'deploy', '--prod', '--no-build',
       '--dir', publishDir, '--functions', join(staging, 'no-functions'),
-      '--site', site.id, '--message', `sansolea ${sha || 'local'}`], { cwd: staging, env: { NETLIFY_SITE_ID: site.id, NETLIFY_AUTH_TOKEN: token } })
+      '--site', site.id, '--message', `sansolea ${version}`], { cwd: staging, env: { NETLIFY_SITE_ID: site.id, NETLIFY_AUTH_TOKEN: token } })
   } finally {
     rmSync(staging, { recursive: true, force: true })
   }

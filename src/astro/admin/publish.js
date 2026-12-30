@@ -16,7 +16,7 @@ const ES = {
   mirrorTitle: 'Publicado, con un retraso', mirrorChip: 'Publicado, con un retraso',
   warnings: 'Publicado. Se puede mejorar', warningsChip: n => `${n} ${n === 1 ? 'aviso' : 'avisos'} en la web`,
   warningsIntro: 'Tu cambio ya está en la web. Esto no impide publicar, pero conviene corregirlo:',
-  waiting: 'Programada: todavía no está en la web', retiring: 'Se retirará sola', gone: 'Retirada de la web', dates: 'Con fecha',
+  waiting: 'Programada: todavía no está en la web', scheduled: 'Programada', soon: 'Hasta entonces no se verá en la web. Si ya estaba, deja de verse en cuanto termine de publicarse este cambio.', retiring: 'Se retirará sola', gone: 'Retirada de la web', dates: 'Con fecha',
   out: at => `Se publicará el ${at}.`, outChip: at => `Se publicará el ${at}`, hidden: 'Hasta entonces no se ve en la web.',
   off: at => `Se retirará el ${at}.`, offChip: at => `Se retirará el ${at}`, wasOff: at => `Se retiró el ${at}. Aquí se conserva.`,
   offNow: 'Al publicar este cambio deja de verse en la web.',
@@ -36,7 +36,7 @@ const EN = {
   mirrorTitle: 'Published, with a delay', mirrorChip: 'Published, with a delay',
   warnings: 'Published. It can be better', warningsChip: n => `${n} ${n === 1 ? 'notice' : 'notices'} on the site`,
   warningsIntro: 'Your change is on the site. This does not stop it, but it is worth fixing:',
-  waiting: 'Scheduled: not on the site yet', retiring: 'It will be taken down', gone: 'Taken down', dates: 'With a date',
+  waiting: 'Scheduled: not on the site yet', scheduled: 'Scheduled', soon: 'Until then it will not be on the site. If it already was, it is taken off once this change is published.', retiring: 'It will be taken down', gone: 'Taken down', dates: 'With a date',
   out: at => `It will be published on ${at}.`, outChip: at => `To be published on ${at}`, hidden: 'Until then it is not on the site.',
   off: at => `It will be taken down on ${at}.`, offChip: at => `To be taken down on ${at}`, wasOff: at => `It was taken down on ${at}. It is kept here.`,
   offNow: 'Once this change is published, it is no longer on the site.',
@@ -161,7 +161,7 @@ function datesOf (item) {
   const view = retire !== undefined && retire <= now
     ? done(retire) ? with_(T.gone, T.gone, T.wasOff(say(retire))) : item.fresh ? with_(T.gone, T.gone, T.offNow) : with_(T.late, T.late, T.offLate(say(retire)))
     : publish !== undefined && publish > now
-      ? { ...with_(T.waiting, T.outChip(say(publish)), T.out(say(publish)), T.hidden, ...(retire ? [T.off(say(retire))] : [])), at: publish, upcoming: true }
+      ? { ...with_(item.fresh ? T.scheduled : T.waiting, T.outChip(say(publish)), T.out(say(publish)), item.fresh ? T.soon : T.hidden, ...(retire ? [T.off(say(retire))] : [])), at: publish, upcoming: true }
       : publish !== undefined && !done(publish) && !item.fresh
         ? with_(T.late, T.late, T.outLate(say(publish)))
         : retire !== undefined ? { ...with_(T.retiring, T.offChip(say(retire)), T.off(say(retire))), upcoming: true } : null
@@ -172,7 +172,8 @@ function datedItems () {
   const { built = 0, timeZone, items = [] } = result?.schedule ?? {}
   const all = new Map(items.map(item => [keyOf(item), { ...item, built, timeZone }]))
   for (const [key, item] of saved) {
-    if (built > item.savedAt) saved.delete(key)
+    // The build takes the files before it looks at the clock: one that was already under way lacks this.
+    if (built > item.savedAt + 3 * 60_000) saved.delete(key)
     else all.set(key, { kind: all.get(key)?.kind, ...item, built: 0, fresh: true })
   }
   return all
@@ -183,13 +184,16 @@ const opened = () => {
   try { return id ? `${decodeURIComponent(collection)}/${decodeURIComponent(id)}` : '' } catch { return '' }
 }
 
+const editing = () => /^#\/collections\/[^/]+\/(entries\/|new)/.test(location.hash)
+
 // The entry that is open or just saved, or how many have a date.
 function datesView () {
   const all = datedItems()
   const key = [last, opened()].find(key => key && all.has(key))
   const view = key && datesOf(all.get(key))
   if (view) return { ...view, key: `dates:${key}`, open: key === last, dates: true }
-  if (opened()) return null
+  // Writing another one: the count would only be in the way.
+  if (editing()) return null
   const next = [...all.values()].map(item => ({ item, view: datesOf(item) })).filter(({ view }) => view?.upcoming).sort((a, b) => a.view.at - b.view.at)
   if (!next.length) return null
   return {
@@ -295,8 +299,8 @@ function start () {
     shownKey = ''
     render()
   })
-  // Another entry: what was said of the last one saved is no longer in the way.
-  window.addEventListener('hashchange', () => { if (last !== opened()) last = ''; render() })
+  // After saving, the CMS goes back to the list: it is still said there, until another entry is opened.
+  window.addEventListener('hashchange', () => { if (editing() && last !== opened()) last = ''; render() })
   // Signing in happens in this page and gives no event.
   let before = ''
   const session = () => {

@@ -41,7 +41,7 @@ describe('publishing by date', () => {
     await Promise.all(work)
   }
   // The cron of a site with dates, every five minutes.
-  const every5 = async (from: number, to: number) => { for (let at = from; at <= to; at += 5 * MINUTE) await cron(at) }
+  const every5 = async (from: number, to: number, site = manifest) => { for (let at = from; at <= to; at += 5 * MINUTE) await cron(at, site) }
   const minutes = () => asked.map(({ at }) => (at - TEN) / MINUTE)
 
   beforeEach(async () => {
@@ -110,6 +110,26 @@ describe('publishing by date', () => {
     await every5(TEN, TEN + 125 * MINUTE)
     assert.deepEqual(minutes(), [0, 15, 60, 120])
     assert.equal(asked.at(-1)!.body.client_payload.scheduled, '2027-01-05T11:00:00.000Z')
+  })
+
+  test('a date long gone is not asked for every five minutes, and is told', async () => {
+    const late = TEN + 200 * 1440 * MINUTE
+    const site = { ...manifest, schedule: { ...plan, changes: [TEN] } }
+    await every5(late, late + 10 * MINUTE, site)
+    assert.equal(asked.length, 1)
+    await cron(late + 15 * MINUTE, site)
+    await cron(late + 60 * MINUTE, site)
+    assert.deepEqual([asked.length, sent.length], [3, 1])
+  })
+
+  test('a push that fails told nobody: the date is told. The next one does not repeat the first', async () => {
+    await cron(TEN)
+    await db.prepare(UPSERT_RUN).bind(...runParams({ sha: 'b'.repeat(40), state: 'failed', fault: 'system', cms: 0, author: 'Dev', email: '', issues: '[]', stage: 'build', detail: '', updated_at: TEN + 2 * MINUTE })).run()
+    await every5(TEN + 5 * MINUTE, TEN + 185 * MINUTE)
+    assert.equal(sent.length, 2)
+    assert.match(sent[0]!.text, /tenía que publicarse/)
+    assert.doesNotMatch(sent[1]!.text, /tenía que publicarse/)
+    assert.match(sent[1]!.text, /tenía que retirarse el 5 de enero de 2027 a las 12:00/)
   })
 
   test('the panel gets the dates with a session, and without it nobody does', async () => {

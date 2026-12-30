@@ -3,7 +3,7 @@
 // lists, sitemap, RSS, search) lacks it, without each page having to remember. The rest of the
 // instants of the content travel in the Worker, which asks for a new build when each one arrives
 // (server/publish/schedule.ts).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEntry, readContent } from '../cli/publish/content.ts'
@@ -45,6 +45,16 @@ export function openSchedule (options: ScheduleOptions | undefined, now = Date.n
   return schedule
 }
 
+// The file of an entry with every language in it has its fields below each one (`es:`, `en:`). It is a
+// single entry: it comes out and goes at once, so the languages cannot disagree.
+function fieldOf (data: Record<string, unknown>, field: string | undefined, file: string): unknown {
+  if (!field || (data[field] !== undefined && data[field] !== null && data[field] !== '')) return field && data[field]
+  const values = Object.entries(data).flatMap(([key, value]) => /^([a-z]{2,3}([-_][A-Za-z0-9]{2,8})*|_default)$/.test(key) && value && typeof value === 'object' && !Array.isArray(value) ? [(value as Record<string, unknown>)[field]] : [])
+    .filter(value => value !== undefined && value !== null && value !== '')
+  if (new Set(values.map(String)).size > 1) fail(`${file}: «${field}» no es igual en todos los idiomas; en config.yml, ponle \`i18n: duplicate\``)
+  return values[0]
+}
+
 interface LoaderEntry { id: string, filePath?: string }
 interface Context {
   collection: string
@@ -72,16 +82,17 @@ export function scheduled<T extends { name: string, load: (context: any) => Prom
         if (!filePath || files.has(filePath)) fail(`«${collection}»: scheduled() necesita una entrada por archivo, con el cargador glob()`)
         files.add(filePath!)
         const text = readFileSync(join(fileURLToPath(context.config.root.href), filePath!), 'utf8')
-        const data = text.startsWith('+++') ? null : parseEntry(text, extname(filePath!))
-        if (!data) fail(`${filePath}: no se pueden leer sus fechas; usa YAML o JSON`)
-        const times = timesOf(data!, rule, schedule.timeZone)
+        const raw = text.startsWith('+++') ? null : parseEntry(text, extname(filePath!))
+        if (!raw) fail(`${filePath}: no se pueden leer sus fechas; usa YAML o JSON`)
+        const data = { ...raw, ...Object.fromEntries([rule.publish, rule.retire, rule.redirectField].flatMap(field => field ? [[field, fieldOf(raw!, field, filePath!)]] : [])) } as Record<string, unknown>
+        const times = timesOf(data, rule, schedule.timeZone)
         for (const [field, at] of [[rule.publish, times.publish], [rule.retire, times.retire]] as const) {
-          if (Number.isNaN(at)) fail(`${filePath}: no se entiende la fecha de «${field}» («${String(data![field!])}»). Se escribe 2027-01-05 o 2027-01-05 10:00`)
+          if (Number.isNaN(at)) fail(`${filePath}: no se entiende la fecha de «${field}» («${String(data[field!])}»). Se escribe 2027-01-05 o 2027-01-05 10:00`)
         }
         if (times.publish === undefined && times.retire === undefined) continue
-        const own = rule.redirectField ? data![rule.redirectField] : undefined
+        const own = rule.redirectField ? data[rule.redirectField] : undefined
         const target = typeof own === 'string' && validTarget(own.trim()) ? own.trim() : rule.redirect ?? ''
-        const title = [data!.title, data!.titulo, data!.name, data!.nombre].find(value => typeof value === 'string' && value.trim())
+        const title = [data.title, data.titulo, data.name, data.nombre].find(value => typeof value === 'string' && value.trim())
         list.push({ collection, id, file: filePath!, title: String(title ?? id), state: stateOf(times, now), target, ...times })
       }
       found.set(collection, list)
@@ -117,7 +128,7 @@ const NOTE = '# Generado por sansolea: páginas retiradas por fecha.'
 // Leaves the redirects of what is retired in `_redirects`, before the rules of the project: they are
 // exact, and Cloudflare reads those first. 302: the entry comes back if its date is changed.
 // Returns the addresses that lead somewhere else.
-export function writeRetired (dir: string, logger: { warn: (text: string) => void }): string[] {
+export function writeRetired (dir: string, origin: string, logger: { warn: (text: string) => void }): string[] {
   const shared = current()
   if (!shared) return []
   const missing = Object.keys(shared.schedule.collections).filter(name => !shared.wrapped.has(name))
@@ -127,8 +138,18 @@ export function writeRetired (dir: string, logger: { warn: (text: string) => voi
   for (const { collection, id, state, target } of all(shared)) {
     if (state !== 'retired' || !target) continue
     const from = encodeURI(shared.schedule.collections[collection]!.page!.replace('{id}', id))
-    if (from.replace(/\/$/, '') === encodeURI(target).replace(/\/$/, '')) { logger.warn(`${from}: retirada y redirigida a sí misma; responde 404`); continue }
     rules.set(from, target)
+  }
+  // One that ends up where it began, by itself or through others that are retired too, never answers.
+  const plain = (address: string) => { const { host, pathname } = new URL(address, origin); return `${host.replace(/^www\./, '')}${pathname.replace(/\/$/, '')}` }
+  const next = new Map([...rules].map(([from, to]) => [plain(from), plain(to)]))
+  for (const from of [...rules.keys()]) {
+    const seen = new Set<string>()
+    let at: string | undefined = plain(from)
+    while (at !== undefined && !seen.has(at)) { seen.add(at); at = next.get(at) }
+    if (at === undefined) continue
+    logger.warn(`${from}: retirada, y su redirección vuelve al mismo sitio; responde 404`)
+    rules.delete(from)
   }
   if (!rules.size) return []
   const file = join(dir, '_redirects')
@@ -136,3 +157,16 @@ export function writeRetired (dir: string, logger: { warn: (text: string) => voi
   writeFileSync(file, `${NOTE}\n${[...rules].map(([from, to]) => `${from} ${to} 302`).join('\n')}\n\n${project}`.trimEnd() + '\n')
   return [...rules.keys()]
 }
+
+// The same commit is another site once a date has passed: the Netlify mirror compares it (cli/netlify.ts).
+const EDITION = '.astro/solea-schedule'
+export function writeEdition (root: string): void {
+  const shared = current()
+  const file = join(root, EDITION)
+  rmSync(file, { force: true })
+  const passed = shared ? all(shared).flatMap(({ publish, retire }) => [publish, retire]).filter((at): at is number => at !== undefined && at <= shared.now) : []
+  if (!passed.length) return
+  mkdirSync(join(root, '.astro'), { recursive: true })
+  writeFileSync(file, new Date(passed.reduce((a, b) => Math.max(a, b))).toISOString())
+}
+export const editionOf = (root: string): string => { try { return readFileSync(join(root, EDITION), 'utf8').trim() } catch { return '' } }

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { openSchedule, planOf, scheduled, writeRetired } from '../../astro/schedule.ts'
+import { editionOf, openSchedule, planOf, scheduled, writeEdition, writeRetired } from '../../astro/schedule.ts'
 import type { ScheduleOptions } from '../../astro/schedule.ts'
 import { explainFailure } from '../publish/explain.ts'
 import { readContent } from '../publish/content.ts'
@@ -60,23 +60,45 @@ describe('what is seen at the moment of the build', () => {
     const redirects = join(root, 'dist/_redirects')
     writeFileSync(redirects, '/viejo/* /nuevo/:splat 301\n')
     await build(POSTS)
-    assert.deepEqual(writeRetired(join(root, 'dist'), quiet), ['/blog/fuera/', '/blog/otra/'])
+    assert.deepEqual(writeRetired(join(root, 'dist'), 'https://web.test', quiet), ['/blog/fuera/', '/blog/otra/'])
     assert.match(readFileSync(redirects, 'utf8'), /^# .*\n\/blog\/fuera\/ \/blog\/ 302\n\/blog\/otra\/ https:\/\/otra\.test\/x 302\n\n\/viejo\/\* \/nuevo\/:splat 301\n$/)
     await build(POSTS, { options: { collections: { blog: { publish: 'fecha', retire: 'retirar' } } } })
-    assert.deepEqual(writeRetired(join(root, 'dist'), quiet), [])
+    assert.deepEqual(writeRetired(join(root, 'dist'), 'https://web.test', quiet), [])
+  })
+
+  it('a redirect that comes back to the same place is left out', async () => {
+    rmSync(join(root, 'dist/_redirects'), { force: true })
+    const gone = 'fecha: 2026-01-01\nretirar: 2027-01-01\ndestino: '
+    await build({ sola: `${gone}https://www.web.test/blog/sola`, ida: `${gone}/blog/vuelta/`, vuelta: `${gone}/blog/ida`, bien: `${gone}/blog/ya/` })
+    assert.deepEqual(writeRetired(join(root, 'dist'), 'https://web.test', quiet), ['/blog/bien/'])
+  })
+
+  it('every language in one file: its dates count too, and they have to agree', async () => {
+    const both = (es: string, en: string) => `es:\n  title: Hola\n  fecha: ${es}\nen:\n  title: Hi\n  fecha: ${en}`
+    assert.equal(await build({ dos: both('2027-06-01', '2027-06-01'), una: 'es:\n  retirar: 2027-01-01\nen:\n  title: Hi', ya: 'fecha: 2026-01-01' }), 'ya')
+    await assert.rejects(build({ dos: both('2027-06-01', '2027-06-02') }), /no es igual en todos los idiomas/)
+  })
+
+  it('the same commit is another edition once a date passes', async () => {
+    await build(POSTS)
+    writeEdition(root)
+    assert.equal(editionOf(root), '2027-01-05T09:00:00.000Z')
+    await build({ siempre: 'fecha:' })
+    writeEdition(root)
+    assert.equal(editionOf(root), '')
   })
 
   it('a mistake stops the build instead of publishing before time', async () => {
     await assert.rejects(build({ mal: 'fecha: 5 de enero' }), /mal\.md: no se entiende la fecha de «fecha»/)
     await assert.rejects(build({ toml: '+++\nfecha = 2030-01-01\n+++\n' }), /no se pueden leer sus fechas/)
     openSchedule(OPTIONS)
-    assert.throws(() => writeRetired(join(root, 'dist'), quiet), /falta `scheduled\(\)`/)
+    assert.throws(() => writeRetired(join(root, 'dist'), 'https://web.test', quiet), /falta `scheduled\(\)`/)
     assert.throws(() => openSchedule({ collections: { blog: {} } }), /no dice qué fecha cuenta/)
     assert.throws(() => openSchedule({ collections: { blog: { retire: 'x', redirect: '/blog/' } } }), /`page`/)
     assert.throws(() => openSchedule({ timeZone: 'Marte', collections: {} }), /zona horaria/)
     openSchedule(undefined)
     await assert.rejects(scheduled({ name: 'glob', load: async () => {} }).load({ collection: 'blog' }), /no está en `schedule`/)
-    assert.deepEqual(writeRetired(join(root, 'dist'), quiet), [])
+    assert.deepEqual(writeRetired(join(root, 'dist'), 'https://web.test', quiet), [])
     assert.equal(planOf(root), undefined)
   })
 

@@ -167,7 +167,7 @@ sansolea({
 
 **Si falla**, la web se queda como estaba y se vuelve a pedir a los 15 minutos, a la hora, a las 4 y a las 16 horas y luego una vez al día. Si la compilación falla, avisa el correo de siempre ([abajo](#si-un-cambio-no-se-publica)). Si GitHub no acepta la petición o no llega a publicarse, se escribe una vez a `publish.maintenance`.
 
-**Al retirar**, la dirección responde 404. Para llevarla a otra página, pon `page` con su dirección (`{id}` es el nombre del archivo) y `redirect`, o `redirectField` con el nombre de un campo para que cada entrada elija la suya (vacío: `redirect`). Es una redirección 302, porque la entrada vuelve si se le cambia la fecha. El archivo sigue en el repositorio y en el CMS. Los enlaces a una página retirada sin redirección pasan a estar rotos: el aviso sale en el panel.
+**Al retirar**, la dirección responde 404. Para llevarla a otra página, pon `page` con su dirección (`{id}` es el nombre del archivo) y `redirect`, o `redirectField` con el nombre de un campo para que cada entrada elija la suya (vacío: `redirect`). Es una redirección 302, porque la entrada vuelve si se le cambia la fecha. El archivo sigue en el repositorio y en el CMS. Con espejo de Netlify, la misma fecha lo actualiza; si su límite de una publicación por hora o su cupo lo impiden, avisa a mantenimiento. Los enlaces a una página retirada sin redirección pasan a estar rotos: el aviso sale en el panel.
 
 **En el panel**, al guardar y al abrir la entrada pone «Se publicará el…» o «Se retirará el…», y en los listados, cuántas tienen fecha. El CMS no deja retirar antes de publicar.
 

@@ -8,7 +8,7 @@ import { checkCsp, runCspBuild } from './csp.ts'
 import type { CspOptions } from './csp.ts'
 import { warnMediaSizes } from './media.ts'
 import { configOf, editable, panelOf } from './panel.ts'
-import { openSchedule, planOf, writeRetired } from './schedule.ts'
+import { openSchedule, planOf, writeEdition, writeRetired } from './schedule.ts'
 import type { ScheduleOptions } from './schedule.ts'
 import type { Schedule } from './admin/schedule.ts'
 import { runSeoBuild } from './seo/build.ts'
@@ -108,7 +108,8 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
       async 'astro:build:done' ({ dir, logger }) {
         warnMediaSizes(project, [publicDir, srcDir], fileURLToPath(dir.href), logger)
         for (const notice of (await panelOf(project, publicDir)).notices) logger.warn(notice)
-        const retired = writeRetired(fileURLToPath(dir.href), logger)
+        const retired = writeRetired(fileURLToPath(dir.href), origin || 'http://localhost', logger)
+        writeEdition(project)
         if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger)
         if (options.seo === false) return
         const seo = options.seo ?? {}

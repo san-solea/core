@@ -30,10 +30,10 @@ const REASONS: Array<[RegExp, string]> = [
 // Latest instant that has arrived and is not in this version of the site.
 export const dueOf = (plan: SchedulePlan, now: number): number | undefined => plan.changes.filter(at => at <= now).at(-1)
 
-export function lateMessage (site: string, repo: string, plan: SchedulePlan, now: number, error: string): { subject: string, text: string, html: string } {
+export function lateMessage (site: string, repo: string, plan: SchedulePlan, now: number, error: string, told = 0): { subject: string, text: string, html: string } {
   const e = escapeHtml
   const date = new Intl.DateTimeFormat('es', { timeZone: plan.timeZone, dateStyle: 'long', timeStyle: 'short' })
-  const arrived = (at?: number): at is number => at !== undefined && at > plan.built && at <= now
+  const arrived = (at?: number): at is number => at !== undefined && at > Math.max(plan.built, told) && at <= now
   const list = plan.items.flatMap(({ kind, title, publish, retire }) => {
     const name = `${kind ? `${kind} ` : ''}«${title}»`
     return [...(arrived(publish) ? [`${name}: tenía que publicarse el ${date.format(publish)}`] : []), ...(arrived(retire) ? [`${name}: tenía que retirarse el ${date.format(retire)}`] : [])]
@@ -77,7 +77,7 @@ export async function runSchedule ({ env, db, manifest, mailer, fetch, now }: Sc
     ON CONFLICT (due) DO UPDATE SET attempts = attempts + 1, tried_at = excluded.tried_at WHERE tried_at <= ?2 - ${WAIT} + ${SLACK}
     RETURNING attempts, error, noticed`).bind(due, now()).first<{ attempts: number, error: string, noticed: number }>()
   if (!row) return
-  if (row.attempts === 1) await db.prepare('DELETE FROM publish_schedule WHERE due < ?').bind(now() - KEEP_MS).run()
+  if (row.attempts === 1) await db.prepare('DELETE FROM publish_schedule WHERE due < ?1 AND due <> ?2').bind(now() - KEEP_MS, due).run()
   const repo = adminRepo(env, manifest)
   const error = await ask(repo, due, { env, fetch, now })
   await db.prepare('UPDATE publish_schedule SET error = ?2 WHERE due = ?1').bind(due, error).run()
@@ -86,11 +86,13 @@ export async function runSchedule ({ env, db, manifest, mailer, fetch, now }: Sc
   // Something passing mends itself: it is told at the second refusal, or an hour later if it was
   // accepted and nothing came of it. A build that fails says so by itself (notice.ts).
   if (row.noticed || !(row.attempts >= 3 || (row.attempts === 2 && row.error && error))) return
-  if (!error && await db.prepare("SELECT 1 FROM publish_runs WHERE state = 'failed' AND updated_at >= ?").bind(due).first()) return
+  // A developer's push that fails is told to nobody (`notice` empty): it does not count.
+  if (!error && await db.prepare("SELECT 1 FROM publish_runs WHERE state = 'failed' AND notice IS NOT NULL AND updated_at >= ?").bind(due).first()) return
   const to = recipients(manifest, { fault: 'system', email: '' })
   const authority = to.length ? await mailer.resolve(env, 'publish.notice') : null
   if (!authority) return
   const site = siteOf(env, manifest)
-  await mailer.send({ env, authority, signal: AbortSignal.timeout(20_000), message: { ...lateMessage(site, repo, plan, now(), error), fromName: env.FORMS_SENDER_NAME || site, to, messageId: `schedule.${due}` } })
+  const told = (await db.prepare('SELECT MAX(due) AS due FROM publish_schedule WHERE noticed = 1 AND due < ?').bind(due).first<{ due: number | null }>())?.due ?? 0
+  await mailer.send({ env, authority, signal: AbortSignal.timeout(20_000), message: { ...lateMessage(site, repo, plan, now(), error, told), fromName: env.FORMS_SENDER_NAME || site, to, messageId: `schedule.${due}` } })
   await db.prepare('UPDATE publish_schedule SET noticed = 1 WHERE due = ?').bind(due).run()
 }
