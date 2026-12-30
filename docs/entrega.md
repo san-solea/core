@@ -27,7 +27,7 @@ Un punto que no va con esa web (una copia que el cliente no quiere, un ensayo si
 
 ## Lo que se mira a mano
 
-1. **Un envío real de cada formulario**, a una dirección de prueba o avisando al cliente: llega, no cae en spam y sale en el panel.
+1. **Cada formulario desde el navegador.** Rellena `_gotcha`, comprueba que queda en «Revisión» con los avisos retenidos y borra solo el envío de prueba por su ID. Haz un solo correo real por web al estrenarla o al cambiar el remitente. Comprueba entonces la bandeja y el spam. Tras publicar, `solea check-forms` comprueba la ruta pública sin guardar envíos.
 2. **Entrar en `/admin/` con la cuenta del cliente**, no con la tuya: ve lo suyo y la ayuda le vale. Si edita, que guarde y publique una entrada.
 3. **Datos legales** completos: sin «[pendiente]» en aviso legal ni privacidad.
 4. **Velocidad**: `pnpm exec solea lighthouse`, 95 en móvil ([velocidad](despliegue.md#velocidad)).

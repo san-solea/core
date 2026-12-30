@@ -5,6 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { cloudflare, CliError, LOCAL_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run } from './project.ts'
 import type { Project } from './project.ts'
 import { isCi, isCmsEdit, openReport, step } from './publish/report.ts'
+import { checkPublishedForms } from './publish/forms.ts'
 import { copyTemplate, planUpdate } from './template.ts'
 
 export const randomKey = (): string => randomBytes(32).toString('base64')
@@ -92,13 +93,21 @@ async function workerExists (project: Project): Promise<boolean> {
   }
 }
 
-export async function deploy (project: Project, options: { message?: string, skipCheck?: boolean } = {}): Promise<void> {
+export async function deploy (project: Project, options: { message?: string, skipCheck?: boolean, deferFormsCheck?: boolean } = {}): Promise<void> {
   const report = openReport(project)
   let stage = 'check'
   try {
     await report.building()
     await publish(project, options, report.auditFile, name => { stage = name })
     await report.published()
+    if (!options.deferFormsCheck) {
+      try {
+        await checkPublishedForms(project.site)
+        console.log('Formularios: el dominio público llega al Worker.')
+      } catch (error) {
+        console.warn(`::warning::Formularios tras publicar: ${(error as Error).message}`)
+      }
+    }
   } catch (error) {
     await report.failed(stage, error)
     throw error

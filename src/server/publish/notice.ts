@@ -60,7 +60,7 @@ export function noticeMessage (site: string, repo: string, run: Pick<RunRow, 'sh
   const actions = `https://github.com/${repo}/actions`
   const published = run.state === 'published'
   const intro = published
-    ? `${site} se ha publicado, pero ha fallado un paso posterior.${run.stage === 'mirror' ? ' Quien entre por Netlify sigue viendo la versión anterior.' : ''}`
+    ? `${site} se ha publicado, pero ha fallado un paso posterior.${run.stage === 'mirror' ? ' Quien entre por Netlify sigue viendo la versión anterior.' : run.stage === 'forms' ? ' Revisa la ruta de formularios del dominio público.' : ''}`
     : `Un cambio guardado en el CMS de ${site} no se ha publicado, y no es por lo que ha escrito quien lo guardó. La web sigue como estaba.`
   const facts: Array<[string, string]> = [['Autor del cambio', run.author || '(sin nombre)'], ['Commit', run.sha], ['Falló', STAGES[run.stage] ?? run.stage]]
   const end = published ? 'Al arreglarlo, repite la ejecución en GitHub.' : 'Al arreglarlo, publica de nuevo desde el CMS («Publicar cambios») o repite la ejecución en GitHub. A quien edita ya se le dice que no hace falta que vuelva a guardar.'

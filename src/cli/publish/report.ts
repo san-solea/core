@@ -215,10 +215,10 @@ export function openReport (project: Project, { env = process.env, query, fetch 
   }
 }
 
-export const REPORT_STAGES = ['workflow', 'mirror', 'copy'] as const
+export const REPORT_STAGES = ['workflow', 'mirror', 'forms', 'copy'] as const
 
 // Last step of the workflow, only if a previous one failed: what `solea deploy` could not tell.
-// `workflow`: nothing was published; `mirror` and `copy`: it was, and those steps came after.
+// `workflow`: nothing was published; `mirror`, `forms` and `copy`: it was, and those steps came after.
 export async function reportFailure (project: Project, stage: string, options: ReportOptions = {}): Promise<void> {
   if (!(REPORT_STAGES as readonly string[]).includes(stage)) throw new CliError(`solea report ${REPORT_STAGES.join('|')}`)
   const report = openReport(project, { ...options, env: { CI: 'true', ...(options.env ?? process.env) } })

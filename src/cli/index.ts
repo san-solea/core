@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { access } from './access.ts'
+import { checkPublishedForms } from './publish/forms.ts'
 import { create, deploy, eject, migrate, update } from './commands.ts'
 import { doctor, explainDoctor } from './doctor.ts'
 import { importForms } from './history.ts'
@@ -44,7 +45,8 @@ const HELP = `solea ${PACKAGE_VERSION}: sitios Astro en Cloudflare Workers con s
   solea migrate [--local]           Migraciones D1 del paquete y de db/migrations.
   solea deploy [--message texto]    check, build, migraciones y despliegue (lo usa el CI). Deja el
       resultado en la D1 para el aviso de /admin/.
-  solea report workflow|mirror|copy  Último paso del CI si otro ha fallado: lo anota y avisa.
+  solea check-forms                 Comprueba en el dominio la ruta de formularios, sin guardar envíos.
+  solea report workflow|mirror|forms|copy  Último paso del CI si otro ha fallado: lo anota y avisa.
   solea mirror [--catch-up]         Espejo de Netlify de lo ya compilado (lo usa el CI); --catch-up
       decide primero y solo compila si publica. Sin provision.json netlify o sin token, nada.
   solea mirror --rollback [--previous-site] [--apply]
@@ -85,6 +87,7 @@ async function main (argv: string[]): Promise<number> {
       apply: { type: 'boolean' },
       local: { type: 'boolean' },
       message: { type: 'string' },
+      'defer-forms-check': { type: 'boolean' },
       'skip-check': { type: 'boolean' },
       min: { type: 'string' },
       runs: { type: 'string' },
@@ -170,7 +173,11 @@ async function main (argv: string[]): Promise<number> {
       await migrate(readProject(), { local: values.local })
       return 0
     case 'deploy':
-      await deploy(readProject(), { message: values.message, skipCheck: values['skip-check'] })
+      await deploy(readProject(), { message: values.message, skipCheck: values['skip-check'], deferFormsCheck: values['defer-forms-check'] })
+      return 0
+    case 'check-forms':
+      await checkPublishedForms(readProject().site)
+      console.log('Formularios: el dominio público llega al Worker.')
       return 0
     case 'report':
       await reportFailure(readProject(), positionals[0] ?? '')
