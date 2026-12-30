@@ -1,6 +1,7 @@
 import { MANIFEST_VERSION, ANY_PAGE, canBeOneOf, formKey, validateManifest } from '../server/forms/manifest.ts'
+import { conditionTerms } from './client/conditions.ts'
 import { messagesFor } from './client/messages.ts'
-import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PublishSpec } from '../server/types.ts'
+import type { AccessSpec, ConfirmSpec, FieldSpec, FieldType, FormSpec, Manifest, PanelLink, PublishSpec } from '../server/types.ts'
 
 // A field as the project declares it: the first part is what the server
 // validates; the rest only feeds the `<Form>` component and never reaches the Worker.
@@ -31,6 +32,18 @@ export interface FormDefinition extends Omit<FormSpec, 'account' | 'confirm' | '
   requireOneOfText?: string
 }
 
+// What the help of /admin/ adds to what it works out by itself (docs/cms.md, «Ayuda»).
+export interface PanelSpec {
+  // Name on the sign-in page. Without it, `nombre` or `name` of `site` in src/site.ts; if none, the domain.
+  name?: string
+  // Whom to ask: an address, or an `https:` or `tel:` link. Public: it is seen before signing in.
+  contact?: string
+  // Video about the panel. Public too.
+  video?: string
+  // Dashboards, shared sheets. Only for whoever has the whole panel, after signing in.
+  links?: PanelLink[]
+}
+
 export interface SiteDefinition {
   // Public host without protocol (`example.com`); used in mail links.
   site: string
@@ -41,6 +54,7 @@ export interface SiteDefinition {
   publish?: PublishSpec
   // Google or a code by mail to enter /admin/, besides GitHub (docs/cms.md, «Entrar sin GitHub»).
   access?: boolean
+  panel?: PanelSpec
   forms: FormDefinition[]
 }
 
@@ -73,6 +87,14 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     if (geo) throw new Error(`forms_field_unsupported:${form.id}#${geo.name}`)
     const invalid = requireOneOf?.find(name => !fields.some(field => field.name === name && canBeOneOf(field)))
     if (invalid !== undefined) throw new Error(`forms_one_of_invalid_field:${form.id}#${invalid}`)
+    for (const field of fields) for (const rule of ['showIf', 'reqIf'] as const) for (const { name, value } of conditionTerms(field[rule]).flat()) {
+      if (!field[rule]) continue
+      const where = `sansolea: formulario «${form.id}», campo «${field.name}»: \`${rule}\``
+      const other = fields.find(item => item.name === name)
+      if (!other) throw new Error(`${where} mira el campo «${name}», que no existe. Se escribe \`{campo}\` o \`{campo} = valor\` (docs/formularios.md)`)
+      const options = other.options?.map(option => typeof option === 'string' ? option : option.value)
+      if (value !== undefined && options && !options.includes(value)) throw new Error(`${where} pide que «${name}» sea «${value}», y sus opciones son: ${options.join(', ')}`)
+    }
     if (requireOneOfText !== undefined && !requireOneOf) throw new Error(`forms_one_of_missing_fields:${form.id}`)
     const oneOf = oneOfRule(form)
     specs[form.id] = {
@@ -86,8 +108,10 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     }
     forms[formKey(ANY_PAGE, form.id)] = form.id
   }
-  const { site, project, repo, origins, publish } = definition
-  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`, y ninguna colección en MDX o HTML (docs/cms.md)')
+  const { site, project, repo, origins, publish, panel } = definition
+  if (panel?.contact !== undefined && !/^([^\s@:/]+@[^\s@]+\.[^\s@]+|https:\/\/\S+|tel:\+?[\d\s-]+)$/.test(panel.contact)) throw new Error('sansolea: `panel.contact` es un correo o un enlace `https:` o `tel:` (docs/cms.md)')
+  if (panel?.video !== undefined && !/^https:\/\/\S+$/.test(panel.video)) throw new Error('sansolea: `panel.video` es un enlace `https:` (docs/cms.md)')
+  if (definition.access && !access) throw new Error('sansolea: `access` necesita public/admin/config.yml con backend de GitHub y carpetas concretas en `folder`, `file` y `media_folder`, y ninguna colección en MDX o HTML (docs/cms.md). Sin nada que editar, quita `collections`')
   return validateManifest({
     version: MANIFEST_VERSION,
     site,
@@ -96,6 +120,7 @@ export function buildManifest (definition: SiteDefinition, access: AccessSpec | 
     ...(origins === undefined ? {} : { origins }),
     ...(publish === undefined ? {} : { publish }),
     ...(definition.access ? { access: access! } : {}),
+    ...(panel?.links?.length ? { links: panel.links } : {}),
     forms,
     specs
   })

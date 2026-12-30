@@ -455,3 +455,36 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 @media (max-width: 599px) {
   .orders-toolbar > h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+
+/* Whoever only attends the forms has more buttons: next to the title, and the views below. */
+@media (max-width: 599px) {
+  .forms-toolbar.alone { display: flex; }
+  .forms-toolbar.alone .tabs { order: 1; flex-basis: 100%; }
+}
+
+/* Help (/admin/help/). */
+#help { display: grid; gap: 20px; align-content: start; max-width: 680px; min-height: 100%; padding: 24px 24px 48px; }
+#help h1 { font-size: 22px; }
+#help h2 { margin-bottom: 4px; }
+#help ul { margin: 0; padding-inline-start: 20px; }
+#help li { margin: 4px 0; overflow-wrap: anywhere; }
+#help a:not(.button) { color: var(--sui-primary-accent-color-text); }
+.help-back { justify-self: start; }
+
+/* Menu of /admin/ on a site without content to edit (panels.js). */
+.panels { display: flex; flex-direction: column; height: 100%; }
+.panels > iframe { flex: 1; width: 100%; min-height: 0; border: 0; }
+.panels-toolbar { flex-wrap: nowrap; }
+.panels-toolbar .tabs { min-width: 0; margin-inline: auto; }
+.panels-toolbar .tab { height: 40px; text-decoration: none; }
+.panels-toolbar .tab[aria-current="page"] { color: var(--sui-primary-accent-color-text); box-shadow: inset 0 -2px 0 var(--sui-primary-accent-color); border-radius: 4px 4px 0 0; }
+.panels-toolbar > .icon-button { margin-inline-start: 0; flex: none; }
+.panels-site { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: inherit; font-weight: 600; text-decoration: none; }
+.panels-site img, .panel-icon { flex: none; width: 24px; height: 24px; object-fit: contain; }
+.panels-site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 599px) {
+  .panels-toolbar { gap: 4px; padding: 4px 8px; }
+  .panels-name { display: none; }
+  .panels-toolbar .tab { height: 44px; padding: 0 8px; }
+  .panels-toolbar > .icon-button { width: 40px; height: 44px; }
+}

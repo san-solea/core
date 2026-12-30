@@ -331,6 +331,17 @@ describe('report of solea deploy', () => {
     assert.deepEqual(rung, ['https://example.com/api/publish/notify'])
   })
 
+  it('says in the log what to correct, also by hand', async t => {
+    const { root, project, options } = setup('Entrada nueva')
+    const said = t.mock.method(console, 'error', () => {})
+    const report = openReport(project, { ...options, env: {} as typeof options.env })
+    await report.failed('build', new StepError('x', astro('  date**: **date: Required', root)))
+    await report.failed('deploy', new Error('sin red'))
+    report.close()
+    assert.equal(said.mock.callCount(), 1)
+    assert.match(String(said.mock.calls[0]!.arguments[0]), /la web sigue como estaba[\s\S]+«.+», campo «Fecha»: Está vacío y es obligatorio\. Rellénalo\./)
+  })
+
   it('a push of a developer is recorded without mail; by hand, only what is published', async () => {
     const { project, calls, rung, options } = setup('Cambia la plantilla')
     const ci = openReport(project, options)

@@ -1,6 +1,6 @@
 ---
 import { mirror, site } from 'virtual:sansolea/forms'
-import { consentId } from './consent-id.ts'
+import { formPrefix } from './form-id.ts'
 import { messagesFor } from './client/messages.ts'
 import type { Messages } from './client/messages.ts'
 import { oneOfRule } from 'sansolea/astro/define'
@@ -26,10 +26,11 @@ if (!form) throw new Error(`sansolea: form "${id}" is not defined in src/forms.t
 const labels = messagesFor(form.lang, overrides)
 const oneOf = oneOfRule(form, labels.oneOf)
 const choice = (option: string | { value: string, label: string }) => typeof option === 'string' ? { value: option, label: option } : option
-const controlId = (field: FormField) => `${id}-${field.name}`
+const prefix = formPrefix(Astro.request, id)
+const controlId = (field: FormField) => `${prefix}-${field.name}`
 // The legal link is a button: inside the label it would be a second control, so `consentLink`
-// goes next to it, in the same line.
-const consent = consentId(Astro.request, id)
+// goes next to it, in the same line. The colon keeps its id clear of the field ids (`form-field`).
+const consent = `${prefix}:consent`
 // The browser checks these when the script does not run (the script turns its check off).
 // A field that depends on another has no script to show it: the server decides.
 const native = (field: FormField) => field.required && !field.showIf ? true : undefined
@@ -119,6 +120,8 @@ const native = (field: FormField) => field.required && !field.showIf ? true : un
 </script>
 <style is:global>
   @layer base {
+    /* `showIf` hides with `hidden`, which any `display` of the site would undo. */
+    .sform [hidden] { display: none !important; }
     :where(.sform__consent--link) { display: flex; align-items: baseline; gap: 0.5em; }
     :where(.sform__consent--link > input) { flex: none; margin: 0; }
     :where(.sform__consent--link > span) { min-width: 0; }

@@ -4,6 +4,7 @@ import type { Mailer } from '../mail/index.ts'
 import { cmsRoute } from '../access/cms.ts'
 import { accessRoute } from '../access/routes.ts'
 import { admin, pruneSubmissions } from './admin.ts'
+import { FILE_TTL_MS, warnExpiring } from './copies.ts'
 import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { relayCallback } from './grants.ts'
 import { FormsError, errorResponse, isSameOrigin, jsonResponse, sha256Hex } from './http.ts'
@@ -52,7 +53,7 @@ export const RATE = Object.freeze({ windowMs: 10 * 60 * 1000, limit: 6, uploads:
 // a site-wide daily cap, so the form cannot be used to mail third parties.
 export const CONFIRM_RATE = Object.freeze({ windowMs: 24 * 3600 * 1000, perRecipient: 1, perSite: 100 })
 // Safety net only: held/review attachments must be resolved within this time.
-export const FILE_TTL_SECONDS = 90 * 24 * 3600
+export const FILE_TTL_SECONDS = FILE_TTL_MS / 1000
 const ipBucket = async (request: Request, env: Env, manifest: Manifest, now: Now, prefix = '') => {
   const ip = await clientIp(request, env, now())
   return ip ? prefix + (await sha256Hex(`${manifest.site}\n${ip}`)).slice(0, 32) : null
@@ -189,10 +190,9 @@ async function submit ({ request, env, ctx, manifest, providers, enrichers, now 
   const unused = stagedKeys.filter(key => !referenced.has(key))
   const work = Promise.all([
     ...unused.map(key => kv?.delete(key).catch(() => {})),
-    // waitUntil stops 30 s after the response: Drive gets 25 s here; a send
-    // that would not fit in what is left, and anything unfinished, goes to the
-    // admin dispatch or the optional cron.
-    due && dispatch({ env, db, kv, providers, now, submissionId: parsed.submissionId, limit: 2, driveTimeoutMs: 25000, deadline: now() + WAIT_UNTIL_MS })
+    // waitUntil stops 30 s after the response: Drive gets what the notice does not
+    // need; anything unfinished goes to the admin dispatch or the cron.
+    due && dispatch({ env, db, kv, providers, now, submissionId: parsed.submissionId, limit: 2, deadline: now() + WAIT_UNTIL_MS })
       .catch(error => console.error('forms_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
   ])
   if (ctx?.waitUntil) ctx.waitUntil(work)
@@ -233,7 +233,10 @@ export function createFormsWorker (manifest: Manifest, { fetch, connect, now = D
     },
     async scheduled (_event: unknown, env: Env, ctx: WaitContext) {
       const db = requireDatabase(env)
-      ctx.waitUntil(dispatch({ env, db, kv: env.FORMS_FILES, providers, now, limit: 5 })
+      // The warnings first: a copy to Drive can use up the subrequests of the invocation.
+      ctx.waitUntil(warnExpiring({ env, db, providers, now, site: env.FORMS_SITE || manifest.site })
+        .catch(error => console.error('forms_expiry_warning_error', error?.name, String(error?.message).slice(0, 200)))
+        .then(() => dispatch({ env, db, kv: env.FORMS_FILES, providers, now, limit: 5 }))
         .then(() => pruneSubmissions(db, env.FORMS_FILES, env, now, 5)))
       ctx.waitUntil(sendNotices({ env, db, manifest, mailer: providers, now }).catch(error => console.error('publish_notice_error', error?.name, String(error?.message).slice(0, 200))))
     }

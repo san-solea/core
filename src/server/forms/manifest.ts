@@ -68,8 +68,11 @@ export function validateManifest (manifest: any): Manifest {
   if (manifest.access !== undefined) {
     const { branch, paths, extensions } = manifest.access ?? {}
     const texts = (list: unknown): list is string[] => Array.isArray(list) && list.every(item => typeof item === 'string' && item && !item.startsWith('/'))
-    if (typeof branch !== 'string' || !/^[\w./-]{1,200}$/.test(branch) || !texts(paths) || !paths.length || !texts(extensions)) throw new Error('forms_manifest_invalid_access')
+    if (typeof branch !== 'string' || !/^[\w./-]{1,200}$/.test(branch) || !texts(paths) || !texts(extensions)) throw new Error('forms_manifest_invalid_access')
     if (!manifest.repo) throw new Error('forms_manifest_access_without_repo')
+  }
+  if (manifest.links !== undefined && (!Array.isArray(manifest.links) || !manifest.links.every((link: any) => typeof link?.label === 'string' && link.label.trim() && typeof link.url === 'string' && /^https:\/\/[^\s]+$/.test(link.url)))) {
+    throw new Error('forms_manifest_invalid_links')
   }
   for (const [key, ref] of Object.entries<string>(manifest.forms)) {
     if (!validSpec(manifest.specs[ref])) throw new Error(`forms_manifest_invalid_spec:${key}`)

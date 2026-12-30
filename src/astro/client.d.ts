@@ -9,15 +9,18 @@ declare module 'virtual:sansolea/forms' {
 }
 
 // Pairs of dates of public/admin/config.yml and rules of `src/cms.ts`.
+declare module 'virtual:sansolea/panels' {
+  export const panel: { editing: boolean, manual: boolean, workflow: boolean, github: string, icon: string, login: string, plate: string, configured: boolean, title: string }
+  // `nombre` or `name` of `site` in src/site.ts, or empty.
+  export const name: string
+  // The site has a shop, with its panel of orders.
+  export const shop: boolean
+}
+
 declare module 'virtual:sansolea/cms' {
   import type { CmsRule } from 'sansolea/astro'
   export const pairs: Array<{ collection: string, file?: string, within: string[], start: string, end: string, of: 'published' | 'start' }>
   export const rules: CmsRule[]
-}
-
-// The site has a shop: its orders are in the menu of the CMS.
-declare module 'virtual:sansolea/panels' {
-  export const shop: boolean
 }
 
 // `src/shop.ts` and the product files, compiled. The whole catalog is for the Worker; pages use `storefront`.

@@ -83,7 +83,7 @@ export function buildMime ({ from, fromName, to = [], bcc = [], replyTo, subject
     !to.length && !bccHeader ? 'To: undisclosed-recipients:;' : null,
     replyTo ? addressHeader('Reply-To', [replyTo]) : null,
     `Subject: ${encodeWord(subject)}`,
-    `Message-ID: <${messageId}@sansoul.invalid>`,
+    `Message-ID: <${messageId}@solea.invalid>`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/mixed; boundary="${boundary}-m"`
   ].filter(Boolean)

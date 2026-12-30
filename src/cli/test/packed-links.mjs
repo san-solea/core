@@ -89,6 +89,10 @@ ${body.includes('ObfuscatedLink') ? "import ObfuscatedLink from 'sansolea/astro/
   const ids = tags(boxes, 'input').filter(item => item['data-consent'] !== undefined).map(item => item.id)
   assert.ok(ids.length === 3 && ids[0] && ids[1] && ids[0] !== ids[1] && !ids[2])
   for (const id of ids.slice(0, 2)) assert.ok(boxes.includes(`<label for="${id}"`))
+  // Each copy keeps its own field ids, and every label leads to a field of its own copy.
+  const elementIds = [...boxes.matchAll(/ id="([^"]+)"/g)].map(match => match[1])
+  assert.equal(new Set(elementIds).size, elementIds.length)
+  for (const id of ['contacto-email', 'contacto:2-email', 'contacto:3-email']) assert.ok(boxes.includes(`for="${id}"`) && elementIds.includes(id), id)
   assert.match(boxes, /<label class="sform__consent">\s*<input type="checkbox" data-consent required>\s*<span>Acepto la<\/span>\s*<\/label>\s*<p[^>]*>\s*<button/)
 
   for (const path of [legal, privacy]) assert.equal(parsePage(path, read(path)).robots, 'noindex')

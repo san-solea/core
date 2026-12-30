@@ -174,7 +174,12 @@ export async function parseSubmission (formData: FormData, manifest: Manifest, {
   if (missesRequired(spec.fields, fields, files)) reasons.push('required_missing')
   const emailField = spec.fields.find(field => field.type === 'email')
   const email = emailField ? (fields.find(([name]) => name === emailField.name)?.[1] || '') : ''
-  reasons.push(...spamReasons({ honeypot: single('_gotcha'), values: fields.map(([, value]) => value), email, validEmail: validAddress }))
+  // One text per field, even if it arrives repeated.
+  const texts = spec.fields.filter(field => field.type === 'text' || field.type === 'area').map(field => fields.filter(([name]) => name === field.name).map(([, value]) => value).join(' '))
+  // Optional one-line fields, once per name (a required one is a name or a subject).
+  const optional = new Set(spec.fields.filter(field => field.type === 'text' && !field.required).map(field => field.name))
+  const singles = [...optional].map(key => fields.find(([name]) => name === key)?.[1] || '')
+  reasons.push(...spamReasons({ honeypot: single('_gotcha'), values: fields.map(([, value]) => value), texts, singles, email, validEmail: validAddress }))
   const key = formKey(page, id)
   const digest = await sha256Hex(JSON.stringify({
     key,
@@ -208,9 +213,10 @@ export function missesRequired (specs: FieldSpec[], fields: Array<[string, strin
     visiting.add(field.name)
     try { return matchesCondition(field.showIf, hasValue) } finally { visiting.delete(field.name) }
   }
-  const hasValue = (name: string): boolean => {
+  const hasValue = (name: string, wanted?: string): boolean => {
     const field = byName.get(name)
     if (!field || !visible(field)) return false
+    if (wanted !== undefined) return fields.some(([key, value]) => key === name && value === wanted)
     if (field.type === 'file') return files.some(file => file.field === name) || fields.some(([key, value]) => key === name && value !== '')
     return fields.some(([key, value]) => key === name && value !== '' && !(field.type === 'checkbox' && value === '❌'))
   }

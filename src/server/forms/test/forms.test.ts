@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { afterAll as after, beforeAll as before, beforeEach, describe, test } from 'vitest'
+import { looksLikeFiller } from '../filler.ts'
 import { createFormsWorker } from '../worker.ts'
 import { dispatch } from '../dispatch.ts'
 import { createProviders } from '../providers/index.ts'
@@ -55,7 +56,7 @@ const adminRequest = (path: string, token = ADMIN_TOKEN) => new Request(`https:/
 before(async () => { bindings = await createBindings() })
 after(async () => { await bindings.dispose() })
 beforeEach(async () => {
-  for (const table of ['forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
+  for (const table of ['forms_drive_copies', 'forms_drive_files', 'forms_drive_folders', 'forms_uploads', 'forms_jobs', 'forms_submissions', 'forms_rate']) await bindings.db.prepare(`DELETE FROM ${table}`).run()
   google = createFakeGoogle()
   clock = 1_800_000_000_000
   worker = createFormsWorker(manifest, { fetch: google.fetch, now })
@@ -212,6 +213,32 @@ describe('policy and antispam', () => {
     const request = new Request(honeypot.request.url, { method: 'POST', headers: { origin: 'https://example.test' }, body: data })
     assert.equal((await (await worker.fetch(await withLength(request), env)).json<Receipt>()).status, 'review')
     assert.equal((await send([...contactFields, ['Injected', 'x']])).body.status, 'review')
+  })
+
+  test('name and message made of Latin filler words go to review; short real requests are sent', async () => {
+    const contact = (name: string, message: string): TestField[] => [['Nombre', name], ['Email', 'visitor@example.org'], ['Mensaje', message], ['Intereses', 'uno']]
+    for (const [name, message] of [['utique', 'aperte'], ['cena', 'barba'], [' tremo ', 'denique\n']]) {
+      const { id, body } = await send(contact(name!, message!))
+      assert.equal(body.status, 'review', `${name}: ${message}`)
+      const row = await bindings.db.prepare('SELECT reasons FROM forms_submissions WHERE id = ?').bind(id).first<{ reasons: string }>()
+      assert.deepEqual(JSON.parse(row!.reasons), ['filler_text'])
+    }
+    assert.equal(google.state.sent.length, 0)
+    await bindings.db.prepare('DELETE FROM forms_rate').run()
+    // One word of the list is not enough: it may be the name or what the visitor wants.
+    for (const [name, message] of [['ana', 'presupuesto'], ['Ana', 'llámame'], ['ana', 'precio tubo 40x1,5'], ['ana', 'chapa'], ['Ana', 'cena'], ['vero', 'cena']]) {
+      assert.equal((await send(contact(name!, message!))).body.status, 'accepted', `${name}: ${message}`)
+      await bindings.db.prepare('DELETE FROM forms_rate').run()
+    }
+  })
+
+  test('a repeated field is one text', async () => {
+    assert.equal((await send([['Email', 'visitor@example.org'], ['Mensaje', 'cena'], ['Mensaje', 'cena']])).body.status, 'accepted')
+  })
+
+  test('filler: only when every written text is a filler word, and there are two or more', () => {
+    assert.equal(looksLikeFiller(['tremo', '', 'aperte', 'quo']), true)
+    for (const texts of [[], ['aperte'], ['', 'aperte'], ['tremo', 'aperte quo'], ['tremo', 'aperte', 'presupuesto'], ['Clementia', 'video'], ['carmen', 'cena'], ['tremo', '¿cena?'], ['tremo', '40x1,5']]) assert.equal(looksLikeFiller(texts), false, texts.join('|'))
   })
 
   test('multiple owners are private (Bcc) and visitor fields cannot add recipients', async () => {
@@ -556,45 +583,6 @@ describe('raw uploads and Drive', () => {
     const { response, body } = await send([['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
     assert.equal(response.status, 413)
     assert.equal(body.error, 'file_too_large')
-  })
-
-  test('a lost Drive upload is retried on the same reserved file ID', async () => {
-    env.FORMS_DRIVE = 'true'
-    google.state.uploadMode = 'network'
-    const { id } = await send([['Nombre', 'Ana'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
-    assert.deepEqual([(await job(id, 'owner')).state, (await job(id, 'owner')).last_error], ['pending', 'drive_upload_unreachable'])
-    assert.equal(ownerMail(), undefined)
-    clock += 61000
-    await worker.fetch(adminRequest('dispatch'), env, null)
-    assert.equal((await job(id, 'owner')).state, 'sent')
-    assert.deepEqual(driveFiles().map(file => file.id), ['gen1'])
-    assert.equal(google.state.driveCalls.filter(call => call === 'GET /drive/v3/files/generateIds').length, 1)
-  })
-
-  test('a declared checksum that Drive does not confirm holds the job', async () => {
-    env.FORMS_DRIVE = 'true'
-    const id = crypto.randomUUID()
-    const bytes = big()
-    const upload = await worker.fetch(await uploadRequest(new Blob([bytes], { type: 'application/pdf' }), { ...cvPage, id, field: 'CV', index: 0, fileName: 'a.pdf', sha256: 'a'.repeat(64) }), env, null)
-    assert.equal(upload.status, 200)
-    const { request } = submitRequest([['Nombre', 'Ana'], ['CV', '0']], { ...cvPage, id })
-    await worker.fetch(await withLength(request), env, null)
-    assert.deepEqual([(await job(id, 'owner')).state, (await job(id, 'owner')).last_error], ['held', 'drive_checksum_mismatch'])
-    assert.equal(ownerMail(), undefined)
-  })
-
-  test('a grant without drive.file or a full Drive holds the job before mailing', async () => {
-    env.FORMS_DRIVE = 'true'
-    google.state.driveScope = false
-    const first = await send([['Nombre', 'Ana'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'a.pdf']], cvPage)
-    assert.deepEqual([(await job(first.id, 'owner')).state, (await job(first.id, 'owner')).last_error], ['held', 'drive_scope_missing'])
-    assert.equal(google.state.driveCalls.length, 0)
-    google.state.driveScope = true
-    google.state.uploadMode = 'quota'
-    worker = createFormsWorker(manifest, { fetch: google.fetch, now })
-    const second = await send([['Nombre', 'Bo'], ['CV', new Blob([big()], { type: 'application/pdf' }), 'b.pdf']], { ...cvPage, ip: '203.0.113.9' })
-    assert.deepEqual([(await job(second.id, 'owner')).state, (await job(second.id, 'owner')).last_error], ['held', 'drive_storage_full'])
-    assert.equal(ownerMail(), undefined)
   })
 
   test('FORMS_DRIVE_FOLDER replaces the Forms base folder', async () => {

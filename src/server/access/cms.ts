@@ -122,7 +122,8 @@ async function graphql ({ request, env, ctx, manifest, now }: CmsRequest, site: 
 
 export async function cmsRoute (input: CmsRequest): Promise<Response> {
   const { request, env, path, manifest, fetch, now } = input
-  if (!manifest.access) throw new FormsError('not_found', 404)
+  // Without folders to write there is nothing to edit: the repository stays closed.
+  if (!manifest.access?.paths.length) throw new FormsError('not_found', 404)
   const token = /^(?:token|bearer)\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? ''
   if (!SESSION.test(token)) throw new FormsError('unauthorized', 401)
   const person = await sessionPerson(requireDatabase(env), token, now())

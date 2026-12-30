@@ -127,7 +127,9 @@ export function createGmailProvider ({ fetch }: { fetch: Fetch }) {
         // Only a rejection that provably sent nothing may move to the backup account.
         const backup = env.FORMS_GMAIL_FALLBACK
         if (!backup || backup === authority.ref || !FALLBACK_CODES.has((error as DeliveryError | null)?.code!)) throw error
-        const value = await credential(env, backup)
+        // Without a usable backup the rejection stands, so the mail is tried again.
+        const value = await credential(env, backup).catch(() => null)
+        if (!value) throw error
         const fallback = { ...authority, ref: backup, account: value.account, fingerprint: (await sha256Hex(`${value.client_id}\n${value.account.toLowerCase()}`)).slice(0, 32) }
         const result = await deliver({ env, authority: fallback, value, message, signal, beforeSend })
         await env.FORMS_DB?.prepare("INSERT INTO forms_meta (key, value) VALUES ('gmail_fallback', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")

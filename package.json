@@ -1,6 +1,6 @@
 {
   "name": "sansolea",
-  "version": "0.14.2",
+  "version": "0.16.0",
   "description": "Sistema para crear sitios web con Astro en Cloudflare Workers y D1, pensado para trabajar con agentes de IA. En desarrollo.",
   "license": "MIT",
   "author": "Loren San Sol",
@@ -54,6 +54,8 @@
     "./astro/admin/login.astro": "./src/astro/admin/login.astro",
     "./astro/admin/mail.astro": "./src/astro/admin/mail.astro",
     "./astro/admin/orders.astro": "./src/astro/admin/orders.astro",
+    "./astro/admin/help.astro": "./src/astro/admin/help.astro",
+    "./astro/admin/panels.astro": "./src/astro/admin/panels.astro",
     "./astro/schema": {
       "types": "./dist/astro/seo/jsonld.d.ts",
       "default": "./dist/astro/seo/jsonld.js"
@@ -91,7 +93,7 @@
     "docs",
     "README.md",
     "src/astro/ObfuscatedLink.astro",
-    "src/astro/consent-id.ts",
+    "src/astro/form-id.ts",
     "src/astro/link-target.ts",
     "src/astro/messaging.ts"
   ],

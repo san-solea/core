@@ -9,6 +9,16 @@ import type { PageInfo } from './html.ts'
 import { isContent } from './links.ts'
 import { countRules, MAX_DYNAMIC, MAX_STATIC, withSlashRules } from './redirects.ts'
 
+// The same warning in many pages is one line: a site without a share image does not bury the rest.
+export function together (warnings: string[]): string[] {
+  const pages = new Map<string, string[]>()
+  for (const warning of warnings) {
+    const [, page, text] = /^(\/\S*): (.+)$/s.exec(warning) ?? [, '', warning]
+    pages.set(text!, [...(pages.get(text!) ?? []), page!])
+  }
+  return [...pages].map(([text, [first, ...rest]]) => `${first ? `${first}: ` : ''}${text}${rest.length ? ` (también en ${rest.slice(0, 3).join(', ')}${rest.length > 3 ? ` y ${rest.length - 3} más` : ''})` : ''}`)
+}
+
 export interface SeoOptions {
   // `'error'` fails the build on errors; `'warn'` only reports; `false` skips the audit.
   // Default: `'error'`, or `'warn'` when the CI publishes an edit saved in the CMS (`SOLEA_CMS_EDIT`, set by `solea deploy`).
@@ -107,9 +117,10 @@ export function runSeoBuild (dir: string, origin: string, options: SeoOptions, l
     assetExists: path => existsSync(join(dir, path))
   })
   if (options.report) writeFileSync(options.report, JSON.stringify(result.issues))
-  for (const warning of result.warnings) logger.warn(warning)
+  const warnings = together(result.warnings)
+  for (const warning of warnings) logger.warn(warning)
   if (result.errors.length === 0) {
-    logger.info(`SEO: ${pages.length} páginas, sin errores${result.warnings.length ? `, ${result.warnings.length} avisos` : ''}`)
+    logger.info(`SEO: ${pages.length} páginas, sin errores${warnings.length ? `, ${warnings.length} ${warnings.length === 1 ? 'aviso, que no impide' : 'avisos, que no impiden'} publicar` : ''}`)
     return
   }
   // Called as methods: Astro's logger needs its `this`.

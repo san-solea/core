@@ -239,6 +239,26 @@ describe('roles and sessions', () => {
     assert.ok(calls.length && calls.every(item => item.auth === 'Bearer site-token'))
   })
 
+  test('the links of the project are only for whoever has the whole panel', async () => {
+    const links = [{ label: 'Hoja', url: 'https://hoja.example/1' }]
+    const on = { ...site, links }
+    const ask = async (token?: string) => call('forms/admin/panel', { method: 'GET', on, headers: token ? { authorization: `GitHub ${token}` } : {} })
+    assert.deepEqual((await ask((await signIn('ana@example.test')).token)).body, { actor: 'editor', links })
+    assert.deepEqual((await ask((await signIn('luis@example.test')).token)).body, { actor: 'forms', links: [] })
+    assert.equal((await ask()).status, 401)
+    assert.doesNotMatch(JSON.stringify((await call('access/options', { method: 'GET', on })).body), /hoja/)
+  })
+
+  test('a site without content to edit: people get in and the repository stays closed', async () => {
+    const on: Manifest = { ...site, access: { branch: 'main', paths: [], extensions: [] } }
+    const { token } = await signIn('ana@example.test')
+    assert.equal((await call('forms/admin/summary', { method: 'GET', on, headers: { authorization: `GitHub ${token}` } })).status, 200)
+    calls = []
+    for (const path of ['user', `repos/${REPO}`, `repos/${REPO}/contents/package.json`]) assert.equal((await call(`cms/api/v3/${path}`, { method: 'GET', on, headers: { authorization: `token ${token}` } })).status, 404)
+    assert.equal((await call(`cms/api/v3/repos/${REPO}/dispatches`, { on, body: {}, headers: { authorization: `token ${token}` } })).status, 404)
+    assert.equal(calls.length, 0)
+  })
+
   test('a session ends by signing out, by time, by changing the role and by removing the person', async () => {
     const one = await signIn('ana@example.test')
     await call('access/logout', { body: { token: one.token } })

@@ -1,8 +1,10 @@
 ---
 import { site } from 'virtual:sansolea/forms'
-import { shop } from 'virtual:sansolea/panels'
+import { name, panel, shop } from 'virtual:sansolea/panels'
+import { helpOf } from './help.ts'
 import publish from './publish.js?url'
 import session from './session.js?url&no-inline'
+import help from './help.js?url&no-inline'
 
 // Always the latest version: its fixes and news arrive on their own, at the cost of some
 // change breaking something for a while. Without `integrity`, which would block every release.
@@ -11,6 +13,16 @@ const SVELTIA = 'https://unpkg.com/@sveltia/cms/dist/sveltia-cms.js'
 const lang = site.forms[0]?.lang ?? 'es'
 // Google or a code by mail besides GitHub (docs/cms.md, «Entrar sin GitHub»).
 const access = Boolean(site.access)
+// Whose panel this is. A `logo` or `app_title` in config.yml stays; without any logo, an empty
+// image: the CMS would put its own.
+const EMPTY = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E'
+// The sign-in page shows it in two lines; everywhere else the line break counts as a space.
+const project = site.panel?.name || name || site.site
+const brand = { app_title: panel.title || `Admin\n${project}`, ...(panel.configured ? {} : { logo: { src: panel.icon || EMPTY, show_in_header: Boolean(panel.icon) } }) }
+// The sign-in page of the CMS shows the same image much larger.
+const large = !panel.login && !panel.configured
+  ? 'display: none'
+  : panel.login === panel.icon ? '' : `content: url(${JSON.stringify(panel.login)})${panel.plate ? `; padding: 16px; border-radius: 16px; background: ${panel.plate}` : ''}`
 ---
 <!doctype html>
 <html lang={lang}>
@@ -18,9 +30,12 @@ const access = Boolean(site.access)
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title>CMS · {site.project ?? site.site}</title>
+  <title>{panel.title || `Admin · ${project}`}</title>
+  {panel.icon && <link rel="icon" href={panel.icon}>}
+  <style is:inline set:html={`.container > .inner > h1 { text-align: center; white-space: pre-line; overflow-wrap: anywhere; } .powered-by { display: none; }${large && ` .container > .inner > img.logo { ${large} }`}`}></style>
   <link href="/admin/config.yml" type="application/yaml" rel="cms-config-url">
   {access && <script is:inline src={session}></script>}
+  <script is:inline>window.CMS_MANUAL_INIT = true</script>
   <script is:inline src={SVELTIA}></script>{shop && <script is:inline>
     // The orders of the shop, first in the menu. A site that does not sell has none of this.
     {
@@ -36,27 +51,28 @@ const access = Boolean(site.access)
       else window.addEventListener('load', add, { once: true })
     }
   </script>}
-  <script is:inline>
-    // Adds the project's panels to the Sveltia CMS menu (Forms, Mail). The panels
-    // live at /admin/forms/ and /admin/mail/ and share the CMS GitHub session.
+  <script is:inline define:vars={{ brand, forms: site.forms.length > 0 }}>
+    // Adds the project's panels to the Sveltia CMS menu (Forms, Mail, Help). They live at
+    // /admin/forms/, /admin/mail/ and /admin/help/ and share the CMS GitHub session.
     const lang = (window.navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en'
     const pages = [
-      { id: 'forms', label: { es: 'Formularios', en: 'Forms' }, icon: 'inbox' },
-      { id: 'mail', label: { es: 'Correo', en: 'Mail' }, icon: 'mail' }
+      ...(forms ? [{ id: 'forms', label: { es: 'Formularios', en: 'Forms' }, icon: 'inbox' }] : []),
+      { id: 'mail', label: { es: 'Correo', en: 'Mail' }, icon: 'mail' },
+      { id: 'help', label: { es: 'Ayuda', en: 'Help' }, icon: 'help' }
     ]
 
     function register () {
       const CMS = window.CMS
-      if (typeof CMS?.registerCustomPage !== 'function') return
-      for (const page of pages) {
+      if (!CMS) return
+      for (const page of typeof CMS.registerCustomPage === 'function' ? pages : []) {
         try {
           CMS.registerCustomPage({ id: page.id, label: page.label[lang], icon: page.icon, url: `/admin/${page.id}/` })
         } catch (error) {
           console.error(`${page.id} panel left out of the menu (open /admin/${page.id}/)`, error)
         }
       }
-      // Session of the site: the CMS starts with its own server instead of GitHub's (session.js).
-      if (window.soleaCms) CMS.init({ config: window.soleaCms })
+      // With a session of the site, the CMS starts with its own server instead of GitHub's (session.js).
+      CMS.init({ config: { ...brand, ...window.soleaCms } })
     }
 
     if (window.CMS) register()
@@ -72,6 +88,7 @@ const access = Boolean(site.access)
   </script>
   <!-- Why a change was not published, and what to improve in what was. -->
   <script src={publish} defer></script>
+  <script src={help} data-help={helpOf(site, panel, shop)} defer></script>
 </head>
 <body></body>
 </html>

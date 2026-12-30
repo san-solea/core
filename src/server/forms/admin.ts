@@ -4,13 +4,15 @@ import { finishGoogle } from '../access/google.ts'
 import { SESSION, sessionPerson } from '../access/people.ts'
 import { hasPushAccess } from '../edge/github-access.ts'
 import { LABEL_ID, LABELS_SQL, labels, readAnnotation, saveAnnotation, saveLabel } from './annotations.ts'
-import { WAIT_UNTIL_MS, dispatch, purgeFiles } from './dispatch.ts'
+import { STUCK_ATTEMPTS, closeCopy, findCopy, otherAccount, purgeFiles, retryByHand, warnExpiring } from './copies.ts'
+import { WAIT_UNTIL_MS, dispatch } from './dispatch.ts'
 import { FormsError, jsonResponse, jsonTextResponse, timingSafeEqual } from './http.ts'
 import { connectRef, finishConnect, googleConfigured, listGrants, startConnect, stateKind } from './grants.ts'
 import { safeFileName } from './intake.ts'
 import { loadSubmission, queueResend, replaceReleasedJob, requireDatabase, resolveHeld } from './store.ts'
 import { UNCONFIGURED, resolveRelease } from './delivery.ts'
 import { resolveAccountId } from '../mail/accounts.ts'
+import type { CopyState } from './copies.ts'
 import type { Mailer } from '../mail/index.ts'
 import type { DriveFileRow, Env, Fetch, FormJobAuthority, FormJobRow, FormSpec, Manifest, Now, StoredFile, SubmissionRow, WaitContext } from '../types.ts'
 
@@ -30,6 +32,7 @@ type SubmissionListRow = Pick<SubmissionRow, 'id' | 'form_key' | 'page' | 'statu
   note: string | null
   labels: string
   preview: string | null
+  copy: CopyState | null
   cells?: string | null
   g?: string | number | null
 }
@@ -55,11 +58,14 @@ const KV_DELETE_MAX = 100
 // the expected ones (review queue, delivery disabled on previews).
 const ATTENTION = `(j.state = 'failed' AND IFNULL(j.last_error, '') <> 'discarded')
   OR (j.state = 'held' AND IFNULL(j.last_error, '') NOT IN ('review', 'delivery_disabled'))`
+// Copies to Drive that keep failing, and files that expired without one.
+const STUCK = `(c.state = 'lost' OR (c.state IN ('pending', 'leased') AND (c.attempts >= ${STUCK_ATTEMPTS} OR c.warned > 0)))`
 const REVIEW = "j.state = 'held' AND j.last_error = 'review'"
 // Views select submissions through their jobs (index on state).
 const VIEWS: Record<string, string> = {
   all: '1 = 1',
-  attention: `s.id IN (SELECT j.submission_id FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION}))`,
+  attention: `s.id IN (SELECT j.submission_id FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION})
+    UNION SELECT c.submission_id FROM forms_drive_copies c WHERE ${STUCK})`,
   review: `s.id IN (SELECT j.submission_id FROM forms_jobs j WHERE ${REVIEW})`
 }
 export function adminRepo (env: Env, manifest: Pick<Manifest, 'repo'>) {
@@ -92,7 +98,7 @@ export async function authorize (request: Request, env: Env, { manifest, fetch, 
   if (!repo) throw new FormsError('admin_repo_unset', 503)
   let ok
   try {
-    ok = await hasPushAccess(repo, credential, { fetch, now, userAgent: 'sansoul-forms' })
+    ok = await hasPushAccess(repo, credential, { fetch, now, userAgent: 'solea-forms' })
   } catch {
     throw new FormsError('github_unavailable', 503)
   }
@@ -117,7 +123,9 @@ const publicJob = (job: PublicJobRow) => ({
 })
 
 // Counted from the jobs side: the state index reads only the jobs counted.
-const attentionCount = (db: D1Database) => db.prepare(`SELECT COUNT(DISTINCT j.submission_id) AS n FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION})`)
+const attentionCount = (db: D1Database) => db.prepare(`SELECT COUNT(*) AS n FROM (
+  SELECT j.submission_id FROM forms_jobs j WHERE j.state IN ('failed', 'held') AND (${ATTENTION})
+  UNION SELECT c.submission_id FROM forms_drive_copies c WHERE ${STUCK})`)
 const reviewCount = (db: D1Database) => db.prepare(`SELECT COUNT(DISTINCT j.submission_id) AS n FROM forms_jobs j WHERE ${REVIEW}`)
 
 // One D1 per project (README): the first site to use it is recorded; another
@@ -148,7 +156,7 @@ async function fallbackUse (db: D1Database): Promise<unknown> {
 
 async function summary (db: D1Database, env: Env, manifest: Manifest, now: Now) {
   const time = now()
-  const [submissions, attention, review, queued, sent, drive, unconfigured] = (await db.batch([
+  const [submissions, attention, review, queued, sent, drive, unconfigured, copies] = (await db.batch([
     db.prepare('SELECT COUNT(*) AS total, MIN(created_at) AS oldest FROM forms_submissions'),
     attentionCount(db),
     reviewCount(db),
@@ -158,7 +166,8 @@ async function summary (db: D1Database, env: Env, manifest: Manifest, now: Now) 
        WHERE state = 'sent' AND updated_at >= ? GROUP BY account, provider`
     ).bind(time - DAY_MS),
     db.prepare('SELECT COUNT(*) AS files, SUM(CASE WHEN verified_at IS NULL THEN 1 ELSE 0 END) AS pending FROM forms_drive_files'),
-    db.prepare("SELECT COUNT(*) AS n FROM forms_jobs WHERE state = 'held' AND last_error = ?").bind(UNCONFIGURED)
+    db.prepare("SELECT COUNT(*) AS n FROM forms_jobs WHERE state = 'held' AND last_error = ?").bind(UNCONFIGURED),
+    db.prepare("SELECT COUNT(*) AS n, MIN(expires_at) AS until FROM forms_drive_copies WHERE state IN ('pending', 'leased')")
   ])).map(result => result.results) as [
     { total: number, oldest: number | null }[],
     CountRow[],
@@ -166,7 +175,8 @@ async function summary (db: D1Database, env: Env, manifest: Manifest, now: Now) 
     CountRow[],
     { account: string | null, provider: string | null, sent: number }[],
     { files: number, pending: number | null }[],
-    CountRow[]
+    CountRow[],
+    (CountRow & { until: number | null })[]
   ]
   return {
     provider: env.FORMS_PROVIDER || null,
@@ -178,6 +188,8 @@ async function summary (db: D1Database, env: Env, manifest: Manifest, now: Now) 
     sent24h: sent.map(row => ({ account: row.account || null, sent: row.sent, ...(row.provider === 'gmail' ? { gmail: true } : {}) })),
     labels: await labels(db),
     drive: { files: drive[0].files || 0, pending: drive[0].pending || 0 },
+    // Submissions with files that Drive has not taken yet, and when the first ones expire.
+    copies: { pending: copies[0].n, until: copies[0].until },
     // Owner notices waiting for a mail account (the «Correo» page releases them).
     unconfigured: unconfigured[0].n,
     // Account of the owner notices now (site mail): the Gmail banner only
@@ -346,7 +358,7 @@ async function list (db: D1Database, url: URL) {
   const withFields = Boolean(query.form) || full
   const columns = `s.id, s.form_key, s.page, s.status, s.created_at, json_array_length(s.files) AS files, ${STATE_SQL} AS state,
     ${full ? NOTE_SQL : `substr(${NOTE_SQL}, 1, ${CELL_MAX})`} AS note, ${LABELS_SQL} AS labels,
-    ${PREVIEW_SQL} AS preview${withFields ? `, ${full ? 's.fields' : CELLS_SQL} AS cells` : ''}`
+    (SELECT c.state FROM forms_drive_copies c WHERE c.submission_id = s.id) AS copy, ${PREVIEW_SQL} AS preview${withFields ? `, ${full ? 's.fields' : CELLS_SQL} AS cells` : ''}`
   const sortSelect = query.sort.map((col, index) => `${col.orderSql || col.sql} AS k${index}`).join(', ')
   const sortOrder = query.sort.map((col, index) => `k${index}${col.type === 'text' || col.orderSql ? ' COLLATE NOCASE' : ''} ${col.dir}`)
   // Default order: the created_at index stops after one page. Any other order
@@ -403,6 +415,7 @@ async function list (db: D1Database, url: URL) {
       labels: selected,
       ...(query.group ? { group: row.g ?? '' } : {}),
       files: row.files || 0,
+      copy: row.copy,
       jobs: jobs.filter(job => job.submission_id === row.id).map(publicJob)
     })
     return withFields ? `${item.slice(0, -1)},"fields":${row.cells || '[]'}}` : item
@@ -434,6 +447,8 @@ async function detail (db: D1Database, id: string, delivery: DeliveryContext) {
   const previouslySent = owner.find(job => job.state === 'sent')
   const current = previouslySent && !owner.some(job => job.state !== 'sent' && job.last_error !== 'discarded') &&
     await resolveRelease({ ...delivery, channel: 'owner', stored: JSON.parse(previouslySent.authority) as FormJobAuthority, submission, resend: true })
+  const copy = await findCopy(db, id)
+  const other = copy && ['pending', 'closed'].includes(copy.state) ? await otherAccount({ env: delivery.env, db, providers: delivery.mailer }, id) : null
   return {
     id: submission.id,
     form: submission.form_key,
@@ -459,6 +474,7 @@ async function detail (db: D1Database, id: string, delivery: DeliveryContext) {
       stored: !submission.files_purged_at,
       drive: drive.has(file.index) ? { link: drive.get(file.index)!.link || null, verified: Boolean(drive.get(file.index)!.verified_at) } : null
     })),
+    copy: copy && { state: copy.state, reason: copy.last_error, attempts: copy.attempts, nextAt: copy.next_attempt_at, until: copy.expires_at, other },
     jobs: jobs.map(job => ({
       ...publicJob(job),
       id: job.id,
@@ -530,18 +546,24 @@ export function retentionDays (env: Env) {
 // (checked inside it, so a release at the same moment cannot slip through).
 // KV bytes go afterwards; if that fails, their 90-day TTL removes them.
 // Files already copied to Drive stay in the sender's Drive.
-export async function deleteSubmissions (db: D1Database, kv: KVNamespace | undefined, ids: string[]) {
+// A copy to Drive under way also keeps its submission; `copies`: states that keep it.
+export async function deleteSubmissions (db: D1Database, kv: KVNamespace | undefined, ids: string[], copies: CopyState[] = ['leased']) {
   const list = JSON.stringify(ids)
   const inList = 'SELECT value FROM json_each(?1)'
-  const [, , removed, remaining] = await db.batch([
+  const busyList = `SELECT submission_id FROM forms_jobs WHERE state IN ('pending', 'leased') AND submission_id IN (${inList})
+    UNION SELECT submission_id FROM forms_drive_copies WHERE state IN (${copies.map(state => `'${state}'`).join(', ')}) AND submission_id IN (${inList})`
+  const [, , , removed, remaining] = await db.batch([
+    db.prepare(`DELETE FROM forms_drive_copies WHERE submission_id IN (${inList})
+      AND submission_id NOT IN (${busyList})`).bind(list),
     db.prepare(`DELETE FROM forms_jobs WHERE submission_id IN (${inList})
-      AND submission_id NOT IN (SELECT submission_id FROM forms_jobs WHERE state IN ('pending', 'leased') AND submission_id IN (${inList}))`).bind(list),
+      AND submission_id NOT IN (${busyList})`).bind(list),
     db.prepare(`DELETE FROM forms_drive_files WHERE submission_id IN (${inList})
       AND NOT EXISTS (SELECT 1 FROM forms_jobs j WHERE j.submission_id = forms_drive_files.submission_id)`).bind(list),
     db.prepare(`DELETE FROM forms_submissions WHERE id IN (${inList})
       AND NOT EXISTS (SELECT 1 FROM forms_jobs j WHERE j.submission_id = forms_submissions.id) RETURNING id, files, files_purged_at`).bind(list),
     db.prepare(`SELECT id FROM forms_submissions WHERE id IN (${inList})`).bind(list)
   ]) as [
+    D1Result<unknown>,
     D1Result<unknown>,
     D1Result<unknown>,
     D1Result<Pick<SubmissionRow, 'id' | 'files_purged_at'> & { files: string }>,
@@ -556,17 +578,18 @@ export async function deleteSubmissions (db: D1Database, kv: KVNamespace | undef
 
 // Retention (FORMS_RETENTION_DAYS): only submissions whose jobs are all
 // closed are deleted: sent, or failed on purpose (discarded). Held and failed
-// ones wait for a person.
+// ones wait for a person, and so do files that Drive has not taken.
 export async function pruneSubmissions (db: D1Database, kv: KVNamespace | undefined, env: Env, now: Now, limit = 20) {
   const days = retentionDays(env)
   if (!days) return 0
   const ids = (await db.prepare(
     `SELECT id FROM forms_submissions s WHERE created_at < ?
      AND NOT EXISTS (SELECT 1 FROM forms_jobs j WHERE j.submission_id = s.id AND (j.state IN ('pending', 'leased', 'held') OR ${ATTENTION}))
+     AND NOT EXISTS (SELECT 1 FROM forms_drive_copies c WHERE c.submission_id = s.id AND c.state <> 'closed')
      ORDER BY created_at LIMIT ?`
   ).bind(now() - days * DAY_MS, limit).all<{ id: string }>()).results.map(row => row.id)
   // A job queued since the SELECT keeps its submission (busy), nothing else.
-  return ids.length ? (await deleteSubmissions(db, kv, ids)).deleted.length : 0
+  return ids.length ? (await deleteSubmissions(db, kv, ids, ['pending', 'leased', 'lost'])).deleted.length : 0
 }
 
 // Only placeholders and jobs with a definitive provider rejection may use a
@@ -601,7 +624,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
     if (!isEditor(actor)) throw new FormsError('forbidden', 403)
     return jsonResponse(await startConnect({ request, env, now, origins: manifest.origins }))
   }
-  const submission = path.match(/^submissions\/([A-Za-z0-9-]{16,64})(?:\/(delete|annotation|files\/(\d{1,2})))?$/)
+  const submission = path.match(/^submissions\/([A-Za-z0-9-]{16,64})(?:\/(delete|annotation|copy\/retry|copy\/close|files\/(\d{1,2})))?$/)
 
   if (method === 'GET') {
     if (path === 'summary') {
@@ -609,6 +632,8 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
       // The accounts that send the mail are not for whoever only attends the forms.
       return jsonResponse({ ...data, ...(actor === 'forms' ? { google: null, mailOwner: null, sent24h: [] } : {}), actor })
     }
+    // Who is asking, and the links that are not in the public help.
+    if (path === 'panel') return jsonResponse({ actor, links: isEditor(actor) ? manifest.links ?? [] : [] })
     if (path === 'submissions') return jsonTextResponse(await list(db, url))
     if (path === 'forms') {
       const forms = (await db.prepare('SELECT form_key, page, COUNT(*) AS total, MAX(created_at) AS last FROM forms_submissions GROUP BY form_key, page ORDER BY last DESC LIMIT 100').all<Pick<SubmissionRow, 'form_key' | 'page'> & { total: number, last: number }>()).results
@@ -621,7 +646,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   if (method !== 'POST') return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET, POST' })
   // Whoever only attends the forms notes, labels and lets through what is under review. Nothing
   // that deletes: discarding a notice also deletes its files.
-  if (actor === 'forms' && !(submission?.[2] === 'annotation' || path === 'labels' || path === 'dispatch' || /^jobs\/[^/]+\/release$/.test(path))) throw new FormsError('forbidden', 403)
+  if (actor === 'forms' && !(submission?.[2] === 'annotation' || path === 'labels' || path === 'dispatch' || submission?.[2] === 'copy/retry' || /^jobs\/[^/]+\/release$/.test(path))) throw new FormsError('forbidden', 403)
 
   if (submission?.[2] === 'annotation' || path === 'labels') {
     if (Number(request.headers.get('content-length') || 0) > 32768) throw new FormsError('payload_too_large', 413)
@@ -640,10 +665,29 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
   if (path === 'dispatch') {
     const result = await dispatch({ env, db, kv, providers, now, limit: 3 })
     const pruned = await pruneSubmissions(db, kv, env, now, 5)
+    await warnExpiring({ env, db, providers, now, site: env.FORMS_SITE || manifest.site })
     const counts = await attentionCount(db).first<CountRow>()
     return jsonResponse({ ...result, pruned, attention: counts!.n })
   }
   if (path === 'retention') return jsonResponse({ deleted: await pruneSubmissions(db, kv, env, now), retentionDays: retentionDays(env) })
+  if (submission?.[2] === 'copy/close') {
+    if (!await closeCopy(db, submission[1], now())) throw new FormsError('copy_not_waiting', 409)
+    return jsonResponse({ ok: true })
+  }
+  if (submission?.[2] === 'copy/retry') {
+    if (env.FORMS_PROVIDER === 'hold') throw new FormsError('delivery_disabled', 409)
+    // Without an account, the copy goes on to the one it was meant for.
+    const account = (await request.json<{ account?: unknown } | null>().catch(() => null))?.account
+    if (account !== undefined && typeof account !== 'string') throw new FormsError('invalid_account', 400)
+    // Sending old files to another account is a change of the site.
+    if (account && !isEditor(actor)) throw new FormsError('forbidden', 403)
+    const started = await retryByHand({ env, db, kv, providers, now }, submission[1], { account, timeoutMs: 25000 })
+    if (!started) throw new FormsError('copy_not_waiting', 409)
+    const work = started.work.catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_drive_copy_error', error?.name, String(error?.message).slice(0, 200)))
+    if (ctx?.waitUntil) ctx.waitUntil(work)
+    else await work
+    return jsonResponse({ ok: true })
+  }
   if (submission?.[2] === 'delete') {
     const result = await deleteSubmissions(db, kv, [submission[1]])
     if (result.busy.length) throw new FormsError('submission_busy', 409)
@@ -675,7 +719,7 @@ export async function admin ({ request, env, ctx, path, manifest, providers, fet
     }
     if (submissionId && action !== 'discard') {
       // Send right away; the scheduled drain picks up whatever does not finish.
-      const work = dispatch({ env, db, kv, providers, now, submissionId, limit: 2, driveTimeoutMs: 25000, deadline: now() + WAIT_UNTIL_MS })
+      const work = dispatch({ env, db, kv, providers, now, submissionId, limit: 2, deadline: now() + WAIT_UNTIL_MS })
         .catch((error: { name?: unknown, message?: unknown } | null | undefined) => console.error('forms_dispatch_error', error?.name, String(error?.message).slice(0, 200)))
       if (ctx?.waitUntil) ctx.waitUntil(work)
       else await work

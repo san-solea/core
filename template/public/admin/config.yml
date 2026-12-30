@@ -3,7 +3,7 @@ backend:
   name: github
   repo: @@repo@@
   branch: main
-  base_url: https://sveltia-cms-auth.sansoul.workers.dev
+  base_url: https://acceso.seacomoseo.com
   # «Guardar» no publica; «Guardar y publicar» y «Publicar cambios» sacan todo lo guardado.
   skip_ci: true
   # La marca [cms] distingue estos guardados: un error de SEO se avisa, pero no impide publicar.
@@ -23,6 +23,7 @@ public_folder: /uploads
 media_libraries:
   default:
     config:
+      # 25 MB por archivo. Comprime los PDF y los vídeos antes de subirlos, o enlaza el vídeo de YouTube.
       max_file_size: 25000000
       slugify_filename: true
       transformations:
@@ -31,6 +32,7 @@ media_libraries:
           quality: 85
           width: 2048
           height: 2048
+# Solo si el cliente va a editar la web. Sin `collections`, /admin/ enseña Formularios, Correo y Ayuda.
 collections:
   - name: blog
     label: Blog

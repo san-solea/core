@@ -6,6 +6,8 @@ import { datePairs } from './admin/rules.ts'
 import { accessOf } from './cms-paths.ts'
 import { checkCsp, runCspBuild } from './csp.ts'
 import type { CspOptions } from './csp.ts'
+import { warnMediaSizes } from './media.ts'
+import { configOf, editable, panelOf } from './panel.ts'
 import { runSeoBuild } from './seo/build.ts'
 import type { Logger, SeoOptions } from './seo/build.ts'
 
@@ -13,11 +15,18 @@ export const VIRTUAL_FORMS = 'virtual:sansolea/forms'
 const RESOLVED = `\0${VIRTUAL_FORMS}`
 export const VIRTUAL_CMS = 'virtual:sansolea/cms'
 const RESOLVED_CMS = `\0${VIRTUAL_CMS}`
-// Whether the site sells, for the menu of the CMS. Apart from the rules, which are the project's code.
+// What /admin/ shows (panel.ts). Apart from the rules, which are the project's code.
 export const VIRTUAL_PANELS = 'virtual:sansolea/panels'
 const RESOLVED_PANELS = `\0${VIRTUAL_PANELS}`
 export const VIRTUAL_SHOP = 'virtual:sansolea/shop'
 const RESOLVED_SHOP = `\0${VIRTUAL_SHOP}`
+// Where the template and the sites keep their name. `nombre`, the short one, wins when there are both.
+function nameModule (root: string): string {
+  const file = resolve(root, 'src/site.ts')
+  return existsSync(file)
+    ? `import * as own from ${JSON.stringify(file)}\nexport const name = [own.site?.nombre, own.site?.name].find(value => typeof value === 'string' && value.trim())?.trim() ?? ''\n`
+    : "export const name = ''\n"
+}
 
 export interface SoleaOptions {
   // Project file with `export default defineSite({...})`, relative to the root.
@@ -41,14 +50,18 @@ interface VitePlugin {
 interface ShopPlugin extends Omit<VitePlugin, 'load'> {
   load: (this: { addWatchFile?: (file: string) => void } | void, id: string, options?: { ssr?: boolean }) => Promise<string | undefined>
 }
+// It looks at the logo, so it loads later.
+interface PanelPlugin extends Omit<VitePlugin, 'load'> {
+  load: (id: string) => Promise<string | undefined>
+}
 interface Integration {
   name: string
   hooks: {
-    'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string } } }) => void
-    'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void
+    'astro:config:done'?: (params: { config: { site?: string, publicDir?: { href: string }, srcDir?: { href: string } } }) => void
+    'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void | Promise<void>
     'astro:config:setup': (params: {
-      config: { root: { href: string }, site?: string, i18n?: { defaultLocale: string } }
-      updateConfig: (config: { vite: { plugins: Array<VitePlugin | ShopPlugin>, ssr: { noExternal: string[] } } }) => void
+      config: { root: { href: string }, publicDir?: { href: string }, site?: string, i18n?: { defaultLocale: string } }
+      updateConfig: (config: { vite: { plugins: Array<VitePlugin | ShopPlugin | PanelPlugin>, ssr: { noExternal: string[] } } }) => void
       injectRoute: (route: { pattern: string, entrypoint: string, prerender: boolean }) => void
     }) => void
   }
@@ -100,6 +113,8 @@ function shopPlugin (root: string, file: string, site: string | undefined, defau
 export default function sansolea (options: SoleaOptions = {}): Integration {
   let origin = ''
   let publicDir: string | undefined
+  let srcDir: string | undefined
+  let project = ''
   const csp = options.csp === true ? {} : options.csp || undefined
   if (csp) checkCsp(csp)
   return {
@@ -107,11 +122,14 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
     hooks: {
       'astro:config:done' ({ config }) {
         if (config.publicDir) publicDir = fileURLToPath(config.publicDir.href)
+        if (config.srcDir) srcDir = fileURLToPath(config.srcDir.href)
         if (config.site) origin = new URL(config.site).origin
         if (options.seo === false) return
         if (!config.site) throw new Error("sansolea: define `site: 'https://tu-dominio'` en astro.config (canonical, sitemap y Open Graph lo necesitan)")
       },
-      'astro:build:done' ({ dir, logger }) {
+      async 'astro:build:done' ({ dir, logger }) {
+        warnMediaSizes(project, [publicDir, srcDir], fileURLToPath(dir.href), logger)
+        for (const notice of (await panelOf(project, publicDir)).notices) logger.warn(notice)
         if (csp) runCspBuild(fileURLToPath(dir.href), publicDir, origin || 'http://localhost', csp, logger)
         if (options.seo === false) return
         const seo = options.seo ?? {}
@@ -121,10 +139,13 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
       },
       'astro:config:setup' ({ config, updateConfig, injectRoute }) {
         const root = fileURLToPath(config.root.href)
+        const files = config.publicDir ? fileURLToPath(config.publicDir.href) : resolve(root, 'public')
+        project = root
+        const editing = editable(configOf(files))
         const file = resolve(root, options.forms ?? 'src/forms.ts')
         const mirror = mirrorOf(root)
         // What the CMS may write when it is entered without GitHub (`access` in defineSite).
-        const access = JSON.stringify(accessOf(root))
+        const access = JSON.stringify(accessOf(root, files))
         const manifest = mirror
           ? `buildManifest({ ...site, origins: [...new Set([...(site.origins ?? []), 'https://' + site.site, ...${JSON.stringify(mirror.origins)}])] }, ${access})`
           : `buildManifest(site, ${access})`
@@ -145,19 +166,21 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
             }, {
               name: 'sansolea:panels',
               resolveId: id => id === VIRTUAL_PANELS ? RESOLVED_PANELS : undefined,
-              load: (id: string) => id === RESOLVED_PANELS ? `export const shop = ${Boolean(options.shop)}\n` : undefined
+              load: async (id: string) => id === RESOLVED_PANELS ? `export const shop = ${Boolean(options.shop)}\nexport const panel = ${JSON.stringify((await panelOf(root, files)).panel)}\n${nameModule(root)}` : undefined
             }, ...(options.shop ? [shopPlugin(root, options.shop, config.site, config.i18n?.defaultLocale ?? 'es')] : [])]
           }
         })
         // CMS shell and admin panels (prerendered; the Worker authorizes every API call).
-        // The CMS configuration is the project's: public/admin/config.yml.
+        // The CMS configuration is the project's: public/admin/config.yml. Without anything to edit
+        // in it, /admin/ has only the panels.
         // Keeps the Worker in the build even when every page is prerendered (see endpoint.ts).
         injectRoute({ pattern: '/api/forms/[...path]', entrypoint: 'sansolea/astro/endpoint', prerender: false })
-        injectRoute({ pattern: '/admin', entrypoint: 'sansolea/astro/admin/index.astro', prerender: true })
+        injectRoute({ pattern: '/admin', entrypoint: `sansolea/astro/admin/${editing ? 'index' : 'panels'}.astro`, prerender: true })
         injectRoute({ pattern: '/admin/login', entrypoint: 'sansolea/astro/admin/login.astro', prerender: true })
         injectRoute({ pattern: '/admin/forms', entrypoint: 'sansolea/astro/admin/forms.astro', prerender: true })
         injectRoute({ pattern: '/admin/mail', entrypoint: 'sansolea/astro/admin/mail.astro', prerender: true })
         if (options.shop) injectRoute({ pattern: '/admin/orders', entrypoint: 'sansolea/astro/admin/orders.astro', prerender: true })
+        injectRoute({ pattern: '/admin/help', entrypoint: 'sansolea/astro/admin/help.astro', prerender: true })
       }
     }
   }

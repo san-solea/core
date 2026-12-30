@@ -1,5 +1,6 @@
 ---
 import { site } from 'virtual:sansolea/forms'
+import { panel } from 'virtual:sansolea/panels'
 import css from './panel.css?url'
 import js from './mail-panel.js?url'
 
@@ -14,6 +15,7 @@ const lang = site.forms[0]?.lang ?? 'es'
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
   <title>{lang === 'es' ? 'Correo' : 'Mail'} · {site.project ?? site.site}</title>
+  {panel.icon && <link rel="icon" href={panel.icon}>}
   <link rel="stylesheet" href={css}>
   <script src={js} defer></script>
 </head>

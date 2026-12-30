@@ -89,6 +89,9 @@ export async function projectCms (root: string): Promise<{ rules: CmsRule[], mar
   }
 }
 
+const issueLine = ({ entry, page, field, text, fix }: PublishIssue): string =>
+  `  · ${entry ? `«${entry}»` : page ?? 'la web'}${field ? `, campo «${field}»` : ''}: ${text} ${fix}`
+
 export interface Report {
   // File where the build leaves the findings of the SEO audit.
   auditFile: string
@@ -180,13 +183,16 @@ export function openReport (project: Project, { env = process.env, query, fetch 
       })
     },
     async failed (stage, error) {
-      // By hand, whoever runs it is reading the error.
-      if (!on || !isCi(env)) return
       const output = error instanceof StepError ? error.output : (error as Error)?.message ?? String(error)
+      const content = ['check', 'build'].includes(stage)
+      const found = content || (on && isCi(env)) ? await input().catch(cause => { console.warn(`solea: no se ha podido explicar el fallo (${(cause as Error).message}).`); return null }) : null
+      const { fault, issues } = content && found ? explainFailure(output, found) : { fault: 'system' as const, issues: [] }
+      // The end of the log, which is what GitHub shows first.
+      const errors = issues.filter(issue => issue.level === 'error')
+      if (errors.length) console.error(`\nsolea: no se ha publicado y la web sigue como estaba. Qué hay que corregir:\n${errors.map(issueLine).join('\n')}\n`)
+      // By hand, whoever runs it is reading the error.
+      if (!on || !isCi(env) || !found) return
       await attempt('anotar el fallo', async () => {
-        const content = ['check', 'build'].includes(stage)
-        const found = await input()
-        const { fault, issues } = content ? explainFailure(output, found) : { fault: 'system' as const, issues: [] }
         const file = found.content?.entries.find(entry => entry.collection === issues[0]?.collection && entry.id === issues[0]?.id)?.file
         await save('failed', { fault, issues, stage, detail: logTail(output, env), file })
       })
@@ -209,10 +215,10 @@ export function openReport (project: Project, { env = process.env, query, fetch 
   }
 }
 
-export const REPORT_STAGES = ['workflow', 'mirror', 'copy'] as const
+export const REPORT_STAGES = ['workflow', 'mirror', 'forms', 'copy'] as const
 
 // Last step of the workflow, only if a previous one failed: what `solea deploy` could not tell.
-// `workflow`: nothing was published; `mirror` and `copy`: it was, and those steps came after.
+// `workflow`: nothing was published; `mirror`, `forms` and `copy`: it was, and those steps came after.
 export async function reportFailure (project: Project, stage: string, options: ReportOptions = {}): Promise<void> {
   if (!(REPORT_STAGES as readonly string[]).includes(stage)) throw new CliError(`solea report ${REPORT_STAGES.join('|')}`)
   const report = openReport(project, { ...options, env: { CI: 'true', ...(options.env ?? process.env) } })

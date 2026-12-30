@@ -96,7 +96,9 @@ interface FakeGoogleState {
   driveScope: boolean
   drive: Map<string, FakeDriveFile>
   driveCalls: string[]
-  uploadMode: 'ok' | 'network' | 'quota'
+  uploadMode: 'ok' | 'network' | 'down' | 'quota'
+  // Refresh tokens that Google no longer accepts.
+  revoked: Set<string>
   checksumOverride: string | null
   nextId: number
   tokeninfoNoEmail?: boolean
@@ -122,6 +124,7 @@ export function createFakeGoogle () {
     drive: new Map(),
     driveCalls: [],
     uploadMode: 'ok',
+    revoked: new Set(),
     checksumOverride: null,
     nextId: 0
   }
@@ -163,8 +166,8 @@ export function createFakeGoogle () {
       const file = state.drive.get(fileMatch[2])
       if (!file || file.owner !== account) return json({ error: { code: 404 } }, 404)
       if (fileMatch[1]) {
-        if (state.uploadMode === 'network') {
-          state.uploadMode = 'ok'
+        if (state.uploadMode === 'network' || state.uploadMode === 'down') {
+          if (state.uploadMode === 'network') state.uploadMode = 'ok'
           if (init.body instanceof ReadableStream) await init.body.cancel().catch(() => {})
           throw new TypeError('fetch failed')
         }
@@ -182,7 +185,7 @@ export function createFakeGoogle () {
       state.tokenCalls++
       const body = new URLSearchParams(String(init.body))
       const entry = Object.values(credentials).find(value => value.refresh_token === body.get('refresh_token'))
-      if (!entry) return json({ error: 'invalid_grant' }, 400)
+      if (!entry || state.revoked.has(entry.refresh_token)) return json({ error: 'invalid_grant' }, 400)
       const token = `at-${entry.client_id}-${state.tokenCalls}`
       byToken.set(token, entry.account)
       return json({ access_token: token, expires_in: 3600, scope: scopes() })

@@ -1,6 +1,7 @@
 // Google grants connected from the panel (OAuth web flow). The refresh token is
 // stored encrypted; the OAuth `state` is signed and carries a PKCE verifier
 // derived from it, so the flow needs no server-side session.
+import { wakeCopies } from './copies.ts'
 import type { Env, Fetch, GoogleCredential, GoogleTokenInfo, Now } from '../types.ts'
 import { FormsError, sha256Hex, timingSafeEqual } from './http.ts'
 
@@ -150,7 +151,7 @@ function redirectUri (request: Request, origins: string[] = []) {
 }
 
 // FORMS_GOOGLE_REDIRECT: one fixed return URI registered once in the OAuth client
-// (a SanSoul Worker serving /api/forms/google/relay), so a new domain needs no
+// (the agency's Worker serving /api/forms/google/relay), so a new domain needs no
 // change in Google Cloud. Google returns there; the relay forwards code and
 // state to this site's callback, which verifies everything as usual.
 function relayUri (env: Env) {
@@ -179,8 +180,9 @@ export function stateKind (request: Request): string | undefined {
 
 const RELAY_TARGET = '/api/forms/admin/google/callback'
 
-function relayAllowed (env: Env, host: string) {
-  return String(env.FORMS_OAUTH_RELAY_HOSTS || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
+// Exact names or «*.account.workers.dev», separated by commas.
+export function hostAllowed (list: string | undefined, host: string): boolean {
+  return String(list || '').split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
     .some(rule => rule.startsWith('*.') ? host.endsWith(rule.slice(1)) && host.length > rule.length - 1 : host === rule)
 }
 
@@ -199,7 +201,7 @@ export function relayCallback ({ request, env }: { request: Request, env: Env })
   } catch {
     return page('Enlace no válido', 'Vuelve al panel de tu web y pulsa «Conectar Gmail» otra vez.', 400)
   }
-  if (target.protocol !== 'https:' || target.pathname !== RELAY_TARGET || target.search || target.username || target.port || !relayAllowed(env, target.hostname)) {
+  if (target.protocol !== 'https:' || target.pathname !== RELAY_TARGET || target.search || target.username || target.port || !hostAllowed(env.FORMS_OAUTH_RELAY_HOSTS, target.hostname)) {
     return page('Enlace no válido', 'Esta web no está autorizada para conectar Gmail por este enlace.', 400)
   }
   for (const key of ['code', 'state', 'error', 'scope']) {
@@ -292,6 +294,8 @@ export async function finishConnect ({ request, env, fetch, now }: { request: Re
       .bind(payload.r, account, granted.join(' '), encrypted, (await sha256Hex(env.FORMS_GOOGLE_CLIENT_ID)).slice(0, 16), now()),
     env.FORMS_DB.prepare("DELETE FROM forms_meta WHERE key = 'gmail_fallback'")
   ])
+  // Files left behind while Google refused go to Drive on the next pass.
+  await wakeCopies(env.FORMS_DB, payload.r, now()).catch(() => {})
   // The first account a project connects becomes its default (mail/accounts.js
   // adoptDefault), unless FORMS_GMAIL_DEFAULT or a default route already decide.
   if (!env.FORMS_GMAIL_DEFAULT) {

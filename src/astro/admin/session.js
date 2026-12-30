@@ -1,6 +1,6 @@
 // Who enters /admin/ on a site with `access`. Before Sveltia: without a session, to /admin/login/;
 // with one of the site (`solea_…`), Sveltia talks to /api/cms/ and never sees a GitHub token; with
-// one of GitHub, nothing changes. Loaded blocking: Sveltia reads CMS_MANUAL_INIT when it runs.
+// one of GitHub, nothing changes. Loaded blocking: the CMS starts with `soleaCms`.
 ;(() => {
   const KEY = 'sveltia-cms.user'
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null } }
@@ -16,7 +16,6 @@
   if (last?.soleaRole === 'forms') return location.replace('/admin/forms/')
   if (!last?.token && !github) return signIn()
   if (own(last)) {
-    window.CMS_MANUAL_INIT = true
     window.soleaCms = { backend: { api_root: `${location.origin}/api/cms`, base_url: location.origin, auth_endpoint: 'admin/login/', auth_methods: ['oauth'] } }
   }
   // The session ended (by time, or the person was removed): Sveltia would leave it stored and show

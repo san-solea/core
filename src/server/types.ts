@@ -58,7 +58,7 @@ export interface FieldSpec {
   accept?: string
   // The browser rules, checked again by the server: a submission that misses a
   // required visible field is kept for review (`required_missing`), not lost.
-  // Conditions: `{a} && {b} || {c}` over fields with a value.
+  // Conditions: `{a} && {b} || {c}` over fields with a value; `{a} = x` asks for that value.
   required?: boolean
   showIf?: string
   reqIf?: string
@@ -107,6 +107,10 @@ export interface AccessSpec {
   extensions: string[]
 }
 
+// Links of the project (dashboards, shared sheets) for whoever manages the panel. They live only in
+// the Worker, which gives them after signing in: never in a page.
+export interface PanelLink { label: string, url: string }
+
 export interface Manifest {
   version: number
   site: string
@@ -115,6 +119,7 @@ export interface Manifest {
   origins?: string[]
   publish?: PublishSpec
   access?: AccessSpec
+  links?: PanelLink[]
   // `<page>#<form id>` (or `*#<form id>` for any page) → spec reference.
   forms: Record<string, string>
   specs: Record<string, FormSpec>

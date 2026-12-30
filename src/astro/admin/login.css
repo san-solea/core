@@ -1,8 +1,14 @@
-/* /admin/login/. Colours, fields and buttons are those of the panels (panel.css). */
-#login { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; }
+/* /admin/login/, and signing in to a panel without CMS. Colours, fields and buttons are those of the panels (panel.css). */
+/* On a phone, room for the help button below the last link. */
+.login { min-height: 100%; display: grid; place-items: center; padding: 24px 16px 76px; }
 .login-card { width: 100%; max-width: 380px; display: grid; gap: 16px; }
-.login-card h1 { font-size: 22px; line-height: 1.25; }
-.login-card h1 + p { margin-top: -8px; overflow-wrap: anywhere; }
+.login-logo { justify-self: start; display: block; max-width: 220px; max-height: 72px; object-fit: contain; }
+.login-logo[src$=".svg"] { height: 72px; }
+/* A logo that would not be told from the page. */
+.login-logo[data-plate] { padding: 10px; border-radius: 12px; background: #fff; }
+.login-logo[data-plate="dark"] { background: #171a1c; }
+/* «Admin» and, below, the project. */
+.login-card h1 { font-size: 22px; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; }
 .login-card form { display: grid; gap: 12px; }
 .login-card label { display: grid; gap: 6px; font-weight: 600; }
 /* 16px: below that, iOS zooms in when the field is focused. */
