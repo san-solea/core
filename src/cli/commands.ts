@@ -6,6 +6,8 @@ import { checkBases, cloudflare, CliError, LOCAL_D1, LOCAL_SHOP_D1, MIGRATIONS_D
 import type { Project } from './project.ts'
 import { isCi, isCmsEdit, openReport, step } from './publish/report.ts'
 import { checkPublishedForms } from './publish/forms.ts'
+import { shopBase } from './shop-base.ts'
+import { fromSansoul, toSansoul } from './shop-move.ts'
 import { copyTemplate, planUpdate } from './template.ts'
 
 export const randomKey = (): string => randomBytes(32).toString('base64')
@@ -78,7 +80,17 @@ export async function migrate (project: Project, { local = false } = {}): Promis
   if (existsSync(own) && readdirSync(own).some(file => file.endsWith('.sql'))) {
     await cf(['d1', 'migrations', 'apply', project.d1, '--dir', 'db/migrations', ...flags], { cwd: project.root, env })
   }
-  if (project.shopD1) await cf(['d1', 'migrations', 'apply', project.shopD1, '--dir', relative(project.root, SHOP_MIGRATIONS_DIR), '--table', SHOP_MIGRATIONS_TABLE, ...flags], { cwd: project.root, env })
+  if (project.shopD1) await migrateShop(project, flags)
+}
+
+const migrateShop = (project: Project, flags: string[] = []) => cf(['d1', 'migrations', 'apply', project.shopD1!, '--dir', relative(project.root, SHOP_MIGRATIONS_DIR), '--table', SHOP_MIGRATIONS_TABLE, ...flags], { cwd: project.root, env: accountEnv(project) })
+
+// The base of a shop passes from SanSoul to this engine, or back. Always the one in Cloudflare.
+export async function moveShop (project: Project, to: 'solea' | 'sansoul', { check = false }: { check?: boolean } = {}): Promise<void> {
+  checkBases(project)
+  const base = shopBase(project)
+  const notes = to === 'solea' ? await fromSansoul(base, () => migrateShop(project), { check }) : await toSansoul(base, { check })
+  console.log([...notes, check ? 'Sin cambios: solo se ha comprobado.' : to === 'solea' ? 'La base queda para Soleá.' : 'La base queda para SanSoul: Soleá no debe volver a escribir en ella hasta repetir --desde-sansoul.'].join('\n'))
 }
 
 // Secrets `solea deploy` can create on the first deploy; any other must be set by hand.

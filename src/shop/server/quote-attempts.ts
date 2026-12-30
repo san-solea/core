@@ -83,12 +83,13 @@ export interface QuoteWithAttempt extends QuoteRow {
   attempt_expires_at: number | null
 }
 
+// `quote_links`: a link SanSoul sent without managing to write down that it had left. Its buyer has it.
 export async function quoteByToken (db: D1Database, token: string): Promise<QuoteWithAttempt | null> {
   return db.prepare(`
     SELECT q.*, o.payment_status AS order_payment_status, o.session_id AS order_session_id, o.snapshot_json AS order_snapshot,
       i.idempotency_key AS attempt_key, i.status AS attempt_status, i.checkout_url, i.expires_at AS attempt_expires_at
     FROM quotes q LEFT JOIN orders o ON o.id = q.order_id LEFT JOIN commerce_idempotency i ON i.order_id = o.id
-    WHERE q.token_hash = ?
+    WHERE q.token_hash = ?1 OR q.id = (SELECT quote_id FROM quote_links WHERE token_hash = ?1)
   `).bind(await sha256Hex(token)).first<QuoteWithAttempt>()
 }
 

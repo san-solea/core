@@ -88,6 +88,9 @@ async function listQuotes ({ db, env, catalog, now }: Context, forms: Manifest, 
   }
 }
 
+// Links that came from SanSoul and were never the quote's own (quote-attempts.ts): sent again, only the new one opens.
+const dropLinks = (db: D1Database, id: string) => db.prepare('DELETE FROM quote_links WHERE quote_id = ? AND changes() > 0').bind(id)
+
 // Creates it, or changes it. The id is of the panel, so repeating the request does not make another one.
 async function saveQuote ({ db, env, catalog, now }: Context, body: any): Promise<string> {
   const { id: given, seen, ...rest } = body
@@ -117,10 +120,10 @@ async function saveQuote ({ db, env, catalog, now }: Context, body: any): Promis
   // An edited quote is a draft again: its link stops paying until it is sent, and a payment page already open for the
   // old amount is closed first.
   await closeAttempt(db, env, row.order_id, now)
-  const result = await db.prepare(`
+  const [result] = await db.batch([db.prepare(`
     UPDATE quotes SET data_json = ?1, total_minor = ?2, submission_id = ?3, status = 'draft', order_id = NULL, updated_at = MAX(updated_at + 1, ?4)
     WHERE id = ?5 AND status IN ('draft', 'sent') AND version = ?6 AND updated_at = ?7 AND data_json = ?8 AND order_id IS ?9
-  `).bind(json, data.totalMinor, data.submissionId, now, id, row.version, row.updated_at, row.data_json, row.order_id).run()
+  `).bind(json, data.totalMinor, data.submissionId, now, id, row.version, row.updated_at, row.data_json, row.order_id), dropLinks(db, id)])
   if (!result.meta.changes) throw new ShopError('quote_changed', 409)
   return id
 }
@@ -155,7 +158,8 @@ const ACTIONS: Record<string, (context: Context, row: QuoteRow, body: any) => Pr
       db.prepare(`
         INSERT INTO quote_outbox (event_key, quote_id, event_type, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
         SELECT ?1, ?2, 'quote.send', ?3, 'pending', 0, ?4, ?4, ?4 WHERE changes() > 0
-      `).bind(key, row.id, JSON.stringify({ version, ...(env.COMMERCE_ENV !== 'live' ? { test: true } : {}) }), now)
+      `).bind(key, row.id, JSON.stringify({ version, ...(env.COMMERCE_ENV !== 'live' ? { test: true } : {}) }), now),
+      dropLinks(db, row.id)
     ])
     if (!updated.meta.changes) throw new ShopError('quote_changed', 409)
   },
