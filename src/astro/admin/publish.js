@@ -19,7 +19,8 @@ const ES = {
   waiting: 'Programada: todavía no está en la web', scheduled: 'Programada', soon: 'Hasta entonces no se verá en la web. Si ya estaba, deja de verse en cuanto termine de publicarse este cambio.', retiring: 'Se retirará sola', gone: 'Retirada de la web', dates: 'Con fecha',
   out: at => `Se publicará el ${at}.`, outChip: at => `Se publicará el ${at}`, hidden: 'Hasta entonces no se ve en la web.',
   off: at => `Se retirará el ${at}.`, offChip: at => `Se retirará el ${at}`, wasOff: at => `Se retiró el ${at}. Aquí se conserva.`,
-  offNow: 'Al publicar este cambio deja de verse en la web.',
+  savedDates: 'Fecha guardada', offNow: 'Se retirará cuando termine de publicarse este cambio.',
+  outNow: 'Se publicará cuando termine de publicarse este cambio.',
   outLate: at => `Tenía que publicarse el ${at}. La web se está actualizando; si tarda, lo reintenta sola.`, offLate: at => `Tenía que retirarse el ${at}. La web se está actualizando; si tarda, lo reintenta sola.`, late: 'Actualizando la web por fecha',
   unpublished: 'Está guardado sin publicar, así que la fecha aún no cuenta. Pulsa «Guardar y publicar» o «Publicar cambios».', unpublishedTitle: 'Guardado, sin programar todavía',
   datesChip: n => `${n} con fecha`,
@@ -39,7 +40,8 @@ const EN = {
   waiting: 'Scheduled: not on the site yet', scheduled: 'Scheduled', soon: 'Until then it will not be on the site. If it already was, it is taken off once this change is published.', retiring: 'It will be taken down', gone: 'Taken down', dates: 'With a date',
   out: at => `It will be published on ${at}.`, outChip: at => `To be published on ${at}`, hidden: 'Until then it is not on the site.',
   off: at => `It will be taken down on ${at}.`, offChip: at => `To be taken down on ${at}`, wasOff: at => `It was taken down on ${at}. It is kept here.`,
-  offNow: 'Once this change is published, it is no longer on the site.',
+  savedDates: 'Date saved', offNow: 'It will be taken down once this change has been published.',
+  outNow: 'It will go live once this change has been published.',
   outLate: at => `It had to be published on ${at}. The site is being updated; if it takes long, it tries again on its own.`, offLate: at => `It had to be taken down on ${at}. The site is being updated; if it takes long, it tries again on its own.`, late: 'Updating the site by date',
   unpublished: 'It is saved but not published, so the date does not count yet. Press “Save and Publish” or “Publish Changes”.', unpublishedTitle: 'Saved, not scheduled yet',
   datesChip: n => `${n} with a date`,
@@ -108,7 +110,7 @@ let host, root, result, expanded, watching = null, timer = 0
 // Dates of what has been saved since the site was built, by entry; the one just saved; and whether
 // that save asked to publish.
 const saved = new Map()
-let last = '', skipped = false, shownKey = ''
+let last = '', skipped = false, savedCommit = '', shownKey = ''
 
 // The same notices after another publication are not news.
 const signature = data => JSON.stringify([data.state, data.fault, data.state === 'failed' || data.mirror ? data.sha : '', data.mirror, data.issues.map(issue => [issue.collection, issue.id, issue.field, issue.page, issue.text])])
@@ -159,21 +161,20 @@ function datesOf (item) {
   const name = h('strong', {}, `${item.kind ? `${item.kind} ` : ''}«${item.title}»`)
   const with_ = (title, chip, ...lines) => ({ title, chip, at: retire ?? publish, body: [name, ...(unpublished ? [T.unpublished] : lines).map(text => h('p', {}, text))] })
   const view = retire !== undefined && retire <= now
-    ? done(retire) ? with_(T.gone, T.gone, T.wasOff(say(retire))) : item.fresh ? with_(T.gone, T.gone, T.offNow) : with_(T.late, T.late, T.offLate(say(retire)))
+    ? done(retire) ? with_(T.gone, T.gone, T.wasOff(say(retire))) : item.fresh ? with_(T.savedDates, T.savedDates, T.offNow) : with_(T.late, T.late, T.offLate(say(retire)))
     : publish !== undefined && publish > now
       ? { ...with_(item.fresh ? T.scheduled : T.waiting, T.outChip(say(publish)), T.out(say(publish)), item.fresh ? T.soon : T.hidden, ...(retire ? [T.off(say(retire))] : [])), at: publish, upcoming: true }
-      : publish !== undefined && !done(publish) && !item.fresh
-        ? with_(T.late, T.late, T.outLate(say(publish)))
+      : publish !== undefined && !done(publish)
+        ? item.fresh ? with_(T.savedDates, T.savedDates, T.outNow) : with_(T.late, T.late, T.outLate(say(publish)))
         : retire !== undefined ? { ...with_(T.retiring, T.offChip(say(retire)), T.off(say(retire))), upcoming: true } : null
   return view && { tone: 'info', ...view, ...(unpublished ? { title: T.unpublishedTitle, chip: T.unpublishedTitle } : {}) }
 }
 
 function datedItems () {
-  const { built = 0, timeZone, items = [] } = result?.schedule ?? {}
+  const { built = 0, timeZone, items = [], included = [] } = result?.schedule ?? {}
   const all = new Map(items.map(item => [keyOf(item), { ...item, built, timeZone }]))
   for (const [key, item] of saved) {
-    // The build takes the files before it looks at the clock: one that was already under way lacks this.
-    if (built > item.savedAt + 3 * 60_000) saved.delete(key)
+    if (item.commit && included.includes(item.commit)) saved.delete(key)
     else all.set(key, { kind: all.get(key)?.kind, ...item, built: 0, fresh: true })
   }
   return all
@@ -282,10 +283,15 @@ window.fetch = async function (...args) {
   try {
     const url = String(args[0]?.url ?? args[0])
     const body = args[1]?.body
-    if (/\/graphql$/.test(url) && typeof body === 'string' && body.includes('createCommitOnBranch')) skipped = /\[skip ci\]/i.test(body)
+    const saving = /\/graphql$/.test(url) && typeof body === 'string' && body.includes('createCommitOnBranch')
+    if (saving && response.ok) {
+      skipped = /\[skip ci\]/i.test(body)
+      const payload = await response.clone().json().catch(() => null)
+      savedCommit = payload?.data?.createCommitOnBranch?.commit?.oid || ''
+    }
     // «Publicar cambios»: what was only saved counts from now on.
     else if (response.ok && /\/dispatches$/.test(url)) for (const item of saved.values()) item.unpublished = false
-    if (response.ok && (/\/dispatches$/.test(url) || (/\/graphql$/.test(url) && typeof body === 'string' && body.includes('createCommitOnBranch')))) watch()
+    if (response.ok && (/\/dispatches$/.test(url) || saving)) watch()
   } catch {}
   return response
 }
@@ -294,7 +300,7 @@ function start () {
   try { window.CMS?.registerEventListener?.({ name: 'postSave', handler: watch }) } catch {}
   window.addEventListener('solea-dates', ({ detail }) => {
     const key = keyOf(detail)
-    saved.set(key, { ...detail, savedAt: Date.now(), unpublished: skipped })
+    saved.set(key, { ...detail, commit: savedCommit, unpublished: skipped })
     last = key
     shownKey = ''
     render()
@@ -309,6 +315,8 @@ function start () {
     before = now
     result = undefined
     watching = null
+    saved.clear()
+    last = ''
     if (now) check()
     else { clearTimeout(timer); render() }
   }

@@ -49,7 +49,13 @@ export function instantOf (value: unknown, timeZone = TIME_ZONE): number | null 
   const wall = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))
   // 31 February would be another day.
   if (new Date(wall).getUTCDate() !== Number(day) || Number(month) > 12 || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) return NaN
-  if (zone) return zone === 'Z' ? wall : wall - (zone[0] === '-' ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2))) * 60_000
+  if (zone === 'Z') return wall
+  if (zone) {
+    const hours = Number(zone.slice(1, 3))
+    const minutes = Number(zone.slice(-2))
+    if (hours > 23 || minutes > 59) return NaN
+    return wall - (zone[0] === '-' ? -1 : 1) * (hours * 60 + minutes) * 60_000
+  }
   const before = wall - (wallOf(wall - DAY, timeZone) - (wall - DAY))
   const after = wall - (wallOf(wall + DAY, timeZone) - (wall + DAY))
   return wallOf(before, timeZone) !== wall && wallOf(after, timeZone) === wall ? after : before
@@ -70,7 +76,8 @@ const TEXTS = {
   en: { unreadable: 'This date cannot be read. Pick it again in the calendar.', order: 'It would be taken down before being published. Change one of the two dates.', redirect: 'Write an address of this site starting with “/”, or a whole one with https://, without spaces.' }
 }
 
-export const validTarget = (value: string): boolean => /^(\/(?!\/)|https:\/\/[^/\s])\S*$/.test(value)
+export const validTarget = (value: string): boolean =>
+  /^(\/(?!\/)|https:\/\/[^/\s])\S*$/.test(value) && !value.includes('\\') && URL.canParse(value, 'https://example.test')
 
 // What would stop the build or do something nobody wants, told in the field before saving.
 export const scheduleRules = ({ timeZone, collections }: Schedule): CmsRule[] => Object.entries(collections).map(([collection, rule]) => ({

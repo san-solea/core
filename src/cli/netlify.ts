@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { editionOf } from '../astro/schedule.ts'
+import { editionFromMessage, editionOf } from '../astro/schedule.ts'
 import { CliError, FILES, hasBinding, run, setBinding } from './project.ts'
 import type { Project } from './project.ts'
 import type { Context } from './provision.ts'
@@ -199,12 +199,12 @@ async function decisionFor (site: NetlifySite, sha: string, token: string, catch
   return deployDecision({ deploys: await listDeploys(site.id, { token }), teamDeploys: credits ? await listTeamDeploys(site, { token }) : [], sha, credits, serving: site.published_deploy?.id, catchUp })
 }
 
-// `solea deploy --message <sha>` leaves the commit in the deployment annotation;
+// `solea deploy --message <sha>` leaves the commit and the edition in the deployment annotation;
 // secret changes create deployments of their own and are skipped.
-export async function workerRunsSha ({ token, account, worker, sha, fetch = globalThis.fetch }: { token: string, account: string, worker: string, sha: string, fetch?: Fetch }): Promise<boolean> {
+export async function workerDeploymentMessage ({ token, account, worker, fetch = globalThis.fetch }: { token: string, account: string, worker: string, fetch?: Fetch }): Promise<string> {
   const { result } = await client(CLOUDFLARE_API, token, fetch, 'Cloudflare')<{ result?: { deployments?: Array<{ annotations?: Record<string, string> }> } }>('GET', `/accounts/${account}/workers/scripts/${worker}/deployments`)
   const deployment = (result?.deployments ?? []).find(item => item.annotations?.['workers/triggered_by'] !== 'secret')
-  return Boolean(sha && deployment?.annotations?.['workers/message']?.includes(sha))
+  return deployment?.annotations?.['workers/message'] ?? ''
 }
 
 export async function workersSubdomain ({ token, account, fetch = globalThis.fetch }: { token: string, account: string, fetch?: Fetch }): Promise<string> {
@@ -305,19 +305,26 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
   if (!cloudflareToken) throw new CliError('el espejo necesita CLOUDFLARE_API_TOKEN (el Worker de detrás)')
   if (!project.account) throw new CliError(`${FILES.cloudflare}: falta accountId`)
   const sha = currentSha(project.root)
-
+  const readDeployment = () => workerDeploymentMessage({ token: cloudflareToken, account: project.account, worker: project.name })
   if (catchUp) {
+    let liveMessage = ''
     const skip = async (): Promise<string> => {
-      if (!await workerRunsSha({ token: cloudflareToken, account: project.account, worker: project.name, sha })) return `el Worker aún no ejecuta ${sha.slice(0, 7)} (su despliegue falló o sigue en marcha).`
+      liveMessage = await readDeployment()
+      if (!sha || !liveMessage.includes(sha)) return `el Worker aún no ejecuta ${sha.slice(0, 7)} (su despliegue falló o sigue en marcha).`
+      const liveEdition = editionFromMessage(liveMessage)
       if (await otherRunsActive({ token: process.env.GITHUB_TOKEN, repository: process.env.GITHUB_REPOSITORY, runId: process.env.GITHUB_RUN_ID })) return 'hay otra ejecución de este workflow en cola o en marcha.'
       const site = await findSite(settings.site, { token })
       if (!site) return ''
-      const decision = await decisionFor(site, sha, token, true)
+      const decision = await decisionFor(site, [sha, liveEdition?.edition].filter(Boolean).join(' '), token, true)
       return decision.deploy ? '' : decision.reason
     }
     const reason = await skip()
     if (reason) return console.log(`Recuperación del espejo: nada que hacer, ${reason}`)
-    run('pnpm', ['run', 'build'], { cwd: project.root })
+    const snapshot = editionFromMessage(liveMessage)
+    run('pnpm', ['run', 'build'], { cwd: project.root, env: { SOLEA_MIRROR_BUILT: snapshot ? String(snapshot.built) : '' } })
+    if (await readDeployment() !== liveMessage || editionOf(project.root) !== (snapshot?.edition ?? '')) {
+      return console.log('Recuperación del espejo: el resultado compilado ya no coincide con el Worker activo.')
+    }
   }
 
   const dir = assetsDir(project.root)
@@ -334,9 +341,9 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
   // With pages that come out or go by date, the same commit is not the same site.
   const edition = editionOf(project.root)
   const version = [sha || 'local', edition].filter(Boolean).join(' ')
-  const decision = await decisionFor(site, edition ? version : sha, token)
+  const decision = await decisionFor(site, edition ? version : sha, token, catchUp)
   if (!decision.deploy) {
-    // Nobody would try again: the Worker already has its new version. Failing, it is told by mail.
+    // The Worker already has this edition. The mirror can catch up separately when the limit lifts.
     if (decision.throttled && edition && process.env.GITHUB_EVENT_NAME === 'repository_dispatch') throw new CliError(`el espejo de Netlify sigue con lo de antes de la última fecha: ${decision.reason}`)
     console.log(`::${decision.throttled ? 'warning' : 'notice'}::Espejo de Netlify omitido: ${decision.reason}`)
     return

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { editionAnnotation, readEdition } from '../astro/schedule.ts'
 import { cloudflare, CliError, LOCAL_D1, MIGRATIONS_DIR, PACKAGE_MIGRATIONS_TABLE, PACKAGE_ROOT, PACKAGE_VERSION, readProject, run } from './project.ts'
 import type { Project } from './project.ts'
 import { isCi, isCmsEdit, openReport, step } from './publish/report.ts'
@@ -123,7 +124,9 @@ async function publish (project: Project, { message = '', skipCheck = false }: {
   enter('migrate')
   await migrate(project)
   enter('deploy')
-  const args = ['deploy', '--prebuilt', ...(message ? ['--message', message] : [])]
+  const edition = readEdition(project.root)
+  const annotation = [message, edition && editionAnnotation(edition)].filter(Boolean).join(' ')
+  const args = ['deploy', '--prebuilt', ...(annotation ? ['--message', annotation] : [])]
   const env = accountEnv(project)
   if (!project.secrets.length || await workerExists(project)) {
     await cf(args, { cwd: project.root, env })

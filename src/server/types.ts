@@ -126,6 +126,7 @@ export interface ScheduleItem {
 export interface SchedulePlan {
   // Instant the build took as «now».
   built: number
+  source?: string
   timeZone: string
   // Instants after it in which the site has to be built again, in order.
   changes: number[]

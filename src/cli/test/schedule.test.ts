@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { editionOf, openSchedule, planOf, scheduled, writeEdition, writeRetired } from '../../astro/schedule.ts'
+import { editionAnnotation, editionFromMessage, editionOf, openSchedule, planOf, readEdition, scheduled, writeEdition, writeRetired } from '../../astro/schedule.ts'
 import type { ScheduleOptions } from '../../astro/schedule.ts'
 import { explainFailure } from '../publish/explain.ts'
 import { readContent } from '../publish/content.ts'
@@ -24,7 +24,7 @@ const file = (id: string) => `src/content/blog/${id}.md`
 async function build (posts: Record<string, string>, { options = OPTIONS, watcher, now = NOW }: { options?: ScheduleOptions, watcher?: unknown, now?: number } = {}) {
   rmSync(join(root, 'src/content/blog'), { recursive: true })
   mkdirSync(join(root, 'src/content/blog'))
-  for (const [id, data] of Object.entries(posts)) writeFileSync(join(root, file(id)), data.startsWith('+++') ? data : `---\ntitle: ${id}\n${data}\n---\nHola`)
+  for (const [id, data] of Object.entries(posts)) writeFileSync(join(root, file(id)), /^(---|\+\+\+)/.test(data.trimStart()) ? data : `---\ntitle: ${id}\n${data}\n---\nHola`)
   openSchedule(options, now)
   const store = new Map(Object.keys(posts).map(id => [id, { id, filePath: file(id) }]))
   const loader = scheduled({ name: 'glob', load: async () => {} })
@@ -67,10 +67,15 @@ describe('what is seen at the moment of the build', () => {
   })
 
   it('a redirect that comes back to the same place is left out', async () => {
-    rmSync(join(root, 'dist/_redirects'), { force: true })
+    writeFileSync(join(root, 'dist/_redirects'), '/promo/ /blog/antigua/ 301\n/seccion/* /blog/:splat 301\n')
     const gone = 'fecha: 2026-01-01\nretirar: 2027-01-01\ndestino: '
-    await build({ sola: `${gone}https://www.web.test/blog/sola`, ida: `${gone}/blog/vuelta/`, vuelta: `${gone}/blog/ida`, bien: `${gone}/blog/ya/` })
-    assert.deepEqual(writeRetired(join(root, 'dist'), 'https://web.test', quiet), ['/blog/bien/'])
+    await build({ sola: `${gone}https://www.web.test/blog/sola`, ida: `${gone}/blog/vuelta/`, vuelta: `${gone}/blog/ida`, antigua: `${gone}/promo/`, regla: `${gone}/seccion/regla/`, bien: `${gone}/blog/ya/`, rota: `${gone}https://[` })
+    assert.deepEqual(writeRetired(join(root, 'dist'), 'https://web.test', quiet), ['/blog/bien/', '/blog/rota/'])
+    assert.match(readFileSync(join(root, 'dist/_redirects'), 'utf8'), /\/blog\/rota\/ \/blog\/ 302/)
+  })
+
+  it('Markdown can have blank lines before the front matter', async () => {
+    assert.equal(await build({ antes: '\n\n---\nfecha: 2027-06-01\n---\nAún no', fuera: '\n---\nretirar: 2027-01-05\n---\nAntigua' }), '')
   })
 
   it('every language in one file: its dates count too, and they have to agree', async () => {
@@ -83,9 +88,11 @@ describe('what is seen at the moment of the build', () => {
     await build(POSTS)
     writeEdition(root)
     assert.equal(editionOf(root), '2027-01-05T09:00:00.000Z')
+    assert.deepEqual(editionFromMessage(`commit ${editionAnnotation(readEdition(root)!)}`), { built: NOW, edition: '2027-01-05T09:00:00.000Z' })
     await build({ siempre: 'fecha:' })
     writeEdition(root)
     assert.equal(editionOf(root), '')
+    assert.deepEqual(editionFromMessage(editionAnnotation(readEdition(root)!)), { built: NOW, edition: '' })
   })
 
   it('a mistake stops the build instead of publishing before time', async () => {

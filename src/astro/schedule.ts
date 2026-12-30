@@ -8,6 +8,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEntry, readContent } from '../cli/publish/content.ts'
 import { TIME_ZONE, stateOf, timesOf, validTarget } from './admin/schedule.ts'
+import { readRules } from './seo/redirects.ts'
 import type { Schedule, ScheduleRule, State, Times } from './admin/schedule.ts'
 import type { ScheduleItem, SchedulePlan } from '../server/types.ts'
 
@@ -82,7 +83,7 @@ export function scheduled<T extends { name: string, load: (context: any) => Prom
         if (!filePath || files.has(filePath)) fail(`«${collection}»: scheduled() necesita una entrada por archivo, con el cargador glob()`)
         files.add(filePath!)
         const text = readFileSync(join(fileURLToPath(context.config.root.href), filePath!), 'utf8')
-        const raw = text.startsWith('+++') ? null : parseEntry(text, extname(filePath!))
+        const raw = text.trimStart().startsWith('+++') ? null : parseEntry(text, extname(filePath!))
         if (!raw) fail(`${filePath}: no se pueden leer sus fechas; usa YAML o JSON`)
         const data = { ...raw, ...Object.fromEntries([rule.publish, rule.retire, rule.redirectField].flatMap(field => field ? [[field, fieldOf(raw!, field, filePath!)]] : [])) } as Record<string, unknown>
         const times = timesOf(data, rule, schedule.timeZone)
@@ -120,7 +121,8 @@ export function planOf (root: string): SchedulePlan | undefined {
     return { collection, id: entry?.id ?? id, title: entry?.title ?? title, ...(entry ? { kind: entry.kind } : {}), ...(state === 'waiting' ? { publish } : {}), ...(retire === undefined ? {} : { retire }) }
   })
   const changes = found.flatMap(({ publish, retire, state }) => state === 'retired' ? [] : [publish, retire]).filter((at): at is number => at !== undefined && at > now)
-  return { built: now, timeZone, changes: [...new Set(changes)].sort((a, b) => a - b), items }
+  const source = process.env.GITHUB_SHA
+  return { built: now, timeZone, changes: [...new Set(changes)].sort((a, b) => a - b), items, ...(/^[a-f0-9]{40}$/.test(source ?? '') ? { source } : {}) }
 }
 
 const NOTE = '# Generado por sansolea: páginas retiradas por fecha.'
@@ -140,33 +142,61 @@ export function writeRetired (dir: string, origin: string, logger: { warn: (text
     const from = encodeURI(shared.schedule.collections[collection]!.page!.replace('{id}', id))
     rules.set(from, target)
   }
-  // One that ends up where it began, by itself or through others that are retired too, never answers.
-  const plain = (address: string) => { const { host, pathname } = new URL(address, origin); return `${host.replace(/^www\./, '')}${pathname.replace(/\/$/, '')}` }
-  const next = new Map([...rules].map(([from, to]) => [plain(from), plain(to)]))
-  for (const from of [...rules.keys()]) {
-    const seen = new Set<string>()
-    let at: string | undefined = plain(from)
-    while (at !== undefined && !seen.has(at)) { seen.add(at); at = next.get(at) }
-    if (at === undefined) continue
-    logger.warn(`${from}: retirada, y su redirección vuelve al mismo sitio; responde 404`)
-    rules.delete(from)
-  }
   if (!rules.size) return []
   const file = join(dir, '_redirects')
   const project = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  // One that ends up where it began, by itself or through others that are retired too, never answers.
+  const plain = (address: string) => { const { host, pathname } = new URL(address, origin); return `${host.replace(/^www\./, '')}${pathname.replace(/\/$/, '')}` }
+  const existing = readRules(project).filter(({ from, to, status }) => URL.canParse(from, origin) && URL.canParse(to, origin) && /^(301|302|303|307|308)!?$/.test(status))
+  const next = new Map(existing.filter(({ from }) => !/\*|\/:[A-Za-z]/.test(from)).map(({ from, to }) => [plain(from), plain(to)]))
+  for (const [from, to] of rules) next.set(plain(from), plain(to))
+  // A wildcard or placeholder already governs its matching destinations. Use a direct URL
+  // there so a project rule cannot send an automatically retired URL back into the same chain.
+  const dynamic = existing.filter(({ from }) => /\*|\/:[A-Za-z]/.test(from)).map(({ from }) => {
+    const pattern = plain(from).split(/(\*|\/:[A-Za-z]\w*)/).map(piece => piece === '*' ? '.*' : piece.startsWith('/:') ? '/[^/]+' : piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')
+    return new RegExp(`^${pattern}$`)
+  })
+  for (const from of [...rules.keys()]) {
+    const seen = new Set<string>()
+    let at: string | undefined = plain(from)
+    let matched = false
+    while (at !== undefined && !seen.has(at)) {
+      if (seen.size && !next.has(at) && dynamic.some(pattern => pattern.test(at!))) { matched = true; break }
+      seen.add(at)
+      at = next.get(at)
+    }
+    if (at === undefined) continue
+    logger.warn(`${from}: retirada; ${matched ? 'el destino coincide con una regla dinámica; usa una dirección directa' : 'su redirección forma un bucle'}`)
+    rules.delete(from)
+  }
+  if (!rules.size) return []
   writeFileSync(file, `${NOTE}\n${[...rules].map(([from, to]) => `${from} ${to} 302`).join('\n')}\n\n${project}`.trimEnd() + '\n')
   return [...rules.keys()]
 }
 
 // The same commit is another site once a date has passed: the Netlify mirror compares it (cli/netlify.ts).
 const EDITION = '.astro/solea-schedule'
+export interface ScheduleEdition { built: number, edition: string }
 export function writeEdition (root: string): void {
   const shared = current()
   const file = join(root, EDITION)
   rmSync(file, { force: true })
-  const passed = shared ? all(shared).flatMap(({ publish, retire }) => [publish, retire]).filter((at): at is number => at !== undefined && at <= shared.now) : []
-  if (!passed.length) return
+  if (!shared) return
+  const passed = all(shared).flatMap(({ publish, retire }) => [publish, retire]).filter((at): at is number => at !== undefined && at <= shared.now)
+  const edition = passed.length ? new Date(passed.reduce((a, b) => Math.max(a, b))).toISOString() : ''
   mkdirSync(join(root, '.astro'), { recursive: true })
-  writeFileSync(file, new Date(passed.reduce((a, b) => Math.max(a, b))).toISOString())
+  writeFileSync(file, JSON.stringify({ built: shared.now, edition }))
 }
-export const editionOf = (root: string): string => { try { return readFileSync(join(root, EDITION), 'utf8').trim() } catch { return '' } }
+export function readEdition (root: string): ScheduleEdition | null {
+  try { return JSON.parse(readFileSync(join(root, EDITION), 'utf8')) } catch { return null }
+}
+export const editionOf = (root: string): string => readEdition(root)?.edition ?? ''
+
+export function editionAnnotation (edition: ScheduleEdition): string {
+  return `solea-schedule=${edition.built}:${edition.edition || '-'}`
+}
+
+export function editionFromMessage (message: string): ScheduleEdition | null {
+  const [, built, edition] = /(?:^|\s)solea-schedule=(\d+):(-|\d{4}-\d{2}-\d{2}T[\d:.]+Z)$/.exec(message) ?? []
+  return built && edition ? { built: Number(built), edition: edition === '-' ? '' : edition } : null
+}

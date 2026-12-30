@@ -98,18 +98,28 @@ describe('publishing by date', () => {
     assert.match(sent[0]!.text, /cms_token_missing/)
   })
 
-  test('a build that fails already told it: no second mail, and it goes on trying', async () => {
+  test('a failed build keeps the old Worker running and maintenance gets its own notice', async () => {
     await cron(TEN)
     await db.prepare(UPSERT_RUN).bind(...runParams({ sha: 'a'.repeat(40), state: 'failed', fault: 'content', cms: 1, author: 'Ana', email: 'ana@example.org', issues: '[]', stage: 'build', detail: '', updated_at: TEN + 2 * MINUTE })).run()
     await every5(TEN + 5 * MINUTE, TEN + 65 * MINUTE)
     assert.deepEqual(minutes(), [0, 15, 60])
-    assert.deepEqual(sent.map(({ subject }) => subject), ['Tu cambio en example.test no se ha publicado'])
+    assert.deepEqual(sent.map(({ subject }) => subject), ['Tu cambio en example.test no se ha publicado', 'No ha salido a su hora una publicación programada en example.test'])
   })
 
   test('the next date does not wait for the previous one', async () => {
     await every5(TEN, TEN + 125 * MINUTE)
     assert.deepEqual(minutes(), [0, 15, 60, 120])
     assert.equal(asked.at(-1)!.body.client_payload.scheduled, '2027-01-05T11:00:00.000Z')
+  })
+
+  test('the notice mentions only the dates due when the attempt was claimed', async () => {
+    const later = TEN + 61 * MINUTE
+    const site = { ...manifest, schedule: { ...plan, changes: [TEN, later], items: [{ ...plan.items[0]!, retire: later }] } }
+    await every5(TEN, TEN + 60 * MINUTE, site)
+    await every5(TEN + 65 * MINUTE, TEN + 130 * MINUTE, site)
+    assert.equal(sent.length, 2)
+    assert.doesNotMatch(sent[0]!.text, /tenía que retirarse/)
+    assert.doesNotMatch(sent[1]!.text, /tenía que publicarse/)
   })
 
   test('a date long gone is not asked for every five minutes, and is told', async () => {

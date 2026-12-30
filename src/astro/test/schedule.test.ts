@@ -34,7 +34,7 @@ describe('dates of an entry', () => {
 
   test('empty is not a date; what cannot be read is said', () => {
     for (const value of [undefined, null, '', '  ']) assert.equal(iso(value), null)
-    for (const value of ['05/01/2027', '2027-02-31', '2027-13-01', '2027-01-05 25:00', 'mañana', true]) assert.ok(Number.isNaN(iso(value)), String(value))
+    for (const value of ['05/01/2027', '2027-02-31', '2027-13-01', '2027-01-05 25:00', '2027-01-05 12:00+01:60', 'mañana', true]) assert.ok(Number.isNaN(iso(value)), String(value))
   })
 
   test('waiting, live, retired', () => {
@@ -57,5 +57,5 @@ test('the CMS stops what would not work', () => {
   assert.equal(said({ fecha: '2027-01-05', fin: '2027-01-06', destino: '/blog/' }), '')
   assert.equal(said({ fecha: '2027-01-05', fin: '2027-01-05' }), 'fin')
   assert.equal(said({ fecha: '5 de enero', fin: 'x' }), 'fecha,fin')
-  for (const destino of ['blog', '//malo.test', 'http://a.test', '/a b']) assert.equal(said({ destino }), 'destino', destino)
+  for (const destino of ['blog', '//malo.test', 'http://a.test', '/a b', 'https://[', '/\\malo.test']) assert.equal(said({ destino }), 'destino', destino)
 })

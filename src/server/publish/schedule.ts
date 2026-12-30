@@ -84,15 +84,14 @@ export async function runSchedule ({ env, db, manifest, mailer, fetch, now }: Sc
   console.log('publish_scheduled', new Date(due).toISOString(), row.attempts, error || 'asked')
 
   // Something passing mends itself: it is told at the second refusal, or an hour later if it was
-  // accepted and nothing came of it. A build that fails says so by itself (notice.ts).
+  // accepted and nothing came of it. CMS failure notices can go to the editor, so maintenance
+  // gets the schedule notice independently of the outcome of that mail.
   if (row.noticed || !(row.attempts >= 3 || (row.attempts === 2 && row.error && error))) return
-  // A developer's push that fails is told to nobody (`notice` empty): it does not count.
-  if (!error && await db.prepare("SELECT 1 FROM publish_runs WHERE state = 'failed' AND notice IS NOT NULL AND updated_at >= ?").bind(due).first()) return
   const to = recipients(manifest, { fault: 'system', email: '' })
   const authority = to.length ? await mailer.resolve(env, 'publish.notice') : null
   if (!authority) return
   const site = siteOf(env, manifest)
   const told = (await db.prepare('SELECT MAX(due) AS due FROM publish_schedule WHERE noticed = 1 AND due < ?').bind(due).first<{ due: number | null }>())?.due ?? 0
-  await mailer.send({ env, authority, signal: AbortSignal.timeout(20_000), message: { ...lateMessage(site, repo, plan, now(), error, told), fromName: env.FORMS_SENDER_NAME || site, to, messageId: `schedule.${due}` } })
+  await mailer.send({ env, authority, signal: AbortSignal.timeout(20_000), message: { ...lateMessage(site, repo, plan, due, error, told), fromName: env.FORMS_SENDER_NAME || site, to, messageId: `schedule.${due}` } })
   await db.prepare('UPDATE publish_schedule SET noticed = 1 WHERE due = ?').bind(due).run()
 }

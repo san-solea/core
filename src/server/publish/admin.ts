@@ -44,9 +44,14 @@ export async function publishRoute ({ request, env, ctx, path, manifest, mailer,
     else await work
   }
   const row = rows.find(item => item.sha === status.sha)
+  const plan = manifest.schedule
+  const deployed = plan?.source ? found?.commits.findIndex(commit => commit.sha === plan.source) ?? -1 : -1
   return jsonResponse({
     ...status,
-    ...(manifest.schedule ? { schedule: { built: manifest.schedule.built, timeZone: manifest.schedule.timeZone, items: manifest.schedule.items } } : {}),
+    ...(plan ? { schedule: {
+      built: plan.built, timeZone: plan.timeZone, items: plan.items,
+      ...(plan.source ? { included: deployed < 0 ? [plan.source] : found!.commits.slice(deployed).map(commit => commit.sha) } : {})
+    } } : {}),
     // To whom it was said, only if it was: the person decides whether to call someone.
     ...(status.fault === 'system' || status.mirror ? { notified: row?.notice === 'sent' && row.notice_fault === 'system' ? row.notice_to : null, maintenance: recipients(manifest, { fault: 'system', email: '' }) } : {})
   })

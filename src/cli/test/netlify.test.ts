@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after } from 'node:test'
-import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, stageNetlifyAssets, syncSecret, teamUsesCredits, validateNetlify, workerRunsSha } from '../netlify.ts'
+import { SECRET_NAME, TEAM_DEPLOYS, assetsDir, deployDecision, findSite, listDeploys, listTeamDeploys, otherRunsActive, parseRedirects, renderNetlifyToml, rollback, rollbackTarget, stageNetlifyAssets, syncSecret, teamUsesCredits, validateNetlify, workerDeploymentMessage } from '../netlify.ts'
 import type { NetlifyDeploy, NetlifySite } from '../netlify.ts'
 import { mergeSettings } from '../provision.ts'
 import { planUpdate } from '../template.ts'
@@ -123,11 +123,10 @@ const jsonFetch = (routes: (pathname: string, params: URLSearchParams) => unknow
 test('the catch-up only publishes a commit the Worker runs, and waits for other runs', async () => {
   const deployments = [
     { annotations: { 'workers/triggered_by': 'secret' } },
-    { annotations: { 'workers/triggered_by': 'upload', 'workers/message': 'abc123' } }
+    { annotations: { 'workers/triggered_by': 'upload', 'workers/message': 'abc123 solea-schedule=1799226000000:2027-01-05T09:00:00.000Z' } }
   ]
   const fetch = jsonFetch(pathname => pathname.endsWith('/deployments') ? { success: true, result: { deployments } } : undefined)
-  assert.equal(await workerRunsSha({ token: 't', account: 'a', worker: 'demo', sha: 'abc123', fetch }), true)
-  assert.equal(await workerRunsSha({ token: 't', account: 'a', worker: 'demo', sha: 'def456', fetch }), false)
+  assert.equal(await workerDeploymentMessage({ token: 't', account: 'a', worker: 'demo', fetch }), deployments[1]!.annotations['workers/message'])
 
   const runs: Record<string, Array<{ id: number }>> = { queued: [], in_progress: [{ id: 7 }] }
   const github = jsonFetch((pathname, params) => {

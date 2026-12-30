@@ -76,7 +76,7 @@ export function parseEntry (text: string, extension: string): Record<string, unk
   try {
     if (extension === '.json') return asData(JSON.parse(text))
     if (extension === '.yml' || extension === '.yaml') return asData(parse(text))
-    const matter = /^\uFEFF?---[ \t]*\r?\n((?:[\s\S]*?\r?\n)?)---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(text)
+    const matter = /^\uFEFF?(?:[ \t]*\r?\n)*---[ \t]*\r?\n((?:[\s\S]*?\r?\n)?)---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(text)
     if (!matter) return { body: text }
     return { ...asData(parse(matter[1]!) ?? {}), body: (matter[2] ?? '').trim() }
   } catch {

@@ -163,17 +163,23 @@ sansolea({
 
 **Las horas** son las de España, con su cambio de hora; otra zona, en `schedule.timeZone`. Sin hora, el día empieza a las 0:00, también en «Retirar el». Una fecha con zona (`Z`, `+02:00`) se respeta. En el cambio de marzo, las 2:30 pasan a ser las 3:30; en el de octubre, cuentan las primeras.
 
-**Al llegar la hora**, el cron del Worker pide a GitHub la misma publicación que el botón «Publicar cambios». Sale entre 2 y 10 minutos después. Como ese botón, publica **todo lo guardado**, también lo que alguien dejó con «Guardar» sin publicar. Y al revés: una fecha guardada sin publicar aún no cuenta. No usa horarios de GitHub Actions; cada fecha gasta una ejecución.
+**Al llegar la hora**, el próximo cron del Worker pide a GitHub la misma publicación que el botón «Publicar cambios». La espera normal es de hasta cinco minutos para el cron, más la cola y la compilación. Se agrupan las fechas que hayan llegado desde la última compilación. Como ese botón, publica **todo lo guardado**, también lo que alguien dejó con «Guardar» sin publicar. Una fecha recién guardada empieza a contar cuando una compilación instala ese calendario en el Worker. Cada petición aceptada inicia una ejecución de Actions.
 
-**Si falla**, la web se queda como estaba y se vuelve a pedir a los 15 minutos, a la hora, a las 4 y a las 16 horas y luego una vez al día. Si la compilación falla, avisa el correo de siempre ([abajo](#si-un-cambio-no-se-publica)). Si GitHub no acepta la petición o no llega a publicarse, se escribe una vez a `publish.maintenance`.
+**Si falla**, la web se queda como estaba. El Worker reintenta a los 15 minutos, a la hora, a las 4 y a las 16 horas y luego una vez al día. Mantenimiento recibe un aviso tras dos rechazos seguidos o si persiste al tercer intento. El fallo de compilación también sigue el [aviso habitual del CMS](#si-un-cambio-no-se-publica).
 
-**Al retirar**, la dirección responde 404. Para llevarla a otra página, pon `page` con su dirección (`{id}` es el nombre del archivo) y `redirect`, o `redirectField` con el nombre de un campo para que cada entrada elija la suya (vacío: `redirect`). Es una redirección 302, porque la entrada vuelve si se le cambia la fecha. El archivo sigue en el repositorio y en el CMS. Con espejo de Netlify, la misma fecha lo actualiza; si su límite de una publicación por hora o su cupo lo impiden, avisa a mantenimiento. Los enlaces a una página retirada sin redirección pasan a estar rotos: el aviso sale en el panel.
+**Al retirar**, la dirección responde 404. Para llevarla a otra página, pon `page` con su dirección (`{id}` es el identificador de Astro) y `redirect`, o `redirectField` con el nombre de un campo para que cada entrada elija la suya (vacío: `redirect`). Es una redirección 302, porque la entrada vuelve si se le cambia la fecha. El archivo sigue en el repositorio y en el CMS. Usa como destino la URL final. Si hay espejo de Netlify y su límite de una publicación por hora o su cupo lo aplazan, mantenimiento recibe un aviso. Al reabrirse el cupo, `solea mirror --catch-up` recupera la edición del Worker. Los enlaces a una página retirada sin redirección pasan a estar rotos y el panel los avisa.
 
 **En el panel**, al guardar y al abrir la entrada pone «Se publicará el…» o «Se retirará el…», y en los listados, cuántas tienen fecha. El CMS no deja retirar antes de publicar.
 
 No es un secreto: las imágenes subidas son públicas desde que se publica cualquier cambio, y el texto está en el repositorio.
 
-Por qué el cron del Worker: ya existe en cada web, no gasta otro de los 5 por cuenta del plan Free, usa el permiso que la web ya puede tener y, si falla, vuelve a intentarlo sin guardar nada. Una alarma de Durable Object sería exacta al segundo, pero la compilación tarda minutos, y añade una clase, su migración y programarla en cada despliegue. Un programador de la agencia haría depender a todas las webs de uno solo.
+| Opción | Plan Free, permisos y recuperación |
+| --- | --- |
+| Cron del Worker | Reutiliza el cron de formularios, uno de los cinco por cuenta. El Worker pide `repository_dispatch` con un token de la App acotado al repositorio, que necesita `Contents: write`. D1 espacia y conserva los reintentos. |
+| Alarma de Durable Object | Usa una alarma por objeto y consume cuota de Durable Objects (almacenamiento SQLite en Free). Cloudflare reintenta hasta seis veces si la alarma lanza un error. El sitio tendría que rearmar la alarma y comprobar si GitHub terminó. Usa el mismo permiso GitHub y sigue esperando la compilación. |
+| Programador de la agencia | Un cron central o temporizador del VPS recibe el calendario de cada web. Necesita un token por repositorio o una App instalada en todos ellos y debe conservar reintentos y alertas si el programador se cae. |
+
+[Límites de Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Alarmas de Durable Objects](https://developers.cloudflare.com/durable-objects/api/alarms/) · [Límites de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/) · [Permisos del evento de GitHub](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
 
 ## Si un cambio no se publica
 

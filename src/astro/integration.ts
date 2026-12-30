@@ -57,6 +57,7 @@ interface Integration {
     'astro:build:done'?: (params: { dir: { href: string }, logger: Logger }) => void | Promise<void>
     'astro:config:setup': (params: {
       config: { root: { href: string }, publicDir?: { href: string } }
+      command?: string
       updateConfig: (config: { vite: { plugins: Array<VitePlugin | PanelPlugin>, ssr: { noExternal: string[] } } }) => void
       injectRoute: (route: { pattern: string, entrypoint: string, prerender: boolean }) => void
     }) => void
@@ -118,11 +119,12 @@ export default function sansolea (options: SoleaOptions = {}): Integration {
         // A link to what now leads somewhere else is not broken.
         runSeoBuild(fileURLToPath(dir.href), origin, { ...seo, redirected: retired, report: process.env.SOLEA_REPORT || undefined, ...(cms ? { audit: 'warn' } : {}) }, logger)
       },
-      'astro:config:setup' ({ config, updateConfig, injectRoute }) {
+      'astro:config:setup' ({ config, updateConfig, injectRoute, command }) {
         const root = fileURLToPath(config.root.href)
         const files = config.publicDir ? fileURLToPath(config.publicDir.href) : resolve(root, 'public')
         project = root
-        schedule = openSchedule(options.schedule)
+        const replay = command === 'build' && process.env.SOLEA_MIRROR_BUILT ? Number(process.env.SOLEA_MIRROR_BUILT) : undefined
+        schedule = openSchedule(options.schedule, replay)
         const editing = editable(configOf(files))
         const file = resolve(root, options.forms ?? 'src/forms.ts')
         const mirror = mirrorOf(root)
