@@ -321,7 +321,12 @@ export async function mirror (project: Project, { catchUp = false } = {}): Promi
     const reason = await skip()
     if (reason) return console.log(`Recuperación del espejo: nada que hacer, ${reason}`)
     const snapshot = editionFromMessage(liveMessage)
-    run('pnpm', ['run', 'build'], { cwd: project.root, env: { SOLEA_MIRROR_BUILT: snapshot ? String(snapshot.built) : '' } })
+    run('pnpm', ['run', 'build'], {
+      cwd: project.root,
+      // Rebuild an edition that the Worker already accepted, including edits whose SEO notices
+      // were warnings in the original publication.
+      env: snapshot ? { SOLEA_MIRROR_BUILT: String(snapshot.built), SOLEA_CMS_EDIT: '1' } : {}
+    })
     if (await readDeployment() !== liveMessage || editionOf(project.root) !== (snapshot?.edition ?? '')) {
       return console.log('Recuperación del espejo: el resultado compilado ya no coincide con el Worker activo.')
     }

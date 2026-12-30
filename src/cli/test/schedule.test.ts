@@ -107,6 +107,7 @@ describe('what is seen at the moment of the build', () => {
     assert.throws(() => writeRetired(join(root, 'dist'), 'https://web.test', quiet), /falta `scheduled\(\)`/)
     assert.throws(() => openSchedule({ collections: { blog: {} } }), /no dice qué fecha cuenta/)
     assert.throws(() => openSchedule({ collections: { blog: { retire: 'x', redirect: '/blog/' } } }), /`page`/)
+    assert.throws(() => openSchedule({ collections: { blog: { retire: 'x', page: '//[/{id}', redirect: '/blog/' } } }), /`page`/)
     assert.throws(() => openSchedule({ timeZone: 'Marte', collections: {} }), /zona horaria/)
     openSchedule(undefined)
     await assert.rejects(scheduled({ name: 'glob', load: async () => {} }).load({ collection: 'blog' }), /no está en `schedule`/)

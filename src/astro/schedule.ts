@@ -38,7 +38,7 @@ export function openSchedule (options: ScheduleOptions | undefined, now = Date.n
   try { new Intl.DateTimeFormat('en', { timeZone }) } catch { fail(`\`schedule.timeZone\`: «${timeZone}» no es una zona horaria`) }
   for (const [name, rule] of Object.entries(collections)) {
     if (!rule.publish && !rule.retire) fail(`\`schedule\`: «${name}» no dice qué fecha cuenta; pon \`publish\`, \`retire\` o los dos`)
-    if ((rule.redirect || rule.redirectField) && (!rule.retire || !rule.page?.startsWith('/') || !rule.page.includes('{id}'))) fail(`\`schedule\`: para redirigir lo retirado de «${name}» hacen falta \`retire\` y \`page\`, por ejemplo '/blog/{id}/'`)
+    if ((rule.redirect || rule.redirectField) && (!rule.retire || !rule.page?.startsWith('/') || !validTarget(rule.page) || !rule.page.includes('{id}') || /[?#*]/.test(rule.page))) fail(`\`schedule\`: para redirigir lo retirado de «${name}» hacen falta \`retire\` y \`page\`, por ejemplo '/blog/{id}/'`)
     if (rule.redirect && !validTarget(rule.redirect)) fail(`\`schedule\`: \`redirect\` de «${name}» tiene que empezar por / o https://`)
   }
   const schedule = { timeZone, collections }

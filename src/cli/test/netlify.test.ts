@@ -127,6 +127,12 @@ test('the catch-up only publishes a commit the Worker runs, and waits for other 
   ]
   const fetch = jsonFetch(pathname => pathname.endsWith('/deployments') ? { success: true, result: { deployments } } : undefined)
   assert.equal(await workerDeploymentMessage({ token: 't', account: 'a', worker: 'demo', fetch }), deployments[1]!.annotations['workers/message'])
+  const now = Date.parse('2027-01-05T09:00:00Z')
+  const old = [{ id: 'old', context: 'production', state: 'ready', title: 'sansolea abc123', created_at: new Date(now - 15 * 60_000).toISOString() }]
+  const edition = 'abc123 2027-01-05T09:00:00.000Z'
+  assert.equal(deployDecision({ deploys: old, sha: edition, serving: 'old', catchUp: true, now }).throttled, true)
+  assert.equal(deployDecision({ deploys: old, sha: edition, serving: 'old', catchUp: true, now: now + 60 * 60_000 }).deploy, true)
+  assert.equal(deployDecision({ deploys: [{ ...old[0], title: `sansolea ${edition}` }], sha: edition, serving: 'old', catchUp: true, now }).deploy, false)
 
   const runs: Record<string, Array<{ id: number }>> = { queued: [], in_progress: [{ id: 7 }] }
   const github = jsonFetch((pathname, params) => {
