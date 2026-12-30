@@ -1,6 +1,6 @@
 # Analítica
 
-Pasa `analytics` de `src/site.ts` a `<Analytics {...analytics} />` en el `<head>` del layout. `ga4` acepta el ID de medición `G-…`. En producción, el motor usa el host de `site` en Astro. Usa `domain` si necesitas declarar otros hosts medidos. Para ensayar en una vista previa, declara su host con un ID de prueba e intercepta las solicitudes a Google.
+Pasa `analytics` de `src/site.ts` a `<Analytics {...analytics} />` en el `<head>` del layout. `ga4` acepta el ID de medición `G-…`. En una compilación de producción, el motor limita la medición al dominio propio de `site` en Astro. Si el sitio está en `workers.dev`, declara `domain` para limitar los hosts medidos. Para ensayar en una vista previa, declara su host con un ID de prueba e intercepta las solicitudes a Google.
 
 ## Contactos
 
