@@ -197,6 +197,7 @@ function icon (name) {
   return h('span', { class: 'ms', 'aria-hidden': 'true' }, name)
 }
 
+let parentThemeObserver
 function adoptTheme () {
   document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   let parentRoot
@@ -211,9 +212,12 @@ function adoptTheme () {
     const name = style[index]
     if (name.startsWith('--sui-')) document.documentElement.style.setProperty(name, style.getPropertyValue(name))
   }
-  const declared = window.parent.document.documentElement.dataset.theme
+  const outer = window.parent.document.documentElement
+  const declared = outer.dataset.theme
   if (declared === 'dark' || declared === 'light') document.documentElement.dataset.theme = declared
   document.documentElement.dataset.embedded = 'true'
+  parentThemeObserver ??= new MutationObserver(adoptTheme)
+  parentThemeObserver.observe(outer, { attributes: true, attributeFilter: ['data-theme'] })
 }
 
 function framedElsewhere () {

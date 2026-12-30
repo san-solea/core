@@ -400,6 +400,7 @@ function h (tag, attrs = {}, ...children) {
 }
 
 // Inside the CMS, adopt its theme (light/dark and tokens) from the parent page.
+let parentThemeObserver
 function adoptTheme () {
   const system = window.matchMedia('(prefers-color-scheme: dark)')
   document.documentElement.dataset.theme = system.matches ? 'dark' : 'light'
@@ -416,9 +417,12 @@ function adoptTheme () {
     if (name.startsWith('--sui-')) document.documentElement.style.setProperty(name, style.getPropertyValue(name))
   }
   // The CMS says its theme only when it is not the system's.
-  const declared = window.parent.document.documentElement.dataset.theme
+  const outer = window.parent.document.documentElement
+  const declared = outer.dataset.theme
   if (declared === 'dark' || declared === 'light') document.documentElement.dataset.theme = declared
   document.documentElement.dataset.embedded = 'true'
+  parentThemeObserver ??= new MutationObserver(adoptTheme)
+  parentThemeObserver.observe(outer, { attributes: true, attributeFilter: ['data-theme'] })
 }
 
 // Framed by another origin: render nothing (clickjacking guard).

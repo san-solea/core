@@ -175,6 +175,7 @@ const shortId = id => id.slice(0, 8).toUpperCase()
 
 // --- Session and theme, as in the forms panel ---
 
+let parentThemeObserver
 function adoptTheme () {
   const root = document.documentElement
   root.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
@@ -187,9 +188,12 @@ function adoptTheme () {
   }
   const style = window.parent.getComputedStyle(parentRoot)
   for (let index = 0; index < style.length; index++) if (style[index].startsWith('--sui-')) root.style.setProperty(style[index], style.getPropertyValue(style[index]))
-  const declared = window.parent.document.documentElement.dataset.theme
+  const outer = window.parent.document.documentElement
+  const declared = outer.dataset.theme
   if (declared === 'dark' || declared === 'light') root.dataset.theme = declared
   root.dataset.embedded = 'true'
+  parentThemeObserver ??= new MutationObserver(adoptTheme)
+  parentThemeObserver.observe(outer, { attributes: true, attributeFilter: ['data-theme'] })
 }
 
 // Framed by another origin: render nothing (clickjacking guard).
